@@ -13,7 +13,7 @@ et_xmlfile==2.0.0
 ezdxf==1.4.5
 flexcache==0.3
 flexparser==0.4
-fonttools==4.68.0
+fonttools==4.69.1
 Jinja2==3.1.6
 latex2mathml==3.81.1
 lxml==6.1.3
