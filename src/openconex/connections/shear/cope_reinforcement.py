@@ -142,7 +142,8 @@ def reinforced_section(cb: CopedBeam, doubler: DoublerPlate | None = None,
 def _buckling_parameters(cb: CopedBeam, c: Calc) -> tuple[float, float]:
     hc = cb.d - cb.dc
     cd, ch = cb.c / cb.d, cb.c / hc
-    f = c.step("f", r"2c/d" if cd <= 1 else r"1 + c/d", 2 * cd if cd <= 1 else 1 + cd,
+    f = c.step("f", r"2c/d" if cd <= 1 else r"1 + c/d \le 3",
+               2 * cd if cd <= 1 else min(1 + cd, 3.0),
                clause=f"{PART9}, Eq. 9-20")
     k = c.step("k", r"2.2(h_c/c)^{1.65}" if ch <= 1 else r"2.2 h_c/c",
                2.2 * (hc / cb.c) ** 1.65 if ch <= 1 else 2.2 * hc / cb.c,

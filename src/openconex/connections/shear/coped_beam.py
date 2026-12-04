@@ -99,7 +99,8 @@ def tee_properties(cb: CopedBeam) -> tuple[float, float]:
 def _flexure_top(cb: CopedBeam, c: Calc, e: float) -> float:
     hc = c.step("h_c", "d - d_c", cb.d - cb.dc, Kind.LENGTH, f"{PART9}, Fig. 9-2")
     cd, ch = cb.c / cb.d, cb.c / hc
-    f = c.step("f", r"2c/d" if cd <= 1 else r"1 + c/d", 2 * cd if cd <= 1 else 1 + cd,
+    f = c.step("f", r"2c/d" if cd <= 1 else r"1 + c/d \le 3",
+               2 * cd if cd <= 1 else min(1 + cd, 3.0),
                clause=f"{PART9}, Eq. 9-20")
     k = c.step("k", r"2.2(h_c/c)^{1.65}" if ch <= 1 else r"2.2 h_c/c",
                2.2 * (hc / cb.c) ** 1.65 if ch <= 1 else 2.2 * hc / cb.c,

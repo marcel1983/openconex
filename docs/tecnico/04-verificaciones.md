@@ -9,6 +9,7 @@ Columna **Placa base**: ✔ la usa `check_base_plate`; — solo existe en la bib
 | `id` | Verificación | Norma | Placa base |
 |---|---|---|---|
 | `base_plate.a2_over_a1` | A2/A1 admisible por el tamaño del pedestal | AISC 360-22 §J8 | ✔ con pedestal |
+| `base_plate.rod_spacing_missing` | Más de una barra por fila con `rod_spacing` = 0 y barras traccionadas: no cumple (las barras coincidirían) | DG1 §4.3.4 | ✔ con tracción |
 | `base_plate.bearing` | Aplastamiento del concreto bajo la placa (P ≤ φP_p, o q ≤ q_max) | AISC 360-22 §J8; DG1 §4.3 | ✔ |
 | `base_plate.thickness_compression` | Espesor de placa en la interfaz de compresión | DG1 Ec. 4-15, 4-47 a 4-52 | ✔ |
 | `base_plate.thickness_tension` | Espesor de placa en la interfaz de tracción | DG1 Ec. 4-61, 4-62 | ✔ |
@@ -23,6 +24,7 @@ Columna **Placa base**: ✔ la usa `check_base_plate`; — solo existe en la bib
 | `base_plate.anchor_lug_clearance` | Separación de los anclajes a la llave de corte | DG1 §4.5 | ✔ con `shear_lug` |
 | `base_plate.anchor_rebar_clearance` | Separación de los anclajes a las barras del pedestal | AISC 360-22 §J3.3 | ✔ con `pedestal_rebars` |
 | `base_plate.friction` | Corte por fricción | DG1 §4.3.5, Ec. 4-30 | ✔ |
+| `base_plate.friction_mu_note` | Aviso: μ mayor que el 0,4 de la DG1 (no verificado) | DG1 §4.3.5 | — |
 | `base_plate.rod_combined` | Barra con tracción, corte y flexión (arandelas soldadas) | AISC 360-22 §J3.8; DG1 Ej. 4.7-6 | ✔ |
 | `base_plate.lug_shear_yielding` | Llave de corte: fluencia por corte | AISC 360-22 §J4.2(a) | ✔ |
 | `base_plate.lug_shear_rupture` | Llave de corte: rotura por corte | AISC 360-22 §J4.2(b) | ✔ |
@@ -114,6 +116,8 @@ Manual AISC Parte 10, configuración convencional, con pernos en una fila. Integ
 | `single_plate.shear_yielding` | Fluencia por corte de la placa | §J4.2(a) |
 | `single_plate.shear_rupture` | Rotura por corte de la placa | §J4.2(b), §B4.3b |
 | `single_plate.block_shear` | Bloque de corte de la placa (U_bs = 1) | §J4.3 |
+| `single_plate.max_rows` | n ≤ 12 pernos en la fila vertical (con n < 2 el cálculo se detiene) | Manual Parte 10 |
+| `single_plate.max_a` | a ≤ 3½ in; si no, use la placa extendida | Manual Parte 10 |
 | `single_plate.max_thickness` | mín(t_p, t_w) ≤ d/2 + 1/16 in | Manual Parte 10 |
 | `single_plate.leh` | l_eh ≥ 2d | Manual Parte 10 |
 | `single_plate.lev` | l_ev según la Tabla J3.4 | §J3.4 |
@@ -466,6 +470,8 @@ Empalmes apernados de viga y de columna con cubreplacas (F7, AISC 360-22 Capítu
 | `anchor.concrete_breakout_shear` | Arrancamiento del concreto a corte | §17.7.2 | ✔ corte en anclajes con borde |
 | `anchor.pryout` | Desprendimiento por palanca | §17.7.3 | ✔ corte en anclajes |
 | `anchor.interaction` | Interacción tracción–corte | §17.8 | ✔ tracción y corte en anclajes |
+| `anchor.embedment_missing` | Concreto no verificado porque falta `hef` con barras traccionadas o con corte: no cumple (capacidad 0) | §17.6.2, §17.6.4, §17.7.3 | ✔ LRFD con `hef` = 0 |
+| `anchor.concrete_asd` | Recordatorio en cada combinación ASD con carga en las barras: el concreto (ACI 318) solo se verifica con combinaciones LRFD; estado «No aplica» | Cap. 17 | ✔ ASD |
 | `anchor.shear_lug_bearing` | Aplastamiento del concreto en la llave de corte | §17.11.2 | ✔ con llave |
 | `anchor.shear_lug_breakout` | Arrancamiento del concreto por la llave | §17.11.3 | ✔ con llave y `ca1` |
 | `anchor.reinforcement` | Refuerzo de anclaje en tracción | §17.5.2.1 | con refuerzo LRFD |

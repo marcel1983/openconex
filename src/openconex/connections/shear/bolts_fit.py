@@ -13,7 +13,7 @@ module follows the U.S. customary tables of the AISC Specification.
 
 from __future__ import annotations
 
-from openconex.core.bolting import min_edge_distance, min_spacing
+from openconex.core.bolting import HoleType, min_edge_distance_hole, min_spacing
 from openconex.core.model import BoltSpec
 from openconex.units import Kind, from_internal, to_internal
 
@@ -33,11 +33,13 @@ def fail(message: str) -> None:
 
 
 def check_edge(label: str, value: float, bolt: BoltSpec) -> None:
-    """Require an edge distance no smaller than Table J3.4."""
+    """Require an edge distance no smaller than Table J3.4 plus C2 of Table J3.5."""
     diameter = from_internal(bolt.diameter, Kind.LENGTH, "in")
-    required = min_edge_distance(diameter)
+    required = min_edge_distance_hole(diameter, bolt.hole)
     if value + TOL < required:
-        fail(f"{label} = {fmt_length(value)} es menor que el mínimo de la Tabla J3.4 "
+        table = ("la Tabla J3.4" if bolt.hole is HoleType.STANDARD
+                 else f"las Tablas J3.4 y J3.5 (agujero {bolt.hole.value})")
+        fail(f"{label} = {fmt_length(value)} es menor que el mínimo de {table} "
              f"para un perno de {fmt_length(bolt.diameter)} ({fmt_length(required)}). "
              "Aumente la distancia al borde.")
 

@@ -25,7 +25,7 @@ Esta página se genera desde `src/openconex/i18n/help.es.toml`. Cada entrada res
 | `grout` | Espesor del mortero de nivelación. | Escriba el espesor; por defecto 1,5 in. | Se usa en planos, en el brazo de la llave de corte y en la geometría 3D. | 1.5 in | PB |
 | `flange_weld` | Filete de soldadura en las alas de la columna. | Déjelo vacío si no se comprueba. | Se verifica para el momento de la columna. | — | PB |
 | `grout_pad` | Indica si hay mortero bajo la placa. | Marque la casilla si existe mortero. | Reduce la resistencia a corte del acero del anclaje (ACI 17.7.1.2.1). | true | PB |
-| `friction_mu` | Coeficiente para el corte transmitido por fricción. | Escriba μ; por defecto 0,4. | Afecta la fracción de corte tomada por fricción. | 0.4 | PB |
+| `friction_mu` | Coeficiente para el corte transmitido por fricción. | Escriba μ entre 0 y 0,7; por defecto 0,4 (DG1 §4.3.5). Con más de 0,4 la memoria muestra un aviso. | Afecta el corte tomado por fricción (solo LRFD y con compresión). El 0,7 de ACI 318-19 Tabla 22.9.4.2 es para acero embebido con pernos o barras soldadas, no para una placa sobre mortero: por eso un valor mayor que 0,4 se marca en la memoria. | 0.4 | PB |
 
 ### Anclajes
 
@@ -36,9 +36,9 @@ Esta página se genera desde `src/openconex/i18n/help.es.toml`. Cada entrada res
 | `rod_grade` | Material de las barras de anclaje. | Elija un grado de la biblioteca de pernos. | Define Fy, Fu y Fnt/Fnv de las barras. | ASTM F1554 Gr. 36 | PB |
 | `rods_per_side` | Número de barras en cada fila. | Escriba un entero; normalmente 2 o 4. | Afecta la tracción total, el cortante y la geometría. | 2 | PB |
 | `f` | Distancia del eje de la columna a cada fila de anclajes. | Escriba la distancia; debe ser positiva. | Define el brazo del momento y la tracción de los anclajes. | — | PB |
-| `rod_spacing` | Distancia entre las barras extremas de una fila. | Escriba la separación; 0 si hay una barra por fila. | Afecta el eje débil y la distribución de tracción. | 0 | PB |
+| `rod_spacing` | Distancia entre las barras extremas de una fila. | Escriba la separación; 0 solo si hay una barra por fila o si las barras nunca trabajan a tracción. | Define el ancho del grupo en el arrancamiento del concreto. Con dos o más barras traccionadas y separación 0, la memoria marca la verificación base_plate.rod_spacing_missing como no cumple. | 0 | PB |
 | `rod_bending_lever` | Distancia del anclaje al alma o ala que sirve de apoyo. | Déjelo vacío para no verificar la flexión de la placa por anclajes. | Activa la comprobación de flexión de la placa por los anclajes. | — | PB |
-| `hef` | Empotramiento efectivo de los anclajes. | Escriba hef; 0 desactiva arrancamiento y empotramiento mínimo. | Afecta arrancamiento del concreto, extracción y llave de corte. | 0 | PB |
+| `hef` | Empotramiento efectivo de los anclajes. | Escriba hef. Con 0 no se puede verificar el concreto de los anclajes. | Afecta arrancamiento del concreto, extracción y llave de corte. Si hef = 0 y las barras trabajan a tracción (sin refuerzo de anclaje) o a corte sin fricción, la memoria muestra «Concreto de los anclajes no verificado» y no cumple. En ASD el concreto no se verifica (ACI 318 solo da LRFD) y aparece como no verificado. | 0 | PB |
 | `washer_thickness` | Espesor de arandelas de placa soldadas. | Déjelo vacío si no hay arandelas soldadas. | Con arandelas soldadas, el corte se reparte entre todas las barras. | — | PB |
 
 ### Concreto
@@ -82,7 +82,7 @@ Esta página se genera desde `src/openconex/i18n/help.es.toml`. Cada entrada res
 
 | Campo / acción | Qué es | Cómo se usa | Efecto en el cálculo | Defecto | Tipos |
 |---|---|---|---|---|---|
-| `reinforcement` | Refuerzo horizontal para la tracción de los anclajes. | Active el bloque y defina barras, área, fy, db, recubrimiento, desarrollo y le. | Añade las comprobaciones de tracción y desarrollo del refuerzo. | — | PB |
+| `reinforcement` | Refuerzo horizontal para la tracción de los anclajes. | Active el bloque y defina barras, área, fy, db, recubrimiento, desarrollo y le. Para el gancho, indique la separación entre ganchos y el recubrimiento lateral: sin ellos se usan ψr = 1,6 y ψo = 1,25 (ACI 318-19 Tabla 25.4.3.2). | Añade las comprobaciones de tracción y desarrollo del refuerzo. Sin los datos del gancho, l_dh es el doble que con ψr = ψo = 1,0. | — | PB |
 | `reinforcement.bars` | Designación o número de barras del refuerzo. | Escriba la designación; se usa en la memoria y los planos. | No cambia las fórmulas; identifica el refuerzo. | — | PB |
 | `reinforcement.area` | Área total del refuerzo. | Escriba el área; debe ser positiva. | Afecta la tracción y el desarrollo del refuerzo. | — | PB |
 | `reinforcement.fy` | Fluencia del refuerzo. | Escriba fy; debe ser positiva. | Afecta la capacidad de tracción del refuerzo. | — | PB |
@@ -90,6 +90,10 @@ Esta página se genera desde `src/openconex/i18n/help.es.toml`. Cada entrada res
 | `reinforcement.clear_cover` | Recubrimiento libre del refuerzo. | Escriba el recubrimiento; por defecto 2 in. | Afecta el desarrollo y la longitud disponible. | 2 in | PB |
 | `reinforcement.anchor_to_bar` | Distancia del anclaje a la barra de refuerzo. | Escriba la distancia; debe ser positiva. | Afecta la transmisión de tracción al refuerzo. | — | PB |
 | `reinforcement.le` | Longitud de desarrollo disponible. | Escriba le; debe ser positiva. | Se compara con la longitud requerida. | — | PB |
+| `reinforcement.hook_spacing` | Separación centro a centro entre las barras con gancho. | Escríbala si la conoce; vacía cuenta como no cumplida. | Con s ≥ 6 db se usa ψr = 1.0; si no, ψr = 1.6 (ACI 318-19 Tabla 25.4.3.2). | — | PB |
+| `reinforcement.side_cover` | Recubrimiento lateral medido normal al plano del gancho. | Escríbalo si lo conoce; vacío cuenta como no cumplido. | Con 6 db o más (o 2.5 in con el gancho dentro del núcleo) se usa ψo = 1.0; si no, ψo = 1.25. | — | PB |
+| `reinforcement.tied` | Estribos alrededor de los ganchos con A_th ≥ 0.4 A_hs (ACI 318-19 §25.4.3.3). | Márquelo solo si el detalle los tiene. | Da ψr = 1.0 aunque la separación entre ganchos sea menor que 6 db. | — | PB |
+| `reinforcement.in_core` | Los ganchos terminan dentro del núcleo del pedestal. | Márquelo solo si se cumple; además el recubrimiento lateral debe ser de al menos 2.5 in. | Da ψo = 1.0 con recubrimiento lateral ≥ 2.5 in. | — | PB |
 
 ### Base débil
 
