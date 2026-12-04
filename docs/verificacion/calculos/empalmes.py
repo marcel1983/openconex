@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 The OpenConex contributors
-"""Independent check of the bolted beam and column splice formulas (F7).
+"""Independent check of the beam and column splice formulas (F7, welded splices F7b).
 
 This script deliberately does not import ``openconex``. It recomputes, from the
 equations of AISC 360-22 (Chapters J and F13) and the AISC Manual, the main limit
 states of the two example splices (``examples/splice_beam_bolted.ocnx`` and
 ``examples/splice_column_fillers.ocnx``) for one LRFD load each, so the tests can
-compare the program against a calculation written separately.
+compare the program against a calculation written separately. The welded splices
+(``connections/splice/welded.py``) are checked on the same members: a CJP beam
+splice, a beam splice with fillet-welded flange plates, a PJP column splice and a
+column splice shop-welded to the lower column and field-bolted to the upper one.
 
 No published worked example of a bolted beam or column splice is available to
 the project yet; when one is, add it here and to ``tests/splice``.
@@ -158,8 +161,100 @@ def column_splice() -> dict[str, float]:
     return out
 
 
+PHI_W, PHI_PJP_T = 0.75, 0.80
+FEXX = 70.0
+
+
+def welded_beam_cjp() -> dict[str, float]:
+    """W21X62, CJP flanges and web, access holes 1 1/2 x 3/4 in.; LRFD as beam_splice."""
+    b = W21X62
+    V, M, P = 60.0, 300.0 * 12, -20.0
+    A, Af = area(b), b["bf"] * b["tf"]
+    T = M / b["d"] - P * Af / A
+    C = M / b["d"] + P * Af / A
+    web = b["d"] - 2 * b["tf"] - 2 * 0.75
+    return {"T": max(T, C), "V": V,
+            "cjp_flange": PHI_TY * b["Fy"] * b["bf"] * b["tf"],
+            "cjp_web_shear": PHI_VY * 0.6 * b["Fy"] * web * b["tw"],
+            "access_hole_length": max(1.5 * b["tw"], 1.5),
+            "access_hole_height": min(max(b["tw"], 0.75), 2.0)}
+
+
+def welded_beam_plates() -> dict[str, float]:
+    """W21X62, PL 3/4 x 7 (A572 Gr. 50) on each flange with two 12 in. and one 7 in.
+    transverse 5/16 in. E70 fillet welds on each side; LRFD as beam_splice."""
+    b = W21X62
+    V, M, P = 60.0, 300.0 * 12, -20.0
+    t, w, size, length = 0.75, 7.0, 5 / 16, 12.0
+    A, Af = area(b), b["bf"] * b["tf"]
+    T = M / b["d"] - P * Af / A
+    C = M / b["d"] + P * Af / A
+    unit = 0.60 * FEXX * size / math.sqrt(2)
+    rl, rt = unit * 2 * length, unit * w
+    out = {"T": T, "C": C, "V": V}
+    out["flange_weld"] = PHI_W * max(rl + rt, 0.85 * rl + 1.5 * rt)  # Eq. J2-6
+    t_base, fu_base = min((t * 65.0, t, 65.0), (b["tf"] * b["Fu"], b["tf"], b["Fu"]))[1:]
+    out["flange_weld_base_metal"] = PHI_VR * 0.6 * fu_base * 2 * length * t_base
+    out["flange_plate_tension_yielding"] = PHI_TY * 50.0 * w * t
+    out["flange_plate_tension_rupture"] = PHI_TR * 65.0 * w * t  # transverse weld: U = 1
+    out["flange_weld_min_size"] = 0.25  # Table J2.4, thinner part 0.615 in.
+    out["flange_weld_max_size"] = t - 1 / 16
+    return out
+
+
+def welded_column_pjp() -> dict[str, float]:
+    """W14X90 on W14X132, PJP flanges E = 3/8 in. and web E = 1/4 in., E70, finished
+    ends; LRFD: P = 200 kips, M = 150 kip-ft, V = 10 kips, M_weak = 20 kip-ft
+    (no weak-axis shear: the flange welds are in tension normal to their axis)."""
+    up, lo = W14X90, W14X132
+    P, M, V, Mw = 200.0, 150.0 * 12, 10.0, 20.0 * 12
+    E, Ew = 0.375, 0.25
+    A, Af = area(up), up["bf"] * up["tf"]
+    T = M / up["d"] - P * Af / A
+    bf = min(up["bf"], lo["bf"])
+    peak = T + 3 * Mw / bf
+    h = min(up["d"] - 2 * up["tf"], lo["d"] - 2 * lo["tf"])
+    return {"T": T, "flange_demand": peak,
+            "flange_pjp": PHI_PJP_T * 0.6 * FEXX * E * bf,
+            "flange_pjp_base_metal": PHI_TY * 50.0 * bf * min(up["tf"], lo["tf"]),
+            "flange_pjp_min_throat": 1 / 4,  # Table J2.3, 0.710 in.
+            "web_pjp": PHI_W * 0.6 * FEXX * Ew * h,
+            "web_pjp_min_throat": 3 / 16}  # Table J2.3, 0.440 in.
+
+
+def welded_column_shop() -> dict[str, float]:
+    """W14X90 on W14X132, the plates of column_splice welded to the lower column with
+    two 8 in. 5/16 in. E70 fillet welds each (no transverse weld) and bolted to the
+    upper one; LRFD: P = 200 kips, M = 150 kip-ft, V_weak = 20 kips, M_weak = 20 kip-ft."""
+    up, lo = W14X90, W14X132
+    P, M, Vw, Mw = 200.0, 150.0 * 12, 20.0, 20.0 * 12
+    t, w, s, le, n, g = 0.5, 14.0, 3.0, 1.5, 3, 5.5
+    size, length = 5 / 16, 8.0
+    A, Af = area(up), up["bf"] * up["tf"]
+    T = M / up["d"] - P * Af / A
+    Mf, Vf = Mw / 2, Vw / 2
+    # bolts on the upper flange: elastic method with M_weak/2 in the plane of the flange
+    pts = [(i * s, side * g / 2) for i in range(n) for side in (-1, 1)]
+    cx = sum(x for x, _ in pts) / len(pts)
+    polar = sum((x - cx) ** 2 + y**2 for x, y in pts)
+    fmax = max(math.hypot(T / len(pts) - Mf * y / polar, Vf / len(pts) + Mf * (x - cx) / polar)
+               for x, y in pts)
+    unit = 0.60 * FEXX * size / math.sqrt(2)
+    weld_force = math.hypot(T + Mf / w, Vf)
+    return {"T": T, "upper_flange_bolts_demand": len(pts) * fmax,
+            "flange_plate_demand": T + 6 * Mf / w,
+            "lower_flange_weld_demand": weld_force,
+            "lower_flange_weld": PHI_W * unit * 2 * length,
+            "lower_flange_weld_base_metal": PHI_VR * 0.6 * 58.0 * 2 * length * t,
+            "lower_flange_weld_length_vs_width": length / w}
+
+
 def main() -> int:
-    for name, values in (("Beam splice", beam_splice()), ("Column splice", column_splice())):
+    for name, values in (("Beam splice", beam_splice()), ("Column splice", column_splice()),
+                         ("Welded beam splice, CJP", welded_beam_cjp()),
+                         ("Welded beam splice, flange plates", welded_beam_plates()),
+                         ("Welded column splice, PJP", welded_column_pjp()),
+                         ("Column splice welded to the lower column", welded_column_shop())):
         print(name)
         for key, value in values.items():
             print(f"  {key:34} {value:10.3f}")

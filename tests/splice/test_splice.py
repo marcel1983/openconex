@@ -245,3 +245,18 @@ def test_3d_parts():
     assert sum(n.startswith("flange_bolt") for n in beam) == 32
     column = {p.name for p in splice_parts(load_project(COLUMN).splice_model())}
     assert {"filler_top", "filler_bottom"} <= column
+
+
+def test_column_project_takes_the_weak_axis_moment():
+    """Column splices take M_weak (M2): half on each flange, elastic method on the bolts."""
+    from openconex.connections.splice.splice import check_splice_envelope
+
+    def worst_bolts(project):
+        results = check_splice_envelope(project.splice_model(), project.load_combinations(),
+                                        project.case_forces())
+        return max(r.demand for r in results if r.id == "splice.upper_flange_bolts")
+
+    data = _data(COLUMN)
+    plain = Project.model_validate(data)
+    data["cases"][2]["M_weak"] = "30 kip*ft"
+    assert worst_bolts(Project.model_validate(data)) > worst_bolts(plain)

@@ -25,9 +25,12 @@ plates; fillers make up half the depth difference. With finished (milled) ends
 (``finished_ends``) compression is transferred by bearing (§J7 and §M2.6) and
 the plates carry only the tension T = M/d - P A_f/A (or M/d + |P|/2 under net
 tension). The weak-axis shear V_weak is carried by the flange bolts and the
-strong-axis shear V by optional web plates. Bolts through fillers thicker than
-1/4 in. are reduced by 1 - 0.4(t - 0.25) >= 0.85 (§J5.2) unless the fillers are
-developed; undeveloped fillers are limited to 3/4 in.
+strong-axis shear V by optional web plates. The weak-axis moment M_weak is shared
+by the two flanges: each flange bolt group takes M_weak/2 in its plane (elastic
+method, Manual Part 7) and each flange plate the peak stress
+T/(b t) + 3 M_weak/(t b^2). Bolts through fillers thicker than 1/4 in. are
+reduced by 1 - 0.4(t - 0.25) >= 0.85 (§J5.2) unless the fillers are developed;
+undeveloped fillers are limited to 3/4 in.
 
 Detailing limits (§J3.3 to §J3.5) are checked for every bolt group.
 """
@@ -48,7 +51,8 @@ from openconex.kernel.design import FLEXURE, Calc, Resistance
 from openconex.units import Kind, from_internal, to_internal
 
 __all__ = ["BeamSplice", "ColumnSplice", "FlangeSplice", "WebSplice", "check_beam_splice",
-           "check_column_splice", "check_splice_envelope", "filler_factor", "web_bolts"]
+           "check_column_splice", "check_splice_envelope", "filler_factor",
+           "flange_bolt_positions", "group_demand", "plate_weak_force", "web_bolts"]
 
 SPEC = "AISC 360-22"
 MANUAL = "AISC Manual 16th ed."
@@ -222,14 +226,41 @@ def _flange_forces(c: Calc, M: float, P: float, shape: IShape, net_tension_flang
     return T, C
 
 
+def flange_bolt_positions(fl: FlangeSplice) -> list[tuple[float, float]]:
+    """Bolts of one flange on one side: x along the member, y across the flange."""
+    return [(i * fl.spacing, side * fl.gage / 2) for i in range(fl.rows) for side in (-1, 1)]
+
+
+def group_demand(points: list[tuple[float, float]], F: float, V: float, M: float) -> float:
+    """Equivalent group force n f_max for a force ``F`` along x, ``V`` along y and an
+    in-plane moment ``M`` about the centroid (elastic method, Manual Part 7).
+
+    With ``M`` = 0 it is the resultant of F and V.
+    """
+    n = len(points)
+    if not M:
+        return math.hypot(F, V)
+    cx = sum(x for x, _ in points) / n
+    cy = sum(y for _, y in points) / n
+    polar = sum((x - cx) ** 2 + (y - cy) ** 2 for x, y in points)
+    worst = 0.0
+    for x, y in points:
+        fx = F / n - M * (y - cy) / polar
+        fy = V / n + M * (x - cx) / polar
+        worst = max(worst, math.hypot(fx, fy))
+    return n * worst
+
+
 def _flange_bolts(key: str, fl: FlangeSplice, t_member: float, Fu_member: float, T: float,
                   C: float, V: float, gap: float, method: Method, combo: str, deform: bool,
-                  factor: float = 1.0, compression: bool = True) -> CheckResult:
+                  factor: float = 1.0, compression: bool = True, Mw: float = 0.0
+                  ) -> CheckResult:
     """Flange bolts on one side: 2 Σ min(shear, member, plates) for the flange force.
 
     Tension: the member bears toward its end and the plates toward their ends.
     Compression: the plates bear toward the splice across the gap. ``V`` is a
-    shear across the flange (column weak axis), combined as a resultant.
+    shear across the flange (column weak axis), combined as a resultant; ``Mw`` is
+    the in-plane moment on the flange (half the weak-axis moment), elastic method.
     """
     b = fl.bolt
     planes = 2 if fl.inner else 1
@@ -258,26 +289,44 @@ def _flange_bolts(key: str, fl: FlangeSplice, t_member: float, Fu_member: float,
     rn_t = c.step(r"R_{n,T}", r"2\sum r_{n,i}", 2 * sum(ten), Kind.FORCE, clause,
                   n=(2 * n, Kind.DIMENSIONLESS))
     rn_c = c.step(r"R_{n,C}", r"2\sum r_{n,i}", 2 * sum(com), Kind.FORCE, clause)
-    demand_t = math.hypot(max(T, 0.0), V)
-    demand_c = math.hypot(max(C, 0.0), V) if compression else 0.0
+    points = flange_bolt_positions(fl)
+    demand_t = group_demand(points, max(T, 0.0), V, Mw)
+    demand_c = group_demand(points, max(C, 0.0), V, Mw) if compression else 0.0
     if V:
         c.step("V_f", "", V, Kind.FORCE, clause)
+    if Mw:
+        c.step("M_f", r"M_{weak}/2", Mw, Kind.MOMENT, f"{MANUAL}, Part 7 (elastic method)")
+        c.step("R_{eq}", r"n f_{max}", max(demand_t, demand_c), Kind.FORCE,
+               f"{MANUAL}, Part 7 (elastic method)")
     if demand_c / rn_c > demand_t / rn_t:
         return c.result(f"splice.{key}", clause, demand_c, rn_c, Kind.FORCE)
     return c.result(f"splice.{key}", clause, demand_t, rn_t, Kind.FORCE)
 
 
-def _plate_tension(fl: FlangeSplice, T: float, method: Method, combo: str) -> list[CheckResult]:
+def plate_weak_force(fl_width: float, T: float, Mw: float, c: Calc) -> float:
+    """Flange plate force with the peak stress of the in-plane moment ``Mw`` (one flange):
+    (T/(b t) + 6 Mw/(t b^2)) b t = T + 6 Mw/b."""
+    if not Mw:
+        return T
+    return c.step("T_{eq}", r"T + \frac{6 M_f}{b_p}", max(T, 0.0) + 6 * Mw / fl_width,
+                  Kind.FORCE, f"{SPEC} §J4.1", M_f=(Mw, Kind.MOMENT),
+                  b_p=(fl_width, Kind.LENGTH))
+
+
+def _plate_tension(fl: FlangeSplice, T: float, method: Method, combo: str,
+                   steps: tuple = ()) -> list[CheckResult]:
     t, h = fl.thickness, _hole(fl.bolt)
     Ag = fl.width * t + (2 * fl.inner_width * fl.inner_thickness if fl.inner else 0.0)
     An = (fl.width - 2 * h) * t + (2 * (fl.inner_width - h) * fl.inner_thickness
                                    if fl.inner else 0.0)
     Ae = elements.effective_net_area(An, Ag=Ag, bolted_splice_plate=True)
     applicable = T > 0
-    out = [_rename(elements.tension_yielding(Ag, fl.Fy, max(T, 0.0), method, combo),
-                   "flange_plate_tension_yielding", applicable=applicable),
-           _rename(elements.tension_rupture(Ae, fl.Fu, max(T, 0.0), method, combo),
-                   "flange_plate_tension_rupture", applicable=applicable)]
+    ty = elements.tension_yielding(Ag, fl.Fy, max(T, 0.0), method, combo)
+    tr = elements.tension_rupture(Ae, fl.Fu, max(T, 0.0), method, combo)
+    out = [_rename(ty, "flange_plate_tension_yielding", applicable=applicable,
+                   steps=tuple(steps) + ty.steps),
+           _rename(tr, "flange_plate_tension_rupture", applicable=applicable,
+                   steps=tuple(steps) + tr.steps)]
     # block shear of the outer plate, with its share of the force
     share = fl.width * t / Ag
     P = max(T, 0.0) * share
@@ -491,10 +540,16 @@ def _bearing(cs: ColumnSplice, C: float, Pw: float, method: Method,
 
 
 def check_column_splice(cs: ColumnSplice, V: float, M: float, P: float, method: Method,
-                        combo: str = "", V_weak: float = 0.0) -> list[CheckResult]:
-    """Limit states of a bolted column splice (P compression positive)."""
+                        combo: str = "", V_weak: float = 0.0, M_weak: float = 0.0
+                        ) -> list[CheckResult]:
+    """Limit states of a bolted column splice (P compression positive).
+
+    ``V_weak`` and ``M_weak`` are the weak-axis shear and moment: each flange takes
+    half of them in its plane.
+    """
     up, lo, fl = cs.upper, cs.lower, cs.flange
-    V, M, V_weak = abs(V), abs(M), abs(V_weak)
+    V, M, V_weak, M_weak = abs(V), abs(M), abs(V_weak), abs(M_weak)
+    Mw = M_weak / 2
     deform = cs.deformation_considered
     c = Calc(method, combo)
     T, C = _flange_forces(c, M, P, up, net_tension_flanges=True)
@@ -505,9 +560,12 @@ def check_column_splice(cs: ColumnSplice, V: float, M: float, P: float, method: 
     for key, shape in (("upper", up), ("lower", lo)):
         f = factor if shape is cs.shallow else 1.0
         check = _flange_bolts(f"{key}_flange_bolts", fl, shape.tf, shape.material.Fu, T, C,
-                              Vf, cs.gap, method, combo, deform, f, compression=not bears)
+                              Vf, cs.gap, method, combo, deform, f, compression=not bears,
+                              Mw=Mw)
         out.append(check.model_copy(update={"steps": tuple(c.steps) + check.steps}))
-    out += _plate_tension(fl, T, method, combo)
+    cp = Calc(method, combo)
+    out += _plate_tension(fl, plate_weak_force(fl.width, T, Mw, cp), method, combo,
+                          tuple(cp.steps))
     out.append(_plate_compression(fl, C, cs.gap, method, combo, applicable=not bears))
     for key, shape in (("upper", up), ("lower", lo)):
         out.append(_member_flange_block_shear(f"{key}_flange_block_shear", fl, shape, T,
@@ -539,7 +597,7 @@ def check_splice_envelope(splice: BeamSplice | ColumnSplice,
                           combinations: Iterable[LoadCombination],
                           case_forces: Mapping[str, Forces]) -> list[CheckResult]:
     """Every combination: ``V2`` shear, ``M3`` moment, ``P`` axial (compression +) and,
-    for column splices, ``V3`` the weak-axis shear."""
+    for column splices, ``V3`` and ``M2`` the weak-axis shear and moment."""
     results: list[CheckResult] = []
     for combo in combinations:
         f = combine(combo, case_forces)
@@ -547,5 +605,5 @@ def check_splice_envelope(splice: BeamSplice | ColumnSplice,
             results += check_beam_splice(splice, f.V2, f.M3, f.P, combo.method, combo.name)
         else:
             results += check_column_splice(splice, f.V2, f.M3, f.P, combo.method, combo.name,
-                                           V_weak=f.V3)
+                                           V_weak=f.V3, M_weak=f.M2)
     return results
