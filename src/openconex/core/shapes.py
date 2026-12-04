@@ -170,7 +170,8 @@ class ShapeDatabase:
         return self._row(label) is not None
 
     def __len__(self) -> int:
-        return self._fetchone("SELECT count(*) FROM shapes")[0]
+        rows = self._fetchall("SELECT count(*) FROM shapes")
+        return int(rows[0][0])
 
     def _row(self, label: str) -> sqlite3.Row | None:
         return self._fetchone(
