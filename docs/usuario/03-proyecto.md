@@ -158,7 +158,7 @@ En la placa expuesta, `N`, `B`, `tp` y `f` deben ser positivos, `rods_per_side` 
 | `washer_thickness` | ninguno | Espesor de arandelas de placa soldadas a la placa base. Con arandelas soldadas, el corte se reparte entre todas las barras y se verifica la barra a tracción, corte y flexión. |
 | `flange_weld` | ninguno | Tamaño de la soldadura de filete en las alas de la columna; si se da, se verifica para el momento. |
 | `grout_pad` | `true` | Hay mortero bajo la placa; reduce la resistencia a corte del acero del anclaje (ACI 318-19 §17.7.1.2.1). |
-| `friction_mu` | `0.4` | Coeficiente de fricción para el corte transmitido por fricción (positivo). |
+| `friction_mu` | `0.4` | Coeficiente de fricción para el corte transmitido por fricción, entre 0 y 0,7. El 0,4 es el valor de la DG1 §4.3.5; con un valor mayor la memoria muestra el aviso `base_plate.friction_mu_note` para que se justifique. |
 | `cracked` | `true` | Concreto fisurado (ACI 318-19 §17.6.2.5). |
 | `seismic` | `false` | Opción sísmica: factor 0,75 en las resistencias del concreto en tracción: arrancamiento, extracción y desprendimiento lateral (ACI 318-19 §17.10.5.4). |
 | `shear_lug` | ninguna | Llave de corte (ver más abajo). |

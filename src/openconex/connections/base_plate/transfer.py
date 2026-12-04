@@ -48,6 +48,20 @@ def friction(P: float, area: float, fc: float, demand: float, mu: float = 0.4,
     return c.result("base_plate.friction", clause, demand, v, Kind.FORCE)
 
 
+DG1_MU = 0.4
+"""Steel base plate on grout or concrete, DG1 §4.3.5."""
+
+
+def friction_mu_note(mu: float, combo: str = "") -> CheckResult:
+    """Flag a friction coefficient above the DG1 value; it is not a strength check."""
+    clause = f"{DG1} §4.3.5"
+    c = Calc(Method.LRFD, combo)
+    c.step(r"\mu", "", mu, clause=clause)
+    c.step(r"\mu_{DG1}", "", DG1_MU, clause=clause)
+    return c.result("base_plate.friction_mu_note", clause, mu, DG1_MU, Kind.DIMENSIONLESS,
+                    applicable=False)
+
+
 def rod_tension_shear_bending(rod: BoltSpec, rods: int, N: float, V: float, tp: float,
                               washer_t: float, method: Method, combo: str = "") -> CheckResult:
     """Anchor rods in shear with bending through a welded plate washer (DG1 Example 4.7-6).

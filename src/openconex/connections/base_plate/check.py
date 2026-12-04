@@ -1078,6 +1078,8 @@ def _anchor_checks(bp: BasePlate, d: _Demand, t: _RodTension, both_rows: bool,
             out += _anchor_tension_aci(bp, t, both_rows, method, combo)
         if d.V > 0 and use_friction:
             out.append(transfer.friction(d.P, bp.N * bp.B, bp.fc, d.V, bp.friction_mu, combo))
+            if bp.friction_mu > transfer.DG1_MU + 1e-9:
+                out.append(transfer.friction_mu_note(bp.friction_mu, combo))
         elif d.V > 0:
             out.append(anchors.steel_shear(bp.rod.diameter, Fu, Fy, rod_v, method,
                                            bp.grout_pad, combo))

@@ -76,6 +76,14 @@ def test_missing_embedment_is_reported_not_ignored():
 def test_shear_by_friction_with_compression():
     r = by_id(check_base_plate(PLATE, Forces(P=kip(200), V2=kip(20)), Method.LRFD))
     assert "base_plate.friction" in r and r["base_plate.friction"].status == "ok"
+    assert "base_plate.friction_mu_note" not in r
+
+
+def test_friction_above_dg1_value_is_flagged():
+    plate = dataclasses.replace(PLATE, friction_mu=0.55)
+    r = by_id(check_base_plate(plate, Forces(P=kip(200), V2=kip(20)), Method.LRFD))
+    assert r["base_plate.friction_mu_note"].status == "n/a"
+    assert r["base_plate.friction_mu_note"].demand == pytest.approx(0.55)
 
 
 def test_too_small_plate_is_reported():

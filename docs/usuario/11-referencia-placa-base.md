@@ -25,7 +25,7 @@ Esta página se genera desde `src/openconex/i18n/help.es.toml`. Cada entrada res
 | `grout` | Espesor del mortero de nivelación. | Escriba el espesor; por defecto 1,5 in. | Se usa en planos, en el brazo de la llave de corte y en la geometría 3D. | 1.5 in | PB |
 | `flange_weld` | Filete de soldadura en las alas de la columna. | Déjelo vacío si no se comprueba. | Se verifica para el momento de la columna. | — | PB |
 | `grout_pad` | Indica si hay mortero bajo la placa. | Marque la casilla si existe mortero. | Reduce la resistencia a corte del acero del anclaje (ACI 17.7.1.2.1). | true | PB |
-| `friction_mu` | Coeficiente para el corte transmitido por fricción. | Escriba μ; por defecto 0,4. | Afecta la fracción de corte tomada por fricción. | 0.4 | PB |
+| `friction_mu` | Coeficiente para el corte transmitido por fricción. | Escriba μ entre 0 y 0,7; por defecto 0,4 (DG1 §4.3.5). Con más de 0,4 la memoria muestra un aviso. | Afecta la fracción de corte tomada por fricción. | 0.4 | PB |
 
 ### Anclajes
 
