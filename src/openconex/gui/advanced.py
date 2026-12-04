@@ -279,6 +279,12 @@ class BasePlateAdvancedForm(QWidget):
         self._add(layout, "reinforcement.clear_cover", "Recubrimiento", Kind.LENGTH)
         self._add(layout, "reinforcement.anchor_to_bar", "Anclaje a barra", Kind.LENGTH)
         self._add(layout, "reinforcement.le", "Desarrollo disponible le", Kind.LENGTH)
+        self._confined = QCheckBox()
+        self._tip(self._confined, "reinforcement.confined")
+        layout.addRow("Ganchos confinados (ψr = 1.0)", self._confined)
+        self._in_core = QCheckBox()
+        self._tip(self._in_core, "reinforcement.in_core")
+        layout.addRow("Ganchos dentro del núcleo (ψo = 1.0)", self._in_core)
         self._reinforcement_group = group
         return group
 
@@ -417,6 +423,8 @@ class BasePlateAdvancedForm(QWidget):
         reinforcement = bp.reinforcement
         self._reinforcement_group.setChecked(reinforcement is not None)
         self._bars.setText("" if reinforcement is None else reinforcement.bars)
+        self._confined.setChecked(reinforcement is not None and reinforcement.confined)
+        self._in_core.setChecked(reinforcement is not None and reinforcement.in_core)
 
         weak = bp.weak_base
         self._weak_group.setChecked(weak is not None)
@@ -541,7 +549,9 @@ class BasePlateAdvancedForm(QWidget):
             if len(errors) == start:
                 bp.reinforcement = ReinforcementInput(
                     bars=self._bars.text().strip(), area=area, fy=fy, db=db,
-                    clear_cover=cover, anchor_to_bar=anchor_to_bar, le=le)
+                    clear_cover=cover, anchor_to_bar=anchor_to_bar, le=le,
+                    confined=self._confined.isChecked(),
+                    in_core=self._in_core.isChecked())
         if self._weak_group.isChecked():
             start = len(errors)
             reduced = self._read("weak_base.reduced_diameter", errors)

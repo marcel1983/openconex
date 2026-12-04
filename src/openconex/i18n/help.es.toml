@@ -1590,6 +1590,24 @@ effect = "Se compara con la longitud requerida."
 types = "PB"
 
 [[base.fields]]
+key = "reinforcement.confined"
+label = "Ganchos confinados"
+group = "Refuerzo"
+what = "Los ganchos están rodeados por estribos que cumplen ACI 318-19 §25.4.3.3."
+how = "Márquelo solo si el detalle tiene esos estribos; sin marcar se usa ψr = 1.6."
+effect = "Con la casilla marcada ψr = 1.0 y l_dh baja un 37 %."
+types = "PB"
+
+[[base.fields]]
+key = "reinforcement.in_core"
+label = "Ganchos dentro del núcleo"
+group = "Refuerzo"
+what = "Los ganchos terminan dentro del núcleo del pedestal con recubrimiento lateral de al menos 2.5 in o 6 db."
+how = "Márquelo solo si se cumple; sin marcar se usa ψo = 1.25."
+effect = "Con la casilla marcada ψo = 1.0 y l_dh baja un 20 %."
+types = "PB"
+
+[[base.fields]]
 key = "weak_base"
 label = "Base sísmica débil"
 group = "Base débil"

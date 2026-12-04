@@ -422,23 +422,36 @@ class HookedBarDevelopment:
     """Minimum hooked-bar development length, max(8 db, 6 in) [mm]."""
     psi_c: float
     """Concrete strength factor of ACI 318-19 §25.4.3.2."""
+    psi_r: float = 1.0
+    """Confining reinforcement factor of ACI 318-19 Table 25.4.3.2."""
+    psi_o: float = 1.0
+    """Location factor of ACI 318-19 Table 25.4.3.2."""
 
 
-def hooked_bar_ldh(fy: float, fc: float, db: float) -> HookedBarDevelopment:
+def hooked_bar_ldh(fy: float, fc: float, db: float, *, confined: bool = False,
+                   in_core: bool = False) -> HookedBarDevelopment:
     """Hooked-bar development length, ACI 318-19 Eq. 25.4.3.1a.
 
-    Assumes normal-weight concrete and no epoxy, confining-reinforcement or
-    location factors (ψ_e = ψ_r = ψ_o = λ = 1).
+    Normal-weight concrete without epoxy coating (ψ_e = λ = 1).  ψ_r is 1.0
+    only when the hook is enclosed by confining reinforcement satisfying
+    ACI 318-19 §25.4.3.3 (``confined``), otherwise 1.6.  ψ_o is 1.0 only when
+    the hook ends inside the pedestal core with enough side cover
+    (``in_core``), otherwise 1.25.  Both reductions apply to No. 11 and smaller
+    bars only.  The defaults are the conservative values.
     """
     fy_psi = from_internal(fy, Kind.STRESS, "psi")
     fc_psi = min(from_internal(fc, Kind.STRESS, "psi"), 10_000.0)  # √f'c ≤ 100 psi, §25.4.1.4
     db_in = from_internal(db, Kind.LENGTH, "in")
     psi_c = min(fc_psi / 15000.0 + 0.6, 1.0) if fc_psi < 6000.0 else 1.0
-    ldh_in = fy_psi * psi_c / (55.0 * math.sqrt(fc_psi)) * db_in**1.5
+    small_bar = db_in <= 1.41 + 1e-6  # No. 11 and smaller, Table 25.4.3.2
+    psi_r = 1.0 if confined and small_bar else 1.6
+    psi_o = 1.0 if in_core and small_bar else 1.25
+    ldh_in = fy_psi * psi_r * psi_o * psi_c / (55.0 * math.sqrt(fc_psi)) * db_in**1.5
     ldh_min_in = max(8.0 * db_in, 6.0)
     ldh_in = max(ldh_in, ldh_min_in)
     return HookedBarDevelopment(to_internal(ldh_in, "in", Kind.LENGTH),
-                                to_internal(ldh_min_in, "in", Kind.LENGTH), psi_c)
+                                to_internal(ldh_min_in, "in", Kind.LENGTH), psi_c,
+                                psi_r, psi_o)
 
 
 @dataclass(frozen=True)
@@ -501,7 +514,8 @@ def anchor_reinforcement(demand: float, fy: float, area: float, method: Method,
 def anchor_reinforcement_design(demand: float, fy: float, area: float, db: float,
                                 clear_cover: float, anchor_to_bar: float, fc: float,
                                 hef: float, le: float, method: Method,
-                                combo: str = "") -> list[CheckResult]:
+                                combo: str = "", *, confined: bool = False,
+                                in_core: bool = False) -> list[CheckResult]:
     """Capacity, hooked development and embedment of anchor reinforcement.
 
     The embedment follows DG1 Example 4.7-15:
@@ -509,12 +523,14 @@ def anchor_reinforcement_design(demand: float, fy: float, area: float, db: float
     """
     _require_lrfd(method)
     capacity = anchor_reinforcement(demand, fy, area, method, combo)
-    hooked = hooked_bar_ldh(fy, fc, db)
+    hooked = hooked_bar_ldh(fy, fc, db, confined=confined, in_core=in_core)
 
     c = Calc(method, combo)
     c.step(r"\psi_c", r"\frac{f'_c}{15000} + 0.6 \le 1",
            hooked.psi_c, clause=f"{ACI} §25.4.3.2")
-    ldh = c.step("l_{dh}", r"\frac{f_y \psi_c}{55\sqrt{f'_c}} d_b^{1.5}",
+    c.step(r"\psi_r", "1.0 confined / 1.6", hooked.psi_r, clause=f"{ACI} Table 25.4.3.2")
+    c.step(r"\psi_o", "1.0 in core / 1.25", hooked.psi_o, clause=f"{ACI} Table 25.4.3.2")
+    ldh = c.step("l_{dh}", r"\frac{f_y \psi_r \psi_o \psi_c}{55\sqrt{f'_c}} d_b^{1.5}",
                  hooked.ldh, Kind.LENGTH, f"{ACI} Eq. 25.4.3.1a")
     c.step("l_{dh,min}", r"\max(8d_b,\ 6\ in)", hooked.ldh_min, Kind.LENGTH,
            f"{ACI} §25.4.3.1")

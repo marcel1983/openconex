@@ -10,6 +10,8 @@ the user typed, so it stays readable and unit-agnostic.
 from __future__ import annotations
 
 import json
+import re
+from fractions import Fraction
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -136,6 +138,49 @@ def _validate_bfp(mc: MomentConnectionInput) -> None:
     if bolt is not None and bolt.threads.value != "X":
         raise ValueError("AISC 358 bfp flange bolts must have the threads excluded "
                          "from the shear plane (threads X)")
+
+
+_NUMBER = re.compile(r"^\s*([-+]?\d[\d\s/.,-]*)")
+
+
+def _leading_number(value: Quantity) -> float | None:
+    """The number typed before the unit (units have positive factors, so it gives the sign)."""
+    if isinstance(value, (int, float)):
+        return float(value)
+    match = _NUMBER.match(value)
+    if match is None:
+        return None
+    text = match.group(1).strip().rstrip("-").replace(",", ".")
+    try:
+        parts = text.split()
+        return float(sum(Fraction(p) for p in parts) if not text.startswith("-")
+                     else -sum(Fraction(p.lstrip("-")) for p in parts))
+    except (ValueError, ZeroDivisionError):
+        return None
+
+
+def _check_dimensions(block: BaseModel, label: str, positive: tuple[str, ...] = ()) -> None:
+    """No dimension of ``block`` (or of its nested blocks) may be negative; the fields
+    named in ``positive`` must also be non-zero when given.
+
+    Zero or negative values otherwise reach the calculation as a division by zero or
+    as a check that passes with a geometry that cannot exist.
+    """
+    for name in type(block).model_fields:
+        value = getattr(block, name)
+        if isinstance(value, BaseModel):
+            if name != "seismic":  # AISC 358 data carry signed forces; checked apart
+                _check_dimensions(value, f"{label}.{name}", positive)
+            continue
+        if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+            continue
+        number = _leading_number(value)
+        if number is None:
+            continue
+        if number < 0:
+            raise ValueError(f"{label}.{name} must not be negative")
+        if number == 0 and name in positive:
+            raise ValueError(f"{label}.{name} must be positive")
 
 
 def _repeated(names: list[str]) -> list[str]:
@@ -315,6 +360,11 @@ class ReinforcementInput(_Input):
     """Horizontal distance from the anchor to the reinforcing bar."""
     le: Quantity
     """Available development length."""
+    confined: bool = False
+    """Hooks enclosed by ties meeting ACI 318-19 §25.4.3.3 (ψ_r = 1.0; otherwise 1.6)."""
+    in_core: bool = False
+    """Hooks end inside the pedestal core with side cover ≥ 2.5 in or ≥ 6 d_b
+    (ψ_o = 1.0; otherwise 1.25)."""
 
 
 class PedestalRebarInput(_Input):
@@ -632,8 +682,13 @@ class Project(_Input):
         negative grout or friction coefficient).
         """
         for name, kind in (("N", Kind.LENGTH), ("B", Kind.LENGTH),
-                           ("tp", Kind.THICKNESS), ("f", Kind.LENGTH)):
+                           ("tp", Kind.THICKNESS), ("f", Kind.LENGTH),
+                           ("rod_diameter", Kind.LENGTH)):
             if self.quantity(getattr(bp, name), kind) <= 0:
+                raise ValueError(f"base plate {name} must be positive")
+        for name in ("pedestal_N", "pedestal_B", "rod_bending_lever"):
+            value = getattr(bp, name)
+            if value is not None and self.quantity(value, Kind.LENGTH) <= 0:
                 raise ValueError(f"base plate {name} must be positive")
         if bp.rods_per_side < 1:
             raise ValueError("rods_per_side must be at least 1")
@@ -783,6 +838,8 @@ class Project(_Input):
         missing = sc.missing()
         if missing:
             raise ValueError(f"{sc.type.value} connection needs {', '.join(missing)}")
+        _check_dimensions(sc, "shear_connection",
+                          positive=("thickness", "length", "a", "diameter"))
         library = self.material_library()
         for grade in (sc.grade, sc.beam_grade, sc.support_grade):
             if grade not in library:
@@ -864,6 +921,12 @@ class Project(_Input):
         missing = mc.missing()
         if missing:
             raise ValueError(f"{mc.type.value} moment connection needs {', '.join(missing)}")
+        _check_dimensions(mc, "moment_connection",
+                          positive=("thickness", "width", "length", "diameter", "lev", "leh",
+                                    "plate_lev", "beam_lev"))
+        if (mc.type is FlangeDetail.BOLTED_FLANGE_PLATE and mc.gage is not None
+                and self.quantity(mc.gage, Kind.LENGTH) <= 0):
+            raise ValueError("moment_connection.gage must be positive with bolted flange plates")
         self._validate_moment_grades(mc)
         bolts = self.bolt_library()
         end_plate = mc.type is FlangeDetail.END_PLATE
@@ -906,6 +969,8 @@ class Project(_Input):
         missing = sp.missing()
         if missing:
             raise ValueError(f"{sp.type.value} splice needs {', '.join(missing)}")
+        _check_dimensions(sp, "splice", positive=("thickness", "width", "height", "diameter",
+                                                  "lev_member", "lev_plate", "leh_plate"))
         library = self.material_library()
         for grade in (sp.grade, sp.beam_grade, sp.column_grade):
             if grade not in library:
@@ -1157,7 +1222,8 @@ class Project(_Input):
             clear_cover=self.quantity(reinforcement.clear_cover, L),
             anchor_to_bar=self.quantity(reinforcement.anchor_to_bar, L),
             le=self.quantity(reinforcement.le, L),
-            bars=reinforcement.bars)
+            bars=reinforcement.bars, confined=reinforcement.confined,
+            in_core=reinforcement.in_core)
 
     def _weak_base(self) -> WeakBase | None:
         weak, L = self.require_base_plate().weak_base, Kind.LENGTH

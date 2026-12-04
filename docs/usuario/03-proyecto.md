@@ -214,7 +214,9 @@ Cuando el arrancamiento del concreto en tracción no alcanza, se puede definir u
   "db": "0.75 in",
   "clear_cover": "2 in",
   "anchor_to_bar": "2.83 in",
-  "le": "15.2 in"
+  "le": "15.2 in",
+  "confined": true,
+  "in_core": true
 }
 ```
 
@@ -227,6 +229,10 @@ Cuando el arrancamiento del concreto en tracción no alcanza, se puede definir u
 | `clear_cover` | `"2 in"` | Recubrimiento libre; se usa en el empotramiento y en el desarrollo recto. |
 | `anchor_to_bar` | (obligatorio) | Distancia horizontal del anclaje a la barra. |
 | `le` | (obligatorio) | Longitud de desarrollo recta disponible bajo el plano de falla. |
+| `confined` | `false` | Ganchos con el confinamiento de ACI 318-19 Tabla 25.4.3.2 (ψr = 1.0). Sin marcar se usa ψr = 1.6. |
+| `in_core` | `false` | Ganchos que terminan dentro del núcleo del pedestal con recubrimiento lateral suficiente (ψo = 1.0). Sin marcar se usa ψo = 1.25. |
+
+Los valores por defecto son los conservadores: con ambos en `false`, l_dh es el doble que con ambos en `true`. El ejemplo 4.7-15 de la DG1 usa ψr = ψo = 1.0. Ambas reducciones se aplican solo a barras No. 11 o menores.
 
 Si se define refuerzo, la verificación de arrancamiento del concreto se sustituye por las comprobaciones de capacidad, desarrollo del gancho, desarrollo recto y empotramiento del refuerzo.
 

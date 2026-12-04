@@ -131,10 +131,21 @@ def test_dg1_4_7_15_edges_and_reinforcement():
 
 
 def test_dg1_4_7_15_hooked_bar_geometry():
-    development = A.hooked_bar_ldh(ksi(60), ksi(4), inch(0.75))
+    # DG1 takes the hooks as confined and inside the pedestal core (ψr = ψo = 1.0).
+    development = A.hooked_bar_ldh(ksi(60), ksi(4), inch(0.75), confined=True, in_core=True)
     assert from_internal(development.ldh, Kind.LENGTH, "in") == pytest.approx(9.71, rel=0.01)
     assert from_internal(development.ldh_min, Kind.LENGTH, "in") == pytest.approx(6.0)
     assert development.psi_c == pytest.approx(0.867, rel=0.01)
+
+
+def test_hooked_bar_defaults_to_unconfined_factors():
+    """ACI 318-19 Table 25.4.3.2: ψr = 1.6 and ψo = 1.25 unless the detail qualifies."""
+    base = A.hooked_bar_ldh(ksi(60), ksi(4), inch(0.75), confined=True, in_core=True)
+    plain = A.hooked_bar_ldh(ksi(60), ksi(4), inch(0.75))
+    assert (plain.psi_r, plain.psi_o) == (1.6, 1.25)
+    assert plain.ldh == pytest.approx(2.0 * base.ldh)
+    large = A.hooked_bar_ldh(ksi(60), ksi(4), inch(1.693), confined=True, in_core=True)
+    assert (large.psi_r, large.psi_o) == (1.6, 1.25)  # No. 14 bar: no reduction
 
 
 def test_dg1_4_7_15_straight_bar_geometry():
@@ -148,7 +159,8 @@ def test_dg1_4_7_15_straight_bar_geometry():
 def test_dg1_4_7_15_reinforcement_design():
     checks = A.anchor_reinforcement_design(
         to_internal(70, "kip", Kind.FORCE), ksi(60), to_internal(1.76, "in**2", Kind.AREA),
-        inch(0.75), inch(2.0), inch(2.83), ksi(4), inch(14), inch(15.2), LRFD)
+        inch(0.75), inch(2.0), inch(2.83), ksi(4), inch(14), inch(15.2), LRFD,
+            confined=True, in_core=True)
     by_id = {check.id: check for check in checks}
     assert set(by_id) == {"anchor.reinforcement", "anchor.reinforcement_development",
                           "anchor.reinforcement_straight_development",

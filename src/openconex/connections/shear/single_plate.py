@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from openconex.core.bolting import min_edge_distance
+from openconex.core.bolting import min_edge_distance_hole
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
 from openconex.core.model import BoltSpec
@@ -141,8 +141,8 @@ def check_single_plate(sp: SinglePlate, R: float, method: Method,
                Kind.THICKNESS),
         _limit(method, combo, "leh", f"{MANUAL}, Table 10-9", "2d", "l_{eh} \\ge 2d",
                2 * d, sp.leh, Kind.LENGTH),
-        _limit(method, combo, "lev", f"{SPEC} Table J3.4", r"l_{ev,min}", "",
-               min_edge_distance(d_in), sp.lev, Kind.LENGTH),
+        _limit(method, combo, "lev", f"{SPEC} Tables J3.4 and J3.5", r"l_{ev,min}", "",
+               min_edge_distance_hole(d_in, sp.bolt.hole), sp.lev, Kind.LENGTH),
         _limit(method, combo, "weld_size", MANUAL, r"\frac{5}{8}t_p", "w \\ge 5t_p/8",
                5 * t / 8, sp.weld, Kind.THICKNESS),
         _limit(method, combo, "support_thickness", "AISC Manual 16th ed., Eq. 9-6",

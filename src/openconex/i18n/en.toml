@@ -174,6 +174,8 @@ pjp = "Partial-joint-penetration weld strength"
 bearing = "Concrete bearing"
 
 [check.anchor]
+embedment_missing = "Anchor concrete not checked: h_ef not given"
+concrete_asd = "Anchor concrete (ACI 318): not checked with ASD loads, see the LRFD combinations"
 steel_tension = "Steel strength of anchor in tension"
 concrete_breakout_tension = "Concrete breakout in tension"
 pullout = "Anchor pullout"
@@ -400,6 +402,7 @@ web_connection_plate_extension = "Connection plate extension past the column fla
 web_connection_fit = "Beam or plate width between the column flanges"
 
 [check.base_plate]
+rod_spacing_missing = "Rod spacing of the row not given with rods in tension"
 a2_over_a1 = "A2/A1 allowed by the pedestal size"
 bearing = "Concrete bearing under the plate"
 thickness_compression = "Plate thickness at the bearing interface"

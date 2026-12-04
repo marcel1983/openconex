@@ -90,6 +90,8 @@ Esta página se genera desde `src/openconex/i18n/help.es.toml`. Cada entrada res
 | `reinforcement.clear_cover` | Recubrimiento libre del refuerzo. | Escriba el recubrimiento; por defecto 2 in. | Afecta el desarrollo y la longitud disponible. | 2 in | PB |
 | `reinforcement.anchor_to_bar` | Distancia del anclaje a la barra de refuerzo. | Escriba la distancia; debe ser positiva. | Afecta la transmisión de tracción al refuerzo. | — | PB |
 | `reinforcement.le` | Longitud de desarrollo disponible. | Escriba le; debe ser positiva. | Se compara con la longitud requerida. | — | PB |
+| `reinforcement.confined` | Los ganchos están rodeados por estribos que cumplen ACI 318-19 §25.4.3.3. | Márquelo solo si el detalle tiene esos estribos; sin marcar se usa ψr = 1.6. | Con la casilla marcada ψr = 1.0 y l_dh baja un 37 %. | — | PB |
+| `reinforcement.in_core` | Los ganchos terminan dentro del núcleo del pedestal con recubrimiento lateral de al menos 2.5 in o 6 db. | Márquelo solo si se cumple; sin marcar se usa ψo = 1.25. | Con la casilla marcada ψo = 1.0 y l_dh baja un 20 %. | — | PB |
 
 ### Base débil
 

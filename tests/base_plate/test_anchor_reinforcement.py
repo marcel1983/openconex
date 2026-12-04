@@ -2,6 +2,8 @@
 # Copyright (C) 2026 The OpenConex contributors
 """Anchor reinforcement in the complete base plate check (DG1 Example 4.7-15)."""
 
+import dataclasses
+
 import pytest
 
 from openconex.connections.base_plate.check import BasePlate, Reinforcement, check_base_plate
@@ -36,7 +38,7 @@ def _plate(reinforcement):
 REINFORCEMENT = Reinforcement(
     area=to_internal(1.76, "in**2", Kind.AREA), fy=to_internal(60, "ksi", Kind.STRESS),
     db=inch(0.75), clear_cover=inch(2), anchor_to_bar=inch(2.83), le=inch(15.2),
-    bars="4 #6")
+    bars="4 #6", confined=True, in_core=True)
 
 
 def test_dg1_4_7_15_end_to_end():
@@ -51,6 +53,14 @@ def test_dg1_4_7_15_end_to_end():
     assert from_internal(r["anchor.reinforcement_embedment"].demand,
                          Kind.LENGTH, "in") == pytest.approx(13.6, rel=0.01)
     assert "anchor.concrete_breakout_tension" not in r
+
+
+def test_unconfined_hooks_double_the_development_length():
+    plain = dataclasses.replace(REINFORCEMENT, confined=False, in_core=False)
+    r = by_id(check_base_plate(_plate(plain), Forces(P=kip(-70)), Method.LRFD))
+    ldh = from_internal(r["anchor.reinforcement_development"].demand, Kind.LENGTH, "in")
+    assert ldh == pytest.approx(2 * 9.71, rel=0.01)
+    assert r["anchor.reinforcement_embedment"].status.value == "ng"
 
 
 def test_insufficient_reinforcement_is_reported():

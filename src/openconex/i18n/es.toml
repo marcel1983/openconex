@@ -174,6 +174,8 @@ pjp = "Resistencia de soldadura de penetración parcial"
 bearing = "Aplastamiento en el concreto"
 
 [check.anchor]
+embedment_missing = "Concreto de los anclajes no verificado: falta h_ef"
+concrete_asd = "Concreto de los anclajes (ACI 318): no se verifica en ASD, ver las combinaciones LRFD"
 steel_tension = "Resistencia del acero del anclaje a tracción"
 concrete_breakout_tension = "Arrancamiento del concreto a tracción"
 pullout = "Extracción del anclaje"
@@ -400,6 +402,7 @@ web_connection_plate_extension = "Prolongación de las placas más allá de las 
 web_connection_fit = "Ancho de la viga o placa entre las alas de la columna"
 
 [check.base_plate]
+rod_spacing_missing = "Separación de barras de la fila no definida con barras traccionadas"
 a2_over_a1 = "Relación A2/A1 admisible por el tamaño del pedestal"
 bearing = "Aplastamiento en el concreto bajo la placa"
 thickness_compression = "Espesor de placa en la interfaz de compresión"

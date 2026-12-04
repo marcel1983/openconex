@@ -9,6 +9,7 @@ Columna **Placa base**: ✔ la usa `check_base_plate`; — solo existe en la bib
 | `id` | Verificación | Norma | Placa base |
 |---|---|---|---|
 | `base_plate.a2_over_a1` | A2/A1 admisible por el tamaño del pedestal | AISC 360-22 §J8 | ✔ con pedestal |
+| `base_plate.rod_spacing_missing` | Más de una barra por fila con `rod_spacing` = 0 y barras traccionadas: no cumple (las barras coincidirían) | DG1 §4.3.4 | ✔ con tracción |
 | `base_plate.bearing` | Aplastamiento del concreto bajo la placa (P ≤ φP_p, o q ≤ q_max) | AISC 360-22 §J8; DG1 §4.3 | ✔ |
 | `base_plate.thickness_compression` | Espesor de placa en la interfaz de compresión | DG1 Ec. 4-15, 4-47 a 4-52 | ✔ |
 | `base_plate.thickness_tension` | Espesor de placa en la interfaz de tracción | DG1 Ec. 4-61, 4-62 | ✔ |
@@ -468,6 +469,8 @@ Empalmes apernados de viga y de columna con cubreplacas (F7, AISC 360-22 Capítu
 | `anchor.concrete_breakout_shear` | Arrancamiento del concreto a corte | §17.7.2 | ✔ corte en anclajes con borde |
 | `anchor.pryout` | Desprendimiento por palanca | §17.7.3 | ✔ corte en anclajes |
 | `anchor.interaction` | Interacción tracción–corte | §17.8 | ✔ tracción y corte en anclajes |
+| `anchor.embedment_missing` | Concreto no verificado porque falta `hef` con barras traccionadas o con corte: no cumple (capacidad 0) | §17.6.2, §17.6.4, §17.7.3 | ✔ LRFD con `hef` = 0 |
+| `anchor.concrete_asd` | Recordatorio en cada combinación ASD con carga en las barras: el concreto (ACI 318) solo se verifica con combinaciones LRFD; estado «No aplica» | Cap. 17 | ✔ ASD |
 | `anchor.shear_lug_bearing` | Aplastamiento del concreto en la llave de corte | §17.11.2 | ✔ con llave |
 | `anchor.shear_lug_breakout` | Arrancamiento del concreto por la llave | §17.11.3 | ✔ con llave y `ca1` |
 | `anchor.reinforcement` | Refuerzo de anclaje en tracción | §17.5.2.1 | con refuerzo LRFD |

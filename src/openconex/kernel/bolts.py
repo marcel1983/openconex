@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from openconex.core.bolting import HoleType, min_edge_distance, min_spacing
+from openconex.core.bolting import HoleType, min_edge_distance_hole, min_spacing
 from openconex.core.checks import CheckResult
 from openconex.core.model import BoltSpec
 from openconex.kernel.design import BOLT, SPEC, Calc, Method, Resistance
@@ -173,7 +173,8 @@ def clear_distance(bolt: BoltSpec, distance: float, to_edge: bool,
 def bolt_spacing_checks(bolt: BoltSpec, spacing: float | None, edge: float | None,
                         thickness: float, weathering: bool = False) -> list[CheckResult]:
     """Detailing limits: minimum spacing (§J3.3), minimum edge distance (§J3.4,
-    Table J3.4, standard holes) and maximum spacing and edge distance (§J3.5).
+    Table J3.4 plus C2 of Table J3.5 for the hole type) and maximum spacing and edge
+    distance (§J3.5).
 
     Minimum checks use demand = required minimum and capacity = provided.
     """
@@ -192,10 +193,10 @@ def bolt_spacing_checks(bolt: BoltSpec, spacing: float | None, edge: float | Non
         results.append(c.result("bolt.max_spacing", f"{SPEC} §J3.5", spacing, smax, Kind.LENGTH))
     if edge is not None:
         c = Calc(Method.LRFD)
-        emin = c.step("l_{e,min}", "Table J3.4", min_edge_distance(d_in), Kind.LENGTH,
-                      f"{SPEC} §J3.4")
-        results.append(c.result("bolt.min_edge", f"{SPEC} §J3.4, Table J3.4", emin, edge,
-                                Kind.LENGTH))
+        emin = c.step("l_{e,min}", "Table J3.4 + C_2", min_edge_distance_hole(d_in, bolt.hole),
+                      Kind.LENGTH, f"{SPEC} §J3.4")
+        results.append(c.result("bolt.min_edge", f"{SPEC} §J3.4, Tables J3.4 and J3.5", emin,
+                                edge, Kind.LENGTH))
         c = Calc(Method.LRFD)
         emax = c.step("l_{e,max}", r"\min(12 t, 6\ in.)", min(12 * thickness, 6 * inch),
                       Kind.LENGTH, f"{SPEC} §J3.5")

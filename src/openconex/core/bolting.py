@@ -18,8 +18,10 @@ __all__ = [
     "BOLT_DIAMETERS_IN",
     "HoleType",
     "bolt_area",
+    "edge_increment",
     "hole_size",
     "min_edge_distance",
+    "min_edge_distance_hole",
     "min_pretension",
     "min_spacing",
 ]
@@ -69,6 +71,16 @@ _PRETENSION: dict[Fr, tuple[int, int]] = {
 }
 
 
+def _not_tabulated(d: Fr, table: str) -> ValueError:
+    """Error for a bolt size that the U.S. customary tables of AISC 360-22 do not list."""
+    mm = float(d) * 25.4
+    sizes = ", ".join(str(x) for x in BOLT_DIAMETERS_IN[:5])
+    return ValueError(
+        f"bolt diameter {float(d):.3f} in ({mm:.1f} mm) is not in AISC 360-22 {table}: "
+        f"use a U.S. customary size ({sizes} in, or 1 1/8 in and larger); "
+        "metric bolts are not supported")
+
+
 def _inch(d_in: Fr) -> float:
     return to_internal(float(d_in), "in", Kind.LENGTH)
 
@@ -98,7 +110,7 @@ def hole_size(d_in: float | Fr, hole: HoleType = HoleType.STANDARD) -> tuple[flo
             HoleType.LONG_SLOT: (d + Fr(1, 8), Fr(5, 2) * d),
         }[hole]
     else:
-        raise ValueError(f"no Table J3.3 entry for a {d} in bolt")
+        raise _not_tabulated(d, "Table J3.3")
     return _inch(width), _inch(length)
 
 
@@ -109,7 +121,38 @@ def min_edge_distance(d_in: float | Fr) -> float:
         return _inch(_EDGE[d])
     if d > Fr(5, 4):
         return _inch(Fr(5, 4) * d)
-    raise ValueError(f"no Table J3.4 entry for a {d} in bolt")
+    raise _not_tabulated(d, "Table J3.4")
+
+
+# Table J3.5 — edge distance increment C2 [in] by nominal diameter:
+# (oversized, short slot perpendicular to the edge); long slots perpendicular to the
+# edge add 3/4 d; slots parallel to the edge add nothing.
+_C2: tuple[tuple[Fr, Fr, Fr], ...] = (
+    (Fr(7, 8), Fr(1, 16), Fr(1, 8)),
+    (Fr(1), Fr(1, 8), Fr(1, 8)),
+)
+_C2_LARGE = (Fr(1, 8), Fr(3, 16))
+
+
+def edge_increment(d_in: float | Fr, hole: HoleType = HoleType.STANDARD) -> float:
+    """Edge distance increment C2 [mm] of AISC 360-22 Table J3.5 (§J3.4).
+
+    Slots are taken perpendicular to the edge (the larger increment), because the
+    connections do not record the slot direction; this is conservative for a slot
+    parallel to the edge, whose C2 is 0.
+    """
+    d = _as_fraction(d_in)
+    if hole is HoleType.STANDARD:
+        return 0.0
+    if hole is HoleType.LONG_SLOT:
+        return _inch(Fr(3, 4) * d)
+    oversized, short = next(((o, sh) for limit, o, sh in _C2 if d <= limit), _C2_LARGE)
+    return _inch(oversized if hole is HoleType.OVERSIZED else short)
+
+
+def min_edge_distance_hole(d_in: float | Fr, hole: HoleType = HoleType.STANDARD) -> float:
+    """Minimum edge distance [mm]: Table J3.4 plus C2 of Table J3.5 for the hole type."""
+    return min_edge_distance(d_in) + edge_increment(d_in, hole)
 
 
 def min_spacing(d: float) -> float:
@@ -121,7 +164,7 @@ def min_pretension(d_in: float | Fr, group: int = 120) -> float:
     """Minimum bolt pretension T_b [N], Table J3.1 (group 120 = A325, 150 = A490)."""
     d = _as_fraction(d_in)
     if d not in _PRETENSION:
-        raise ValueError(f"no Table J3.1 entry for a {d} in bolt")
+        raise _not_tabulated(d, "Table J3.1")
     kips = _PRETENSION[d][{120: 0, 150: 1}[group]]
     return to_internal(kips, "kip", Kind.FORCE)
 

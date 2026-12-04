@@ -101,7 +101,9 @@
       "db": "0.75 in",
       "clear_cover": "2 in",
       "anchor_to_bar": "2.83 in",
-      "le": "15.2 in"
+      "le": "15.2 in",
+      "confined": true,
+      "in_core": true
     }
   },
   "cases": [
