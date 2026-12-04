@@ -38,25 +38,25 @@ Esta página se genera desde `src/openconex/i18n/help.es.toml`. Cada entrada res
 | Campo / acción | Qué es | Cómo se usa | Efecto en el cálculo | Defecto | Tipos |
 |---|---|---|---|---|---|
 | `bolt` | Grupo de pernos de la conexión. | Abra el bloque de pernos y defina diámetro, grado, roscas y agujero. | Afecta corte, aplastamiento, desgarro y bloque de corte. | — | todas |
-| `bolt.diameter` | Diámetro nominal del perno. | Escriba el diámetro (por ejemplo, 3/4 in). | Afecta el área, el corte, el aplastamiento y las distancias mínimas. | 3/4 in | todas |
+| `bolt.diameter` | Diámetro nominal del perno. | Escriba un diámetro de las tablas de AISC en pulgadas (por ejemplo, 3/4 in). Los diámetros métricos (M20, 20 mm) no están en la Tabla J3.4 y se rechazan con un mensaje. | Afecta el área, el corte, el aplastamiento y las distancias mínimas. | 3/4 in | todas |
 | `bolt.grade` | Especificación del perno (A325, A490, F1852…). | Elija un grado de la biblioteca de pernos. | Define Fnv, Fnt y Fu; afecta corte, tracción y aplastamiento. | ASTM F3125 Gr. A325 | todas |
 | `bolt.threads` | Condición de roscas en el plano de corte. | Seleccione N (incluidas) o X (excluidas). | Cambia Fnv y por tanto la capacidad a corte del perno. | N | todas |
-| `bolt.hole` | Tipo de agujero: estándar, sobredimensionado o alargado. | Seleccione el tipo; el programa usa sus dimensiones para aplastamiento y áreas netas. | Afecta aplastamiento, desgarro y áreas netas de placa y alma. | STD | todas |
+| `bolt.hole` | Tipo de agujero: estándar, sobredimensionado o alargado. | Seleccione el tipo; el programa usa sus dimensiones para aplastamiento y áreas netas. La placa simple convencional solo admite STD o SSL (Manual, Parte 10). | Afecta aplastamiento, desgarro y áreas netas. Con agujero sobredimensionado o ranurado la distancia mínima al borde suma C2 de la Tabla J3.5 (ranura tomada perpendicular al borde, conservador). | STD | todas |
 
 ### Geometría
 
 | Campo / acción | Qué es | Cómo se usa | Efecto en el cálculo | Defecto | Tipos |
 |---|---|---|---|---|---|
-| `rows` | Número de pernos por línea vertical. | Escriba un entero positivo; en la placa de extremo son filas de dos pernos. Debe cumplirse 2 l_ev + (filas - 1) s ≤ largo. | Afecta el grupo de pernos, el área neta y el bloque de corte. | — | todas |
+| `rows` | Número de pernos por línea vertical. | Escriba un entero positivo; en la placa de extremo son filas de dos pernos. Debe cumplirse 2 l_ev + (filas - 1) s ≤ largo. La placa simple convencional admite de 2 a 12 pernos; con más, use la placa extendida. | Afecta el grupo de pernos, el área neta y el bloque de corte. | — | todas |
 | `lines` | Número de líneas verticales de la placa simple extendida. | Use 1 o 2; con 2 debe definir el gramil. | Duplica el grupo de pernos y cambia el bloque de corte. | 1 | PSE |
 | `spacing` | Distancia vertical entre pernos. | Escriba la separación; el mínimo es 2⅔d y el grupo debe caber en el largo. | Afecta aplastamiento interior, desgarro y bloque de corte. | — | todas |
 | `gage` | Separación entre líneas de pernos o gramil de los ángulos. | En placa extendida con dos líneas, escriba la separación; en doble ángulo con tracción, el gramil de las alas. | Cambia el grupo de pernos y el brazo de palanca de la tracción. | — | PSE, DA |
 | `length` | Largo de la placa, ángulo, asiento o rigidizador. | Escriba el largo; debe alojar el grupo de pernos: largo ≥ 2 l_ev + (filas - 1) s. | Afecta corte, bloque de corte, soldadura y peso. | — | todas |
 | `thickness` | Espesor de la placa, ángulo, asiento o rigidizador. | Escriba el espesor; debe ser positivo. | Afecta todas las capacidades de la placa y el tamaño máximo de soldadura. | — | todas |
-| `lev` | Distancia vertical del perno extremo al borde. | Escriba la distancia al borde superior o inferior; el mínimo es la Tabla J3.4. | Afecta el desgarro del perno de borde y el espacio disponible. | — | todas |
-| `leh` | Distancia horizontal al borde de la placa. | En el doble ángulo, es la distancia en el ala sobre el alma de la viga; el mínimo es la Tabla J3.4. | Afecta el desgarro y el bloque de corte. | — | todas |
-| `leh_support` | Distancia horizontal al borde en las alas salientes del ángulo. | Escriba l_eh del lado del apoyo; el mínimo es la Tabla J3.4. | Afecta el desgarro del ángulo en el apoyo. | — | DA |
-| `a` | Distancia de la soldadura a la primera línea de pernos. | Escriba a; debe ser positiva. | Genera el momento excéntrico V·a y cambia el grupo de pernos. | — | PS, PSE |
+| `lev` | Distancia vertical del perno extremo al borde. | Escriba la distancia al borde superior o inferior; el mínimo es la Tabla J3.4, más C2 de la Tabla J3.5 si el agujero no es estándar. | Afecta el desgarro del perno de borde y el espacio disponible. | — | todas |
+| `leh` | Distancia horizontal al borde de la placa. | En el doble ángulo, es la distancia en el ala sobre el alma de la viga; el mínimo es la Tabla J3.4, más C2 de la Tabla J3.5 si el agujero no es estándar. | Afecta el desgarro y el bloque de corte. | — | todas |
+| `leh_support` | Distancia horizontal al borde en las alas salientes del ángulo. | Escriba l_eh del lado del apoyo; el mínimo es la Tabla J3.4, más C2 de la Tabla J3.5 si el agujero no es estándar. | Afecta el desgarro del ángulo en el apoyo. | — | DA |
+| `a` | Distancia de la soldadura a la primera línea de pernos. | Escriba a; debe ser positiva. En la placa simple convencional a ≤ 3½ in; con más, use la placa extendida. | Genera el momento excéntrico V·a y cambia el grupo de pernos. | — | PS, PSE |
 | `weld` | Tamaño del filete de soldadura. | Escriba el tamaño; debe ser positivo. | Afecta la capacidad de soldadura y el espesor mínimo del apoyo. | — | todas |
 | `support_weld` | Soldadura de los ángulos o del asiento al apoyo. | Escriba el tamaño; si existe, reemplaza los pernos del apoyo. | Activa la comprobación de soldadura y desactiva los pernos del apoyo. | — | DA, AS |
 | `beam_weld` | Soldadura de los ángulos al alma de la viga. | Escriba el tamaño; requiere el ala sobre el alma. | Reemplaza los pernos del lado de la viga por soldadura. | — | DA |
@@ -70,7 +70,7 @@ Esta página se genera desde `src/openconex/i18n/help.es.toml`. Cada entrada res
 | Campo / acción | Qué es | Cómo se usa | Efecto en el cálculo | Defecto | Tipos |
 |---|---|---|---|---|---|
 | `cope` | Recorte del extremo de la viga. | Active el bloque de destaje y defina sus dimensiones. | Activa las comprobaciones de la sección destajada y del bloque de corte del alma. | — | todas |
-| `cope.c` | Longitud del destaje medida desde el apoyo. | Escriba c; debe ser mayor que cero. | Afecta la esbeltez, la flexión y el bloque de corte de la viga destajada. | — | todas |
+| `cope.c` | Longitud del destaje medida desde el apoyo. | Escriba c; debe ser mayor que cero. | Afecta la esbeltez, la flexión y el bloque de corte de la viga destajada. El factor f = 1 + c/d se limita a 3 (Manual, Ec. 9-20b). | — | todas |
 | `cope.dc` | Profundidad del destaje en el ala superior. | Escriba dc; use 0 si no hay destaje superior. | Reduce el canto útil y cambia S, Z y la resistencia a flexión. | — | todas |
 | `cope.dc_bottom` | Profundidad del destaje en el ala inferior. | Escriba dc,inf; use 0 para destaje solo superior. | Cambia la sección destajada y las comprobaciones de flexión. | 0 | todas |
 | `cope.setback` | Separación entre el apoyo y el extremo de la viga. | Escriba la holgura; por defecto 1/2 in. | La reacción se aplica a e = c + holgura; afecta el momento del destaje. | 0.5 in | todas |
