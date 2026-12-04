@@ -207,7 +207,7 @@ def welded_column_pjp() -> dict[str, float]:
     ends; LRFD: P = 200 kips, M = 150 kip-ft, V = 10 kips, M_weak = 20 kip-ft
     (no weak-axis shear: the flange welds are in tension normal to their axis)."""
     up, lo = W14X90, W14X132
-    P, M, V, Mw = 200.0, 150.0 * 12, 10.0, 20.0 * 12
+    P, M, Mw = 200.0, 150.0 * 12, 20.0 * 12  # V = 10 kips enters only the web weld demand
     E, Ew = 0.375, 0.25
     A, Af = area(up), up["bf"] * up["tf"]
     T = M / up["d"] - P * Af / A
@@ -226,9 +226,9 @@ def welded_column_shop() -> dict[str, float]:
     """W14X90 on W14X132, the plates of column_splice welded to the lower column with
     two 8 in. 5/16 in. E70 fillet welds each (no transverse weld) and bolted to the
     upper one; LRFD: P = 200 kips, M = 150 kip-ft, V_weak = 20 kips, M_weak = 20 kip-ft."""
-    up, lo = W14X90, W14X132
+    up = W14X90  # on W14X132
     P, M, Vw, Mw = 200.0, 150.0 * 12, 20.0, 20.0 * 12
-    t, w, s, le, n, g = 0.5, 14.0, 3.0, 1.5, 3, 5.5
+    t, w, s, n, g = 0.5, 14.0, 3.0, 3, 5.5
     size, length = 5 / 16, 8.0
     A, Af = area(up), up["bf"] * up["tf"]
     T = M / up["d"] - P * Af / A
