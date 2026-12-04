@@ -65,7 +65,7 @@ class CheckResult(BaseModel):
         if not self.applicable:
             return 0.0
         if self.capacity <= 0.0:
-            return float("inf") if self.demand > 0.0 else 0.0
+            return float("inf") if abs(self.demand) > 0.0 else 0.0
         return abs(self.demand) / self.capacity
 
     @computed_field  # type: ignore[prop-decorator]

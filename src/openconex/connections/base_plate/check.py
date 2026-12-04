@@ -823,7 +823,7 @@ def _side_face_blowout(bp: BasePlate, area: float, demand: float, method: Method
     if bp.hef <= 2.5 * ca1:
         return None
     return anchors.side_face_blowout(ca1, area, bp.fc, demand, method, bp.hef, ca2,
-                                     combo=combo)
+                                     seismic=bp.seismic, combo=combo)
 
 
 def _concrete_shear(bp: BasePlate, components: tuple[float, float], V: float,
@@ -837,18 +837,20 @@ def _concrete_shear(bp: BasePlate, components: tuple[float, float], V: float,
     out: list[CheckResult] = []
     edges = concrete_edges(bp)
     hef = bp.hef or 8 * bp.rod.diameter
-    # (shear, ca1 toward the edge, spacing of the front row, side distances)
-    cases = ((components[0], edges.bottom, bp.rod_spacing, (edges.left, edges.right)),
-             (components[1], edges.left, 2 * bp.f, (edges.bottom, edges.top)))
-    for v, ca1, spacing, ca2 in cases:
+    # (shear, ca1 toward the edge, spacing of the front row, side distances, front anchors)
+    cases = ((components[0], edges.bottom, bp.rod_spacing, (edges.left, edges.right),
+              bp.rods_per_side),
+             (components[1], edges.left, 2 * bp.f, (edges.bottom, edges.top), 2))
+    for v, ca1, spacing, ca2, front in cases:
         if v > 0 and ca1:
             out.append(anchors.breakout_shear(bp.rod.diameter, hef, ca1, bp.fc, v, method,
                                               spacing=spacing, ca2=ca2, cracked=bp.cracked,
-                                              combo=combo))
+                                              combo=combo, anchors=front))
     if bp.hef:
         whole = anchors.breakout_tension(bp.hef, bp.fc, 0.0, method, span_x=bp.rod_spacing,
                                          span_y=2 * bp.f, edges=concrete_edges(bp, True),
-                                         cracked=bp.cracked, seismic=bp.seismic, combo=combo)
+                                         cracked=bp.cracked, seismic=bp.seismic, combo=combo,
+                                         anchors=bp.rods)
         ncbg = next(s.value for s in reversed(whole.steps) if s.symbol == "N_{cbg}")
         out.append(anchors.pryout(ncbg, bp.hef, V, method, combo))
     tension = [r.ratio for r in previous if r.id in (
@@ -1009,7 +1011,8 @@ def _anchor_tension_aci(bp: BasePlate, t: _RodTension, both_rows: bool, method: 
                                             span_y=2 * bp.f if both_rows else 0.0,
                                             edges=concrete_edges(bp, both_rows),
                                             cracked=bp.cracked, seismic=bp.seismic,
-                                            combo=combo))
+                                            combo=combo,
+                                            anchors=bp.rods if both_rows else bp.rods_per_side))
     area = bp.bearing_area or anchors.heavy_hex_bearing_area(bp.rod.diameter)
     out.append(anchors.pullout(area, bp.fc, t.rod_nd, method, bp.cracked,
                                bp.seismic, combo))

@@ -182,3 +182,48 @@ def test_side_face_blowout_only_near_edge():
     far = A.side_face_blowout(inch(8), A.heavy_hex_bearing_area(inch(1)), ksi(4), 0.0, LRFD,
                               hef=inch(12))
     assert not far.applicable
+
+
+# -- applicability limits of ACI 318-19 Chapter 17 ------------------------------------
+
+def test_breakout_area_limited_to_n_single_cones():
+    """§17.6.2.1.1: A_Nc ≤ n A_Nco when anchors are more than 3 h_ef apart."""
+    hef = inch(6)
+    free = A.breakout_tension(hef, ksi(4), 0, LRFD, span_x=inch(30))
+    capped = A.breakout_tension(hef, ksi(4), 0, LRFD, span_x=inch(30), anchors=2)
+    assert in2(step(free, "A_{Nc}")) == pytest.approx((30 + 18) * 18)
+    assert in2(step(capped, "A_{Nc}")) == pytest.approx(2 * 9 * 36)
+    assert capped.capacity < free.capacity
+    close = A.breakout_tension(hef, ksi(4), 0, LRFD, span_x=inch(12), anchors=2)
+    assert close.capacity == A.breakout_tension(hef, ksi(4), 0, LRFD, span_x=inch(12)).capacity
+
+
+def test_shear_breakout_area_limited_to_n_single_cones():
+    """§17.7.2.1.1: A_Vc ≤ n A_Vco."""
+    args = (inch(1), inch(12), inch(4), ksi(4), 0, LRFD)
+    free = A.breakout_shear(*args, spacing=inch(30))
+    capped = A.breakout_shear(*args, spacing=inch(30), anchors=2)
+    assert in2(step(capped, "A_{Vc}")) == pytest.approx(2 * 4.5 * 16)
+    assert capped.capacity < free.capacity
+
+
+def test_side_face_blowout_seismic_reduction():
+    """§17.10.5.4(d): 0.75 φN_sb for earthquake tension."""
+    args = (inch(3), in2_internal(1.5), ksi(4), 0, LRFD, inch(18))
+    plain = A.side_face_blowout(*args)
+    quake = A.side_face_blowout(*args, seismic=True)
+    assert quake.capacity == pytest.approx(0.75 * plain.capacity)
+
+
+def test_concrete_strength_limited_to_10_ksi():
+    """§17.3.1: f'c ≤ 10,000 psi for cast-in anchors; §25.4.1.4: √f'c ≤ 100 psi."""
+    for check in (lambda fc: A.breakout_tension(inch(12), fc, 0, LRFD),
+                  lambda fc: A.pullout(in2_internal(1.5), fc, 0, LRFD),
+                  lambda fc: A.breakout_shear(inch(1), inch(12), inch(6), fc, 0, LRFD)):
+        assert check(ksi(15)).capacity == pytest.approx(check(ksi(10)).capacity)
+    assert A.hooked_bar_ldh(ksi(60), ksi(15), inch(1)).ldh == pytest.approx(
+        A.hooked_bar_ldh(ksi(60), ksi(10), inch(1)).ldh)
+
+
+def in2_internal(v):
+    return to_internal(v, "in**2", Kind.AREA)

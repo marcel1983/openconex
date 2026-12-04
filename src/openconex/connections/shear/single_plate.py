@@ -11,8 +11,9 @@ Limit states for the beam end reaction R:
   bearing/tearout (AISC 360-22 §J3.7 User Note, §J3.11). C is the instantaneous
   center coefficient for the eccentricity e = a/2 (Manual Table 10-9);
 * shear yielding, shear rupture and block shear rupture of the plate (§J4);
-* dimensional limits of the conventional configuration: t_p or t_w ≤ d/2 +
-  1/16 in., l_eh ≥ 2d, l_ev per Table J3.4;
+* dimensional limits of the conventional configuration: 2 to 12 bolts in one
+  vertical row, a ≤ 3 1/2 in., t_p or t_w ≤ d/2 + 1/16 in., l_eh ≥ 2d, l_ev per
+  Table J3.4 (beyond n = 12 or a = 3 1/2 in. the extended configuration applies);
 * weld size w ≥ 5/8 t_p (Manual Part 10) and the support thickness that
   develops the weld, t_min = 3.09 D / F_u (Manual Eq. 9-6).
 
@@ -35,7 +36,12 @@ from openconex.units import Kind, from_internal, to_internal
 
 from .double_angle import MANUAL, SPEC, _bearing_tearout, _hole_net
 
-__all__ = ["SinglePlate", "check_single_plate"]
+__all__ = ["MAX_A", "MAX_ROWS", "SinglePlate", "check_single_plate"]
+
+MAX_ROWS = 12
+"""Most bolts in the single vertical row of the conventional configuration."""
+MAX_A = to_internal(3.5, "in", Kind.LENGTH)
+"""Largest distance from the weld line to the bolt line, conventional configuration."""
 
 
 @dataclass(frozen=True)
@@ -125,6 +131,10 @@ def check_single_plate(sp: SinglePlate, R: float, method: Method,
         _result(sp, "shear_rupture", elements.shear_rupture(
             (sp.length - sp.rows * hole) * t, sp.plate_Fu, R, method, combo)),
         _result(sp, "block_shear", block),
+        _limit(method, combo, "max_rows", f"{MANUAL}, Table 10-9", r"n_{max}",
+               r"n \le 12", sp.rows, MAX_ROWS, Kind.DIMENSIONLESS),
+        _limit(method, combo, "max_a", f"{MANUAL}, Table 10-9", r"a_{max}",
+               r"a \le 3\tfrac{1}{2}\ \mathrm{in.}", sp.a, MAX_A, Kind.LENGTH),
         _limit(method, combo, "max_thickness", f"{MANUAL}, Table 10-9", r"d/2 + 1/16",
                r"t_p\ \mathrm{or}\ t_w \le d/2 + 1/16\ \mathrm{in.}",
                min(t, sp.beam_tw), d / 2 + to_internal(1 / 16, "in", Kind.LENGTH),

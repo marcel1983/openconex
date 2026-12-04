@@ -51,6 +51,8 @@ __all__ = [
 ACI = "ACI 318-19"
 SEISMIC_FACTOR = 0.75
 """Reduction of concrete-governed tension strength in SDC C-F (§17.10.5.4)."""
+FC_MAX_PSI = 10_000.0
+"""Largest f'c used in the Chapter 17 calculations of cast-in anchors (§17.3.1)."""
 
 # φ factors, ACI 318-19 Table 17.5.3 (cast-in anchors, ductile steel).
 STEEL_TENSION = Resistance(0.75, 2.0)
@@ -71,7 +73,13 @@ def _in(v: float) -> float:
 
 
 def _psi(v: float) -> float:
-    return from_internal(v, Kind.STRESS, "psi")
+    """f'c in psi, limited to 10,000 psi for cast-in anchors (ACI 318-19 §17.3.1)."""
+    return min(from_internal(v, Kind.STRESS, "psi"), FC_MAX_PSI)
+
+
+def _fc(v: float) -> float:
+    """f'c in internal units, limited to 10,000 psi (ACI 318-19 §17.3.1)."""
+    return min(v, to_internal(FC_MAX_PSI, "psi", Kind.STRESS))
 
 
 def _lbf(v: float) -> float:
@@ -164,8 +172,13 @@ def breakout_tension(hef: float, fc: float, demand: float, method: Method, span_
                      span_y: float = 0.0, edges: Edges = NO_EDGES, eccentricity: float = 0.0,
                      cracked: bool = True, lightweight: float = 1.0,
                      supplementary: bool = False, seismic: bool = False,
-                     combo: str = "") -> CheckResult:
-    """Concrete breakout of a cast-in anchor group in tension (§17.6.2)."""
+                     combo: str = "", anchors: int | None = None) -> CheckResult:
+    """Concrete breakout of a cast-in anchor group in tension (§17.6.2).
+
+    ``anchors`` is the number of anchors in the group; with it, A_Nc is limited
+    to n A_Nco (§17.6.2.1.1), which governs when the anchors are more than
+    3 h_ef apart.
+    """
     clause = f"{ACI} §17.6.2"
     _require_lrfd(method)
     c = Calc(method, combo)
@@ -175,6 +188,9 @@ def breakout_tension(hef: float, fc: float, demand: float, method: Method, span_
                  projected_area_tension(h, span_x, span_y, edges), Kind.AREA,
                  f"{ACI} §17.6.2.1.1")
     anco = c.step("A_{Nco}", "9 h_{ef}^2", 9 * h * h, Kind.AREA, f"{ACI} Eq. 17.6.2.1.4")
+    if anchors is not None and anc > anchors * anco:
+        anc = c.step("A_{Nc}", r"n A_{Nco}", anchors * anco, Kind.AREA, f"{ACI} §17.6.2.1.1",
+                     n=(anchors, Kind.DIMENSIONLESS))
     h_in, fc_psi = _in(h), _psi(fc)
     if 11 <= h_in <= 25:
         nb = 16 * lightweight * math.sqrt(fc_psi) * h_in ** (5 / 3)
@@ -207,7 +223,7 @@ def pullout(bearing_area: float, fc: float, demand: float, method: Method,
     clause = f"{ACI} §17.6.3"
     _require_lrfd(method)
     c = Calc(method, combo)
-    np_ = c.step("N_p", "8 A_{brg} f'_c", 8 * bearing_area * fc, Kind.FORCE,
+    np_ = c.step("N_p", "8 A_{brg} f'_c", 8 * bearing_area * _fc(fc), Kind.FORCE,
                  f"{ACI} Eq. 17.6.3.2.2a", A_brg=(bearing_area, Kind.AREA))
     psi = 1.0 if cracked else 1.4
     rn = c.step("N_{pn}", r"\psi_{c,P} N_p", psi * np_, Kind.FORCE, f"{ACI} Eq. 17.6.3.1")
@@ -226,7 +242,7 @@ def pullout_hook(d: float, eh: float, fc: float, demand: float, method: Method,
     eh_eff = c.step("e_h", r"3d_a \le e_h \le 4.5d_a", min(max(eh, 3 * d), 4.5 * d), Kind.LENGTH)
     if eh < 3 * d:
         eh_eff = 0.0  # hook too short: no pullout strength
-    np_ = c.step("N_p", "0.9 f'_c e_h d_a", 0.9 * fc * eh_eff * d, Kind.FORCE,
+    np_ = c.step("N_p", "0.9 f'_c e_h d_a", 0.9 * _fc(fc) * eh_eff * d, Kind.FORCE,
                  f"{ACI} Eq. 17.6.3.2.2b")
     rn = c.step("N_{pn}", r"\psi_{c,P} N_p", (1.0 if cracked else 1.4) * np_, Kind.FORCE)
     cap = c.available(rn, PULLOUT, Kind.FORCE, clause, "N_{pn}")
@@ -236,8 +252,11 @@ def pullout_hook(d: float, eh: float, fc: float, demand: float, method: Method,
 def side_face_blowout(ca1: float, bearing_area: float, fc: float, demand: float,
                       method: Method, hef: float, ca2: float | None = None,
                       spacing: float = 0.0, lightweight: float = 1.0,
-                      combo: str = "") -> CheckResult:
-    """Side-face blowout of a headed anchor near an edge (§17.6.4); applies if hef > 2.5 ca1."""
+                      seismic: bool = False, combo: str = "") -> CheckResult:
+    """Side-face blowout of a headed anchor near an edge (§17.6.4); applies if hef > 2.5 ca1.
+
+    With ``seismic`` the strength is multiplied by 0.75 (§17.10.5.4(d)).
+    """
     clause = f"{ACI} §17.6.4"
     _require_lrfd(method)
     c = Calc(method, combo)
@@ -252,6 +271,9 @@ def side_face_blowout(ca1: float, bearing_area: float, fc: float, demand: float,
     if spacing:
         nsb = c.step("N_{sbg}", r"\left(1 + \frac{s}{6c_{a1}}\right) N_{sb}",
                      (1 + spacing / (6 * ca1)) * nsb, Kind.FORCE, f"{ACI} Eq. 17.6.4.2")
+    if seismic:
+        nsb = c.step("N_{sb}", "0.75 N_{sb}", SEISMIC_FACTOR * nsb, Kind.FORCE,
+                     f"{ACI} §17.10.5.4")
     cap = c.available(nsb, CONCRETE_B, Kind.FORCE, clause, "N_{sb}")
     return c.result("anchor.side_face_blowout", clause, demand, cap, Kind.FORCE,
                     applicable=applicable)
@@ -285,11 +307,13 @@ def breakout_shear(d: float, hef: float, ca1: float, fc: float, demand: float, m
                    spacing: float = 0.0, ca2: tuple[float | None, float | None] = (None, None),
                    ha: float | None = None, eccentricity: float = 0.0, cracked: bool = True,
                    supplementary: bool = False, lightweight: float = 1.0,
-                   combo: str = "") -> CheckResult:
+                   combo: str = "", anchors: int | None = None) -> CheckResult:
     """Concrete breakout in shear toward an edge at ca1 (§17.7.2).
 
     ``spacing`` is the extent of the anchors parallel to the edge, ``ca2`` the
     side distances (None = far), ``ha`` the member thickness (None = deep).
+    ``anchors`` is the number of anchors resisting the shear; with it, A_Vc is
+    limited to n A_Vco (§17.7.2.1.1).
     """
     clause = f"{ACI} §17.7.2"
     _require_lrfd(method)
@@ -299,6 +323,9 @@ def breakout_shear(d: float, hef: float, ca1: float, fc: float, demand: float, m
     height = r if ha is None else min(ha, r)
     avc = c.step("A_{Vc}", "", width * height, Kind.AREA, f"{ACI} §17.7.2.1.1")
     avco = c.step("A_{Vco}", "4.5 c_{a1}^2", 4.5 * ca1 * ca1, Kind.AREA, f"{ACI} Eq. 17.7.2.1.3")
+    if anchors is not None and avc > anchors * avco:
+        avc = c.step("A_{Vc}", r"n A_{Vco}", anchors * avco, Kind.AREA, f"{ACI} §17.7.2.1.1",
+                     n=(anchors, Kind.DIMENSIONLESS))
     vb = _vb(c, d, min(hef, 8 * d), ca1, fc, lightweight)
     psi_ec = 1 / (1 + eccentricity / (1.5 * ca1))
     ca2_min = min((s for s in ca2 if s is not None), default=math.inf)
@@ -355,7 +382,7 @@ def shear_lug_bearing(width: float, embedment: float, fc: float, demand: float, 
     _require_lrfd(method)
     c = Calc(method, combo)
     aef = c.step("A_{ef,sl}", "b_{sl} h_{ef,sl}", width * embedment, Kind.AREA, clause)
-    rn = c.step("V_{brg,sl}", r"1.7 f'_c A_{ef,sl} \psi_{brg,sl}", 1.7 * fc * aef * psi_brg,
+    rn = c.step("V_{brg,sl}", r"1.7 f'_c A_{ef,sl} \psi_{brg,sl}", 1.7 * _fc(fc) * aef * psi_brg,
                 Kind.FORCE, f"{ACI} Eq. 17.11.2.1")
     cap = c.available(rn, SHEAR_LUG, Kind.FORCE, clause, "V_{brg,sl}")
     return c.result("anchor.shear_lug_bearing", clause, demand, cap, Kind.FORCE)
@@ -404,7 +431,7 @@ def hooked_bar_ldh(fy: float, fc: float, db: float) -> HookedBarDevelopment:
     location factors (ψ_e = ψ_r = ψ_o = λ = 1).
     """
     fy_psi = from_internal(fy, Kind.STRESS, "psi")
-    fc_psi = from_internal(fc, Kind.STRESS, "psi")
+    fc_psi = min(from_internal(fc, Kind.STRESS, "psi"), 10_000.0)  # √f'c ≤ 100 psi, §25.4.1.4
     db_in = from_internal(db, Kind.LENGTH, "in")
     psi_c = min(fc_psi / 15000.0 + 0.6, 1.0) if fc_psi < 6000.0 else 1.0
     ldh_in = fy_psi * psi_c / (55.0 * math.sqrt(fc_psi)) * db_in**1.5

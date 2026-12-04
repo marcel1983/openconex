@@ -46,6 +46,35 @@ def test_example_ii_a_17a(method, R, col):
         assert results[key].capacity == pytest.approx(kip((lrfd, asd)[col]), rel=tol), key
     assert all(r.status.value == "ok" for r in results.values()), \
         [r.id for r in results.values() if r.status.value != "ok"]
-    for key in ("single_plate.max_thickness", "single_plate.leh", "single_plate.lev",
+    for key in ("single_plate.max_rows", "single_plate.max_a",
+                "single_plate.max_thickness", "single_plate.leh", "single_plate.lev",
                 "single_plate.weld_size", "single_plate.support_thickness"):
         assert key in results
+
+
+def test_conventional_configuration_limits():
+    """Manual Part 10: 2 to 12 bolts and a ≤ 3 1/2 in.; beyond them, the extended plate."""
+    from dataclasses import replace
+
+    ok = {r.id: r for r in check_single_plate(EX, kip(30), Method.LRFD)}
+    assert ok["single_plate.max_rows"].status.value == "ok"
+    assert ok["single_plate.max_a"].status.value == "ok"
+    far = {r.id: r for r in check_single_plate(replace(EX, a=inch(4)), kip(30), Method.LRFD)}
+    assert far["single_plate.max_a"].status.value == "ng"
+    long = replace(EX, rows=13, length=inch(38.5))
+    many = {r.id: r for r in check_single_plate(long, kip(30), Method.LRFD)}
+    assert many["single_plate.max_rows"].status.value == "ng"
+
+
+def test_single_bolt_is_rejected():
+    from dataclasses import replace
+
+    from openconex.connections.shear.check import (
+        ShearConnection,
+        ShearType,
+        validate_shear_connection,
+    )
+
+    conn = ShearConnection(ShearType.SINGLE_PLATE, replace(EX, rows=1, length=inch(2.5)))
+    with pytest.raises(ValueError, match="al menos 2 pernos"):
+        validate_shear_connection(conn)

@@ -84,6 +84,8 @@ single_plate.bolts,placa_simple,"§J3.7 (nota), §J3.11; Manual Tabla 10-9","Tra
 single_plate.shear_yielding,placa_simple,§J4.2(a),Fluencia por corte de la placa,"AISC DE v16.1, II.A-17A",tests/connections/test_single_plate.py,docs/verificacion/calculos/doble_angulo_placa_simple.py,pendiente,validado,medio,
 single_plate.shear_rupture,placa_simple,"§J4.2(b), §B4.3b",Rotura por corte de la placa,"AISC DE v16.1, II.A-17A",tests/connections/test_single_plate.py,docs/verificacion/calculos/doble_angulo_placa_simple.py,pendiente,validado,medio,
 single_plate.block_shear,placa_simple,§J4.3,Bloque de corte de la placa (U_bs = 1),"AISC DE v16.1, II.A-17A",tests/connections/test_single_plate.py,docs/verificacion/calculos/doble_angulo_placa_simple.py,pendiente,validado,medio,
+single_plate.max_rows,placa_simple,Manual Parte 10,n ≤ 12 pernos en una fila vertical,"AISC DE v16.1, II.A-17A",tests/connections/test_single_plate.py,pendiente,pendiente,validado,bajo,
+single_plate.max_a,placa_simple,Manual Parte 10,a ≤ 3½ in,"AISC DE v16.1, II.A-17A",tests/connections/test_single_plate.py,pendiente,pendiente,validado,bajo,
 single_plate.max_thickness,placa_simple,Manual Parte 10,"mín(t_p, t_w) ≤ d/2 + 1/16 in","AISC DE v16.1, II.A-17A",tests/connections/test_single_plate.py,pendiente,pendiente,validado,bajo,
 single_plate.leh,placa_simple,Manual Parte 10,l_eh ≥ 2d,"AISC DE v16.1, II.A-17A",tests/connections/test_single_plate.py,pendiente,pendiente,validado,bajo,
 single_plate.lev,placa_simple,§J3.4,l_ev según la Tabla J3.4,"AISC DE v16.1, II.A-17A",tests/connections/test_single_plate.py,pendiente,pendiente,validado,bajo,

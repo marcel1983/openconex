@@ -114,6 +114,8 @@ Manual AISC Parte 10, configuración convencional, con pernos en una fila. Integ
 | `single_plate.shear_yielding` | Fluencia por corte de la placa | §J4.2(a) |
 | `single_plate.shear_rupture` | Rotura por corte de la placa | §J4.2(b), §B4.3b |
 | `single_plate.block_shear` | Bloque de corte de la placa (U_bs = 1) | §J4.3 |
+| `single_plate.max_rows` | n ≤ 12 pernos en la fila vertical (con n < 2 el cálculo se detiene) | Manual Parte 10 |
+| `single_plate.max_a` | a ≤ 3½ in; si no, use la placa extendida | Manual Parte 10 |
 | `single_plate.max_thickness` | mín(t_p, t_w) ≤ d/2 + 1/16 in | Manual Parte 10 |
 | `single_plate.leh` | l_eh ≥ 2d | Manual Parte 10 |
 | `single_plate.lev` | l_ev según la Tabla J3.4 | §J3.4 |

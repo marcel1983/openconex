@@ -73,9 +73,11 @@ Y se exige (M/M_x,cap)² + (M2/M_y,cap)² ≤ 1,0.
 
 **LRFD** (ACI 318-19):
 - acero del anclaje (§17.6.1);
-- arrancamiento del concreto del grupo, si se da `hef` (§17.6.2), con concreto fisurado y factor sísmico 0,75 (§17.10.5.4). El grupo es la fila traccionada (`rod_spacing` de ancho); con levantamiento sin aplastamiento son las dos filas (2f de alto);
+- arrancamiento del concreto del grupo, si se da `hef` (§17.6.2), con concreto fisurado y factor sísmico 0,75 (§17.10.5.4). El grupo es la fila traccionada (`rod_spacing` de ancho); con levantamiento sin aplastamiento son las dos filas (2f de alto). A_Nc se limita a n A_Nco (§17.6.2.1.1), con n las barras del grupo: rige cuando las barras distan más de 3h_ef;
 - extracción con tuerca hexagonal pesada (§17.6.3);
-- desprendimiento lateral (§17.6.4) de la barra más cercana a un borde, solo si h_ef > 2,5 c_a1.
+- desprendimiento lateral (§17.6.4) de la barra más cercana a un borde, solo si h_ef > 2,5 c_a1, con el factor sísmico 0,75 (§17.10.5.4(d)) si `seismic`.
+
+En todas las verificaciones del Capítulo 17 (tracción, corte y llave de corte) f'c se limita a 10 000 psi (§17.3.1), y en las longitudes de desarrollo √f'c ≤ 100 psi (§25.4.1.4). En el arrancamiento por corte, A_Vc se limita a n A_Vco (§17.7.2.1.1), con n las barras de la fila delantera.
 
 **Bordes del concreto.** Si el proyecto da `edges`, se usan tal cual. Si no, y hay `pedestal_N` y `pedestal_B`, se deducen del pedestal (`concrete_edges`): a los lados, (B_ped − rod_spacing)/2; hacia el borde de la fila traccionada, N_ped/2 − f; hacia el borde opuesto, N_ped/2 + f (N_ped/2 − f si traccionan las dos filas). Sin `edges` ni pedestal, el concreto se toma ilimitado (zapata).
 

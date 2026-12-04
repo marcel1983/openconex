@@ -600,6 +600,9 @@ class Project(_Input):
                 ("f", bp.f)) if value is None]
             if missing:
                 raise ValueError(f"exposed base plate needs {', '.join(missing)}")
+            self._validate_exposed_geometry(bp)
+        if self.quantity(bp.fc, Kind.STRESS) <= 0:
+            raise ValueError("fc must be positive")
         self._validate_bearing(bp)
         self._validate_weak_base(bp.weak_base)
         if bp.bearing_area is not None and self.quantity(bp.bearing_area, Kind.AREA) <= 0:
@@ -620,6 +623,27 @@ class Project(_Input):
                                 (reinforcement.le, Kind.LENGTH)):
                 if self.quantity(value, kind) <= 0:
                     raise ValueError("reinforcement dimensions and strengths must be positive")
+
+    def _validate_exposed_geometry(self, bp: BasePlateInput) -> None:
+        """Exposed base plate: dimensions and parameters inside their physical range.
+
+        Zero or negative values used to stop the calculation with a division by
+        zero, or to give results without meaning (rods mirrored to -f, a
+        negative grout or friction coefficient).
+        """
+        for name, kind in (("N", Kind.LENGTH), ("B", Kind.LENGTH),
+                           ("tp", Kind.THICKNESS), ("f", Kind.LENGTH)):
+            if self.quantity(getattr(bp, name), kind) <= 0:
+                raise ValueError(f"base plate {name} must be positive")
+        if bp.rods_per_side < 1:
+            raise ValueError("rods_per_side must be at least 1")
+        for name in ("rod_spacing", "hef", "grout"):
+            if self.quantity(getattr(bp, name), Kind.LENGTH) < 0:
+                raise ValueError(f"base plate {name} must not be negative")
+        if bp.A2_over_A1 < 1:
+            raise ValueError("A2_over_A1 must be at least 1 (A2 contains A1, AISC 360-22 §J8)")
+        if bp.friction_mu <= 0:
+            raise ValueError("friction_mu must be positive")
 
     def _validate_base_plate_grades(self, bp: BasePlateInput) -> None:
         """Plate, rods, electrode, lug, custom sections and column: known materials."""

@@ -134,8 +134,8 @@ La placa es rectangular. `N` va en la dirección del momento del eje fuerte (a l
 | `electrode` | `"E70XX"` | Electrodo de la soldadura de ala; nombre de la librería integrada o de `electrodes`. |
 | `pressure_model` | `"rectangular"` | Distribución de presiones: `rectangular` (DG1 §4.3) o `triangular` (DG1 Apéndice B.2). |
 | `bearing_area_model` | `"plate"` | Área para el aplastamiento: `plate` (B × N) o `effective` (área efectiva bajo la columna, DG1 Apéndice B.3). |
-| `fc` | (obligatorio) | Resistencia del concreto f'c. |
-| `A2_over_A1` | `1.0` | Relación entre el área de apoyo del concreto y el área de la placa, A2/A1 (1 a 4). Aumenta la resistencia al aplastamiento según √(A2/A1) ≤ 2. |
+| `fc` | (obligatorio) | Resistencia del concreto f'c (positiva). En los anclajes (ACI 318-19 §17.3.1) se usa como máximo 10 000 psi (69 MPa). |
+| `A2_over_A1` | `1.0` | Relación entre el área de apoyo del concreto y el área de la placa, A2/A1 (1 a 4; un valor menor que 1 se rechaza). Aumenta la resistencia al aplastamiento según √(A2/A1) ≤ 2. |
 | `bearing_area` | ninguno | Área de apoyo de la tuerca o placa embebida para la extracción del anclaje; si se omite, se usa la tuerca hexagonal pesada. |
 | `pedestal_N`, `pedestal_B` | sin pedestal | Dimensiones del pedestal (en un pedestal circular, `pedestal_N` es el diámetro y `pedestal_B` se omite o es igual). Se usan en los planos y el modelo 3D y, si no se da `edges`, para deducir las distancias de los anclajes a los bordes (arrancamiento en tracción y corte, desprendimiento lateral). También limitan `A2_over_A1`: la verificación avisa si supera el valor que permite el pedestal. Sin pedestal ni `edges`, el concreto se toma ilimitado, como en una zapata. |
 | `grout` | `"1.5 in"` | Espesor del mortero de nivelación. Se usa en los planos y en el brazo de la llave de corte. |
@@ -143,6 +143,9 @@ La placa es rectangular. `N` va en la dirección del momento del eje fuerte (a l
 | `rod_grade` | `"ASTM F1554 Gr. 36"` | Material de las barras. |
 | `rods_per_side` | `2` | Barras en cada fila. |
 | `f` | (obligatorio en `exposed`) | Distancia del eje de la columna a cada fila de anclajes. |
+
+En la placa expuesta, `N`, `B`, `tp` y `f` deben ser positivos, `rods_per_side` al menos 1 y `rod_spacing`, `hef` y `grout` no negativos; el programa rechaza el proyecto en lugar de calcular con valores sin sentido físico.
+
 | `rod_spacing` | `0` | Distancia entre las barras extremas de una fila. Con 0 o una sola barra por fila, el eje débil no tiene anclajes que trabajen a tracción. |
 | `rod_bending_lever` | ninguno | Distancia desde el anclaje hasta el alma o ala que sirve de apoyo para la flexión de la placa por los anclajes (DG1 Ejemplos 4.7-3 y 4.7-7). Si se omite, no se hace esa verificación. |
 | `reinforcement` | ninguno | Refuerzo de anclaje en tracción (ver más abajo). |
@@ -155,9 +158,9 @@ La placa es rectangular. `N` va en la dirección del momento del eje fuerte (a l
 | `washer_thickness` | ninguno | Espesor de arandelas de placa soldadas a la placa base. Con arandelas soldadas, el corte se reparte entre todas las barras y se verifica la barra a tracción, corte y flexión. |
 | `flange_weld` | ninguno | Tamaño de la soldadura de filete en las alas de la columna; si se da, se verifica para el momento. |
 | `grout_pad` | `true` | Hay mortero bajo la placa; reduce la resistencia a corte del acero del anclaje (ACI 318-19 §17.7.1.2.1). |
-| `friction_mu` | `0.4` | Coeficiente de fricción para el corte transmitido por fricción. |
+| `friction_mu` | `0.4` | Coeficiente de fricción para el corte transmitido por fricción (positivo). |
 | `cracked` | `true` | Concreto fisurado (ACI 318-19 §17.6.2.5). |
-| `seismic` | `false` | Opción sísmica: factor 0,75 en las resistencias del concreto en tracción (ACI 318-19 §17.10.5.4). |
+| `seismic` | `false` | Opción sísmica: factor 0,75 en las resistencias del concreto en tracción: arrancamiento, extracción y desprendimiento lateral (ACI 318-19 §17.10.5.4). |
 | `shear_lug` | ninguna | Llave de corte (ver más abajo). |
 
 ### Modelos de presión y área efectiva
