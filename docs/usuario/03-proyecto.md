@@ -215,8 +215,8 @@ Cuando el arrancamiento del concreto en tracción no alcanza, se puede definir u
   "clear_cover": "2 in",
   "anchor_to_bar": "2.83 in",
   "le": "15.2 in",
-  "confined": true,
-  "in_core": true
+  "hook_spacing": "8 in",
+  "side_cover": "6 in"
 }
 ```
 
@@ -229,10 +229,12 @@ Cuando el arrancamiento del concreto en tracción no alcanza, se puede definir u
 | `clear_cover` | `"2 in"` | Recubrimiento libre; se usa en el empotramiento y en el desarrollo recto. |
 | `anchor_to_bar` | (obligatorio) | Distancia horizontal del anclaje a la barra. |
 | `le` | (obligatorio) | Longitud de desarrollo recta disponible bajo el plano de falla. |
-| `confined` | `false` | Ganchos con el confinamiento de ACI 318-19 Tabla 25.4.3.2 (ψr = 1.0). Sin marcar se usa ψr = 1.6. |
-| `in_core` | `false` | Ganchos que terminan dentro del núcleo del pedestal con recubrimiento lateral suficiente (ψo = 1.0). Sin marcar se usa ψo = 1.25. |
+| `hook_spacing` | (vacío) | Separación centro a centro entre barras con gancho. Con s ≥ 6 db, ψr = 1.0. |
+| `side_cover` | (vacío) | Recubrimiento lateral normal al plano del gancho. Con 6 db o más, ψo = 1.0. |
+| `tied` | `false` | Estribos alrededor de los ganchos con A_th ≥ 0.4 A_hs: ψr = 1.0 aunque s < 6 db. |
+| `in_core` | `false` | Gancho que termina dentro del núcleo del pedestal: ψo = 1.0 si `side_cover` ≥ 2.5 in. |
 
-Los valores por defecto son los conservadores: con ambos en `false`, l_dh es el doble que con ambos en `true`. El ejemplo 4.7-15 de la DG1 usa ψr = ψo = 1.0. Ambas reducciones se aplican solo a barras No. 11 o menores.
+ACI 318-19 Tabla 25.4.3.2: sin estas condiciones ψr = 1.6 y ψo = 1.25, y l_dh es el doble. Un campo vacío cuenta como condición no cumplida. Las reducciones se aplican solo a barras No. 11 o menores. En el ejemplo 4.7-15 de la DG1 las barras están a más de 6 db y con recubrimiento lateral de al menos 6 db, por eso usa ψr = ψo = 1.0.
 
 Si se define refuerzo, la verificación de arrancamiento del concreto se sustituye por las comprobaciones de capacidad, desarrollo del gancho, desarrollo recto y empotramiento del refuerzo.
 

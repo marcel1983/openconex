@@ -428,24 +428,33 @@ class HookedBarDevelopment:
     """Location factor of ACI 318-19 Table 25.4.3.2."""
 
 
-def hooked_bar_ldh(fy: float, fc: float, db: float, *, confined: bool = False,
+def hooked_bar_ldh(fy: float, fc: float, db: float, *, spacing: float = 0.0,
+                   side_cover: float = 0.0, tied: bool = False,
                    in_core: bool = False) -> HookedBarDevelopment:
     """Hooked-bar development length, ACI 318-19 Eq. 25.4.3.1a.
 
-    Normal-weight concrete without epoxy coating (ψ_e = λ = 1).  ψ_r is 1.0
-    only when the hook is enclosed by confining reinforcement satisfying
-    ACI 318-19 §25.4.3.3 (``confined``), otherwise 1.6.  ψ_o is 1.0 only when
-    the hook ends inside the pedestal core with enough side cover
-    (``in_core``), otherwise 1.25.  Both reductions apply to No. 11 and smaller
-    bars only.  The defaults are the conservative values.
+    Normal-weight concrete without epoxy coating (ψ_e = λ = 1).  Table 25.4.3.2,
+    No. 11 and smaller bars only:
+
+    * ψ_r = 1.0 when the center-to-center ``spacing`` of the hooked bars is at
+      least 6 d_b, or when ties give A_th ≥ 0.4 A_hs (``tied``); else 1.6.
+    * ψ_o = 1.0 when the ``side_cover`` normal to the plane of the hook is at
+      least 6 d_b, or at least 2.5 in with the hook ending inside the column or
+      pedestal core (``in_core``); else 1.25.
+
+    Unknown spacing or cover (0) gives the conservative factors.
     """
     fy_psi = from_internal(fy, Kind.STRESS, "psi")
     fc_psi = min(from_internal(fc, Kind.STRESS, "psi"), 10_000.0)  # √f'c ≤ 100 psi, §25.4.1.4
     db_in = from_internal(db, Kind.LENGTH, "in")
     psi_c = min(fc_psi / 15000.0 + 0.6, 1.0) if fc_psi < 6000.0 else 1.0
     small_bar = db_in <= 1.41 + 1e-6  # No. 11 and smaller, Table 25.4.3.2
-    psi_r = 1.0 if confined and small_bar else 1.6
-    psi_o = 1.0 if in_core and small_bar else 1.25
+    tol = 1e-6
+    spacing_in = from_internal(spacing, Kind.LENGTH, "in")
+    cover_in = from_internal(side_cover, Kind.LENGTH, "in")
+    psi_r = 1.0 if small_bar and (tied or spacing_in >= 6.0 * db_in - tol) else 1.6
+    psi_o = 1.0 if small_bar and (cover_in >= 6.0 * db_in - tol
+                                  or (in_core and cover_in >= 2.5 - tol)) else 1.25
     ldh_in = fy_psi * psi_r * psi_o * psi_c / (55.0 * math.sqrt(fc_psi)) * db_in**1.5
     ldh_min_in = max(8.0 * db_in, 6.0)
     ldh_in = max(ldh_in, ldh_min_in)
@@ -514,7 +523,8 @@ def anchor_reinforcement(demand: float, fy: float, area: float, method: Method,
 def anchor_reinforcement_design(demand: float, fy: float, area: float, db: float,
                                 clear_cover: float, anchor_to_bar: float, fc: float,
                                 hef: float, le: float, method: Method,
-                                combo: str = "", *, confined: bool = False,
+                                combo: str = "", *, spacing: float = 0.0,
+                                side_cover: float = 0.0, tied: bool = False,
                                 in_core: bool = False) -> list[CheckResult]:
     """Capacity, hooked development and embedment of anchor reinforcement.
 
@@ -523,13 +533,18 @@ def anchor_reinforcement_design(demand: float, fy: float, area: float, db: float
     """
     _require_lrfd(method)
     capacity = anchor_reinforcement(demand, fy, area, method, combo)
-    hooked = hooked_bar_ldh(fy, fc, db, confined=confined, in_core=in_core)
+    hooked = hooked_bar_ldh(fy, fc, db, spacing=spacing, side_cover=side_cover,
+                            tied=tied, in_core=in_core)
 
     c = Calc(method, combo)
     c.step(r"\psi_c", r"\frac{f'_c}{15000} + 0.6 \le 1",
            hooked.psi_c, clause=f"{ACI} §25.4.3.2")
-    c.step(r"\psi_r", "1.0 confined / 1.6", hooked.psi_r, clause=f"{ACI} Table 25.4.3.2")
-    c.step(r"\psi_o", "1.0 in core / 1.25", hooked.psi_o, clause=f"{ACI} Table 25.4.3.2")
+    c.step("s", "", spacing, Kind.LENGTH, f"{ACI} Table 25.4.3.2")
+    c.step(r"\psi_r", r"1.0\ (s \ge 6d_b;\ A_{th} \ge 0.4A_{hs})\ /\ 1.6", hooked.psi_r,
+           clause=f"{ACI} Table 25.4.3.2")
+    c.step("c_{side}", "", side_cover, Kind.LENGTH, f"{ACI} Table 25.4.3.2")
+    c.step(r"\psi_o", r"1.0\ (c_{side} \ge 6d_b;\ core: c_{side} \ge 2.5\ in)\ /\ 1.25",
+           hooked.psi_o, clause=f"{ACI} Table 25.4.3.2")
     ldh = c.step("l_{dh}", r"\frac{f_y \psi_r \psi_o \psi_c}{55\sqrt{f'_c}} d_b^{1.5}",
                  hooked.ldh, Kind.LENGTH, f"{ACI} Eq. 25.4.3.1a")
     c.step("l_{dh,min}", r"\max(8d_b,\ 6\ in)", hooked.ldh_min, Kind.LENGTH,

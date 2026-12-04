@@ -1590,21 +1590,39 @@ effect = "Se compara con la longitud requerida."
 types = "PB"
 
 [[base.fields]]
-key = "reinforcement.confined"
-label = "Ganchos confinados"
+key = "reinforcement.hook_spacing"
+label = "Separación entre ganchos"
 group = "Refuerzo"
-what = "Los ganchos están rodeados por estribos que cumplen ACI 318-19 §25.4.3.3."
-how = "Márquelo solo si el detalle tiene esos estribos; sin marcar se usa ψr = 1.6."
-effect = "Con la casilla marcada ψr = 1.0 y l_dh baja un 37 %."
+what = "Separación centro a centro entre las barras con gancho."
+how = "Escríbala si la conoce; vacía cuenta como no cumplida."
+effect = "Con s ≥ 6 db se usa ψr = 1.0; si no, ψr = 1.6 (ACI 318-19 Tabla 25.4.3.2)."
+types = "PB"
+
+[[base.fields]]
+key = "reinforcement.side_cover"
+label = "Recubrimiento lateral del gancho"
+group = "Refuerzo"
+what = "Recubrimiento lateral medido normal al plano del gancho."
+how = "Escríbalo si lo conoce; vacío cuenta como no cumplido."
+effect = "Con 6 db o más (o 2.5 in con el gancho dentro del núcleo) se usa ψo = 1.0; si no, ψo = 1.25."
+types = "PB"
+
+[[base.fields]]
+key = "reinforcement.tied"
+label = "Estribos de confinamiento"
+group = "Refuerzo"
+what = "Estribos alrededor de los ganchos con A_th ≥ 0.4 A_hs (ACI 318-19 §25.4.3.3)."
+how = "Márquelo solo si el detalle los tiene."
+effect = "Da ψr = 1.0 aunque la separación entre ganchos sea menor que 6 db."
 types = "PB"
 
 [[base.fields]]
 key = "reinforcement.in_core"
 label = "Ganchos dentro del núcleo"
 group = "Refuerzo"
-what = "Los ganchos terminan dentro del núcleo del pedestal con recubrimiento lateral de al menos 2.5 in o 6 db."
-how = "Márquelo solo si se cumple; sin marcar se usa ψo = 1.25."
-effect = "Con la casilla marcada ψo = 1.0 y l_dh baja un 20 %."
+what = "Los ganchos terminan dentro del núcleo del pedestal."
+how = "Márquelo solo si se cumple; además el recubrimiento lateral debe ser de al menos 2.5 in."
+effect = "Da ψo = 1.0 con recubrimiento lateral ≥ 2.5 in."
 types = "PB"
 
 [[base.fields]]

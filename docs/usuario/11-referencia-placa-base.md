@@ -90,8 +90,10 @@ Esta página se genera desde `src/openconex/i18n/help.es.toml`. Cada entrada res
 | `reinforcement.clear_cover` | Recubrimiento libre del refuerzo. | Escriba el recubrimiento; por defecto 2 in. | Afecta el desarrollo y la longitud disponible. | 2 in | PB |
 | `reinforcement.anchor_to_bar` | Distancia del anclaje a la barra de refuerzo. | Escriba la distancia; debe ser positiva. | Afecta la transmisión de tracción al refuerzo. | — | PB |
 | `reinforcement.le` | Longitud de desarrollo disponible. | Escriba le; debe ser positiva. | Se compara con la longitud requerida. | — | PB |
-| `reinforcement.confined` | Los ganchos están rodeados por estribos que cumplen ACI 318-19 §25.4.3.3. | Márquelo solo si el detalle tiene esos estribos; sin marcar se usa ψr = 1.6. | Con la casilla marcada ψr = 1.0 y l_dh baja un 37 %. | — | PB |
-| `reinforcement.in_core` | Los ganchos terminan dentro del núcleo del pedestal con recubrimiento lateral de al menos 2.5 in o 6 db. | Márquelo solo si se cumple; sin marcar se usa ψo = 1.25. | Con la casilla marcada ψo = 1.0 y l_dh baja un 20 %. | — | PB |
+| `reinforcement.hook_spacing` | Separación centro a centro entre las barras con gancho. | Escríbala si la conoce; vacía cuenta como no cumplida. | Con s ≥ 6 db se usa ψr = 1.0; si no, ψr = 1.6 (ACI 318-19 Tabla 25.4.3.2). | — | PB |
+| `reinforcement.side_cover` | Recubrimiento lateral medido normal al plano del gancho. | Escríbalo si lo conoce; vacío cuenta como no cumplido. | Con 6 db o más (o 2.5 in con el gancho dentro del núcleo) se usa ψo = 1.0; si no, ψo = 1.25. | — | PB |
+| `reinforcement.tied` | Estribos alrededor de los ganchos con A_th ≥ 0.4 A_hs (ACI 318-19 §25.4.3.3). | Márquelo solo si el detalle los tiene. | Da ψr = 1.0 aunque la separación entre ganchos sea menor que 6 db. | — | PB |
+| `reinforcement.in_core` | Los ganchos terminan dentro del núcleo del pedestal. | Márquelo solo si se cumple; además el recubrimiento lateral debe ser de al menos 2.5 in. | Da ψo = 1.0 con recubrimiento lateral ≥ 2.5 in. | — | PB |
 
 ### Base débil
 

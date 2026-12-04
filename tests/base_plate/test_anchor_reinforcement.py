@@ -38,7 +38,7 @@ def _plate(reinforcement):
 REINFORCEMENT = Reinforcement(
     area=to_internal(1.76, "in**2", Kind.AREA), fy=to_internal(60, "ksi", Kind.STRESS),
     db=inch(0.75), clear_cover=inch(2), anchor_to_bar=inch(2.83), le=inch(15.2),
-    bars="4 #6", confined=True, in_core=True)
+    bars="4 #6", hook_spacing=inch(8), side_cover=inch(6))
 
 
 def test_dg1_4_7_15_end_to_end():
@@ -56,7 +56,7 @@ def test_dg1_4_7_15_end_to_end():
 
 
 def test_unconfined_hooks_double_the_development_length():
-    plain = dataclasses.replace(REINFORCEMENT, confined=False, in_core=False)
+    plain = dataclasses.replace(REINFORCEMENT, hook_spacing=0.0, side_cover=0.0)
     r = by_id(check_base_plate(_plate(plain), Forces(P=kip(-70)), Method.LRFD))
     ldh = from_internal(r["anchor.reinforcement_development"].demand, Kind.LENGTH, "in")
     assert ldh == pytest.approx(2 * 9.71, rel=0.01)

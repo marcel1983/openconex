@@ -117,10 +117,14 @@ class Reinforcement:
     le: float
     """Available development length."""
     bars: str = ""
-    confined: bool = False
-    """Hooks enclosed by ties meeting ACI 318-19 §25.4.3.3 (ψ_r = 1.0, else 1.6)."""
+    hook_spacing: float = 0.0
+    """Center-to-center spacing of the hooked bars (ψ_r of ACI 318-19 Table 25.4.3.2)."""
+    side_cover: float = 0.0
+    """Side cover normal to the plane of the hook (ψ_o of Table 25.4.3.2)."""
+    tied: bool = False
+    """Ties around the hooks with A_th ≥ 0.4 A_hs (ψ_r = 1.0)."""
     in_core: bool = False
-    """Hooks end inside the pedestal core with enough side cover (ψ_o = 1.0, else 1.25)."""
+    """Hooks end inside the pedestal core (ψ_o = 1.0 with side cover ≥ 2.5 in)."""
 
 
 @dataclass(frozen=True)
@@ -1032,7 +1036,8 @@ def _anchor_tension_aci(bp: BasePlate, t: _RodTension, both_rows: bool, method: 
             t.group, reinforcement.fy, reinforcement.area, reinforcement.db,
             reinforcement.clear_cover, reinforcement.anchor_to_bar, bp.fc,
             bp.hef, reinforcement.le, method, combo,
-            confined=reinforcement.confined, in_core=reinforcement.in_core)
+            spacing=reinforcement.hook_spacing, side_cover=reinforcement.side_cover,
+            tied=reinforcement.tied, in_core=reinforcement.in_core)
     elif bp.hef:
         out.append(anchors.breakout_tension(bp.hef, bp.fc, t.group, method,
                                             span_x=bp.rod_spacing,

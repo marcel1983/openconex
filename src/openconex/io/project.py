@@ -360,11 +360,14 @@ class ReinforcementInput(_Input):
     """Horizontal distance from the anchor to the reinforcing bar."""
     le: Quantity
     """Available development length."""
-    confined: bool = False
-    """Hooks enclosed by ties meeting ACI 318-19 §25.4.3.3 (ψ_r = 1.0; otherwise 1.6)."""
+    hook_spacing: Quantity | None = None
+    """Center-to-center spacing of the hooked bars; ψ_r = 1.0 when ≥ 6 d_b."""
+    side_cover: Quantity | None = None
+    """Side cover normal to the plane of the hook; ψ_o = 1.0 when ≥ 6 d_b."""
+    tied: bool = False
+    """Ties around the hooks with A_th ≥ 0.4 A_hs (ψ_r = 1.0)."""
     in_core: bool = False
-    """Hooks end inside the pedestal core with side cover ≥ 2.5 in or ≥ 6 d_b
-    (ψ_o = 1.0; otherwise 1.25)."""
+    """Hooks end inside the pedestal core (ψ_o = 1.0 with side cover ≥ 2.5 in)."""
 
 
 class PedestalRebarInput(_Input):
@@ -699,6 +702,10 @@ class Project(_Input):
             raise ValueError("A2_over_A1 must be at least 1 (A2 contains A1, AISC 360-22 §J8)")
         if bp.friction_mu <= 0:
             raise ValueError("friction_mu must be positive")
+        if bp.friction_mu > 0.7:
+            raise ValueError(
+                f"friction_mu = {bp.friction_mu:g} exceeds 0.7, the largest steel-to-concrete "
+                "coefficient of ACI 318-19 Table 22.9.4.2 (DG1 §4.3.5 recommends 0.4)")
 
     def _validate_base_plate_grades(self, bp: BasePlateInput) -> None:
         """Plate, rods, electrode, lug, custom sections and column: known materials."""
@@ -1222,8 +1229,12 @@ class Project(_Input):
             clear_cover=self.quantity(reinforcement.clear_cover, L),
             anchor_to_bar=self.quantity(reinforcement.anchor_to_bar, L),
             le=self.quantity(reinforcement.le, L),
-            bars=reinforcement.bars, confined=reinforcement.confined,
-            in_core=reinforcement.in_core)
+            bars=reinforcement.bars,
+            hook_spacing=(0.0 if reinforcement.hook_spacing is None
+                          else self.quantity(reinforcement.hook_spacing, L)),
+            side_cover=(0.0 if reinforcement.side_cover is None
+                        else self.quantity(reinforcement.side_cover, L)),
+            tied=reinforcement.tied, in_core=reinforcement.in_core)
 
     def _weak_base(self) -> WeakBase | None:
         weak, L = self.require_base_plate().weak_base, Kind.LENGTH

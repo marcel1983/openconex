@@ -279,12 +279,16 @@ class BasePlateAdvancedForm(QWidget):
         self._add(layout, "reinforcement.clear_cover", "Recubrimiento", Kind.LENGTH)
         self._add(layout, "reinforcement.anchor_to_bar", "Anclaje a barra", Kind.LENGTH)
         self._add(layout, "reinforcement.le", "Desarrollo disponible le", Kind.LENGTH)
-        self._confined = QCheckBox()
-        self._tip(self._confined, "reinforcement.confined")
-        layout.addRow("Ganchos confinados (ψr = 1.0)", self._confined)
+        self._add(layout, "reinforcement.hook_spacing", "Separación entre ganchos s",
+                  Kind.LENGTH, required=False)
+        self._add(layout, "reinforcement.side_cover", "Recubrimiento lateral del gancho",
+                  Kind.LENGTH, required=False)
+        self._tied = QCheckBox()
+        self._tip(self._tied, "reinforcement.tied")
+        layout.addRow("Estribos con A_th ≥ 0.4 A_hs", self._tied)
         self._in_core = QCheckBox()
         self._tip(self._in_core, "reinforcement.in_core")
-        layout.addRow("Ganchos dentro del núcleo (ψo = 1.0)", self._in_core)
+        layout.addRow("Ganchos dentro del núcleo", self._in_core)
         self._reinforcement_group = group
         return group
 
@@ -423,7 +427,7 @@ class BasePlateAdvancedForm(QWidget):
         reinforcement = bp.reinforcement
         self._reinforcement_group.setChecked(reinforcement is not None)
         self._bars.setText("" if reinforcement is None else reinforcement.bars)
-        self._confined.setChecked(reinforcement is not None and reinforcement.confined)
+        self._tied.setChecked(reinforcement is not None and reinforcement.tied)
         self._in_core.setChecked(reinforcement is not None and reinforcement.in_core)
 
         weak = bp.weak_base
@@ -546,12 +550,14 @@ class BasePlateAdvancedForm(QWidget):
             cover = self._read("reinforcement.clear_cover", errors)
             anchor_to_bar = self._read("reinforcement.anchor_to_bar", errors)
             le = self._read("reinforcement.le", errors)
+            hook_spacing = self._read("reinforcement.hook_spacing", errors)
+            side_cover = self._read("reinforcement.side_cover", errors)
             if len(errors) == start:
                 bp.reinforcement = ReinforcementInput(
                     bars=self._bars.text().strip(), area=area, fy=fy, db=db,
                     clear_cover=cover, anchor_to_bar=anchor_to_bar, le=le,
-                    confined=self._confined.isChecked(),
-                    in_core=self._in_core.isChecked())
+                    hook_spacing=hook_spacing, side_cover=side_cover,
+                    tied=self._tied.isChecked(), in_core=self._in_core.isChecked())
         if self._weak_group.isChecked():
             start = len(errors)
             reduced = self._read("weak_base.reduced_diameter", errors)
