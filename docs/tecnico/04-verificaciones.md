@@ -421,12 +421,12 @@ Empalmes apernados de viga y de columna con cubreplacas (F7, AISC 360-22 Capítu
 
 **Empalme de viga** (`type: beam`): dos tramos del mismo perfil con una separación `gap`, una cubreplaca exterior en cada ala (y opcionalmente dos interiores, pernos en doble corte) y dos cubreplacas en el alma. Las alas toman el momento como un par de fuerzas T, C = M/d ∓ P A_f/A, con P positiva en compresión: la carga axial se reparte entre alas y alma según sus áreas (A sin filetes). Las cubreplacas del alma toman V y P_w = P A_w/A aplicados en el eje del empalme; el grupo de pernos de un lado es excéntrico (centro instantáneo, Manual Parte 7) con e medida desde el eje del empalme.
 
-**Empalme de columna** (`type: column`): columna superior e inferior con una cubreplaca exterior en cada ala y rellenos de espesor (d_inf − d_sup)/2 del lado de la columna menos peraltada. Con extremos fresados (`finished_ends`, §M2.6) la compresión pasa por aplastamiento (§J7) y las cubreplacas solo toman la tracción T = M/d − P A_f/A, o M/d + |P|/2 con tracción neta (todas las fuerzas en las alas). El corte débil `V_weak` lo toman los pernos de ala (resultante con la fuerza de ala) y el corte fuerte `V`, cubreplacas del alma opcionales (obligatorias si hay `V`). Sin extremos fresados, las cubreplacas y los pernos toman también la compresión.
+**Empalme de columna** (`type: column`): columna superior e inferior con una cubreplaca exterior en cada ala y rellenos de espesor (d_inf − d_sup)/2 del lado de la columna menos peraltada. Con extremos fresados (`finished_ends`, §M2.6) la compresión pasa por aplastamiento (§J7) y las cubreplacas solo toman la tracción T = M/d − P A_f/A, o M/d + |P|/2 con tracción neta (todas las fuerzas en las alas). El corte débil `V_weak` lo toman los pernos de ala (resultante con la fuerza de ala) y el corte fuerte `V`, cubreplacas del alma opcionales (obligatorias si hay `V`). El momento débil `M_weak` se reparte entre las dos alas: cada grupo de pernos de ala toma M_weak/2 en su plano (método elástico, Manual Parte 7; la demanda es n f_máx, con f_máx la resultante del perno más cargado) y cada cubreplaca de ala la tensión de pico, T + 6 (M_weak/2)/b_p como fuerza equivalente. Sin extremos fresados, las cubreplacas y los pernos toman también la compresión.
 
 | `id` | Verificación | Norma |
 |---|---|---|
 | `splice.flange_bolts` | Viga: pernos de ala de un lado, 2 Σ mín(corte, aplastamiento o desgarro en el ala, en las cubreplacas). Tracción: el ala desgarra hacia su extremo y las placas hacia el suyo; compresión: las placas hacia el empalme. Gobierna la peor de las dos | §J3.7, §J3.11 |
-| `splice.upper_flange_bolts` | Columna superior: igual que la anterior con la resultante de T y V_weak/2; el corte se reduce por los rellenos (§J5.2) si están de este lado | §J3.7, §J3.11, §J5.2 |
+| `splice.upper_flange_bolts` | Columna superior: igual que la anterior con T, V_weak/2 y M_weak/2 en el plano del ala (método elástico); el corte se reduce por los rellenos (§J5.2) si están de este lado | §J3.7, §J3.11, §J5.2 |
 | `splice.lower_flange_bolts` | Columna inferior: igual que la anterior | §J3.7, §J3.11, §J5.2 |
 | `splice.flange_plate_tension_yielding` | Fluencia por tracción de las cubreplacas de ala (exterior más interiores) | §J4.1(a) |
 | `splice.flange_plate_tension_rupture` | Rotura por tracción de las cubreplacas, A_e = A_n ≤ 0,85 A_g | §J4.1(b) |
@@ -457,6 +457,41 @@ Empalmes apernados de viga y de columna con cubreplacas (F7, AISC 360-22 Capítu
 | `splice.column_flange_bearing` | Aplastamiento del ala superior sobre la inferior, R_n = 1,8 F_y A_pb con A_pb = mín(b_f) × espesor de contacto; capacidad nula si las alas no se tocan (hace falta una placa de apoyo, no implementada) | §J7(a), Ec. J7-1 |
 | `splice.column_web_bearing` | Aplastamiento del alma con P_w | §J7(a), Ec. J7-1 |
 | `splice.filler_thickness` | Rellenos no desarrollados de más de 1/4 in: espesor ≤ 3/4 in | §J5.2(b) |
+
+## Empalmes soldados (`connections/splice/welded.py`)
+
+Empalmes soldados de viga y de columna (F7b, AISC 360-22 Capítulos J y M). Por ahora solo en el motor (`WeldedBeamSplice`, `WeldedColumnSplice`, `check_welded_beam_splice`, `check_welded_column_splice`, `check_welded_splice_envelope`); se usan desde OpenFEMConex y todavía no tienen bloque en el proyecto `.ocnx`. Las fuerzas de ala son las del empalme apernado (T, C = M/d ∓ P A_f/A; en columnas, M/d + |P|/2 con tracción neta). Reutilizan las verificaciones del empalme apernado para los pernos, las cubreplacas apernadas, el alma apernada, el aplastamiento con extremos fresados (`splice.column_flange_bearing`, `splice.column_web_bearing`), los rellenos (`splice.filler_thickness`) y la disposición de pernos.
+
+- **Viga CJP** (`joint="cjp"`): alas y alma con soldadura de penetración completa. Su resistencia es la del metal base (Tabla J2.5).
+- **Viga con cubreplacas soldadas** (`joint="plates"`): una cubreplaca sobre cada ala con dos soldaduras de filete longitudinales y, opcionalmente, una transversal en el extremo, a cada lado del empalme; el alma lleva cubreplacas apernadas.
+- **Columna PJP o CJP** (`joint="pjp"` o `"cjp"`): la columna superior soldada directamente a la inferior. Con extremos fresados (§J1.4(a)) la compresión va por aplastamiento y las soldaduras de ala toman la tracción más el momento débil como fuerza de pico, T + 3 M_weak/b_f; sin extremos fresados toman también la compresión.
+- **Columna soldada en taller y apernada en obra** (`joint="shop_welded"`): las cubreplacas de ala van soldadas a la columna inferior (que debe ser la más peraltada) y apernadas a la superior, con rellenos del lado superior.
+
+| `id` | Verificación | Norma |
+|---|---|---|
+| `splice.cjp_flange` | CJP de las alas: fluencia por tracción del ala más delgada, A = mín(b_f) mín(t_f), con la mayor fuerza de ala (en columnas, T + 3 M_weak/b_f y la resultante con V_weak/2) | §J2.4, Tabla J2.5; §J4.1(a) |
+| `splice.cjp_web_shear` | CJP del alma: fluencia por corte del alma más delgada en la longitud soldada (viga: d − 2t_f − 2 × altura del agujero de acceso; columna: mín(d − 2t_f)) | §J2.4, Tabla J2.5; §J4.2(a) |
+| `splice.access_hole_length` | Longitud del agujero de acceso ≥ máx(1,5 t_w; 1½ in) | §J1.6 |
+| `splice.access_hole_height` | Altura del agujero de acceso ≥ máx(t_w; ¾ in), sin pasar de 2 in | §J1.6 |
+| `splice.flange_weld` | Viga: soldaduras de una cubreplaca de un lado, R_n = máx(R_nwl + R_nwt; 0,85 R_nwl + 1,5 R_nwt) con dos longitudinales y la transversal opcional, para la mayor fuerza de ala | §J2.4(b), Ec. J2-6 |
+| `splice.flange_weld_min_size` | Tamaño mínimo según la parte más delgada (cubreplaca o ala) | §J2.2b, Tabla J2.4 |
+| `splice.flange_weld_max_size` | Tamaño máximo en el borde de la cubreplaca | §J2.2b(b) |
+| `splice.flange_weld_min_length` | Longitud mínima 4w | §J2.2b(c) |
+| `splice.flange_weld_length_vs_width` | Sin soldadura transversal: longitud de cada soldadura longitudinal ≥ ancho de la cubreplaca | §J2.2b(e) |
+| `splice.flange_weld_base_metal` | Rotura por corte del metal base a lo largo de las dos soldaduras longitudinales, el menor de F_u t de la cubreplaca y del ala | §J4.2(b) |
+| `splice.lower_flange_weld` | Columna soldada en taller: soldaduras de una cubreplaca a la columna inferior con F_w = √((T + M_f/b_p)² + V_f²), M_f = M_weak/2 y V_f = V_weak/2 (sin extremos fresados, con la compresión) | §J2.4(b), Ec. J2-6 |
+| `splice.lower_flange_weld_min_size` | Igual que `splice.flange_weld_min_size`, con el ala de la columna inferior | §J2.2b, Tabla J2.4 |
+| `splice.lower_flange_weld_max_size` | Igual que `splice.flange_weld_max_size` | §J2.2b(b) |
+| `splice.lower_flange_weld_min_length` | Igual que `splice.flange_weld_min_length` | §J2.2b(c) |
+| `splice.lower_flange_weld_length_vs_width` | Igual que `splice.flange_weld_length_vs_width` | §J2.2b(e) |
+| `splice.lower_flange_weld_base_metal` | Igual que `splice.flange_weld_base_metal`, con el ala de la columna inferior | §J4.2(b) |
+| `splice.flange_pjp` | PJP de las alas: R_n = 0,60 F_EXX E mín(b_f) con la fuerza de pico T + 3 M_weak/b_f (resultante con V_weak/2). φ = 0,80 (Ω = 1,88) en tracción normal al eje; φ = 0,75 si hay corte débil | §J2.4, Tabla J2.5 |
+| `splice.flange_pjp_base_metal` | Metal base del ala en la PJP: fluencia por tracción de mín(b_f) mín(t_f) con la misma fuerza | §J2.4, Tabla J2.5; §J4.1(a) |
+| `splice.flange_pjp_min_throat` | Garganta efectiva E ≥ mínimo de la Tabla J2.3 según el ala más delgada | §J2.1b, Tabla J2.3 |
+| `splice.web_pjp` | PJP del alma a corte, R_n = 0,60 F_EXX E_w mín(d − 2t_f), φ = 0,75; solo si se suelda el alma | §J2.4, Tabla J2.5 |
+| `splice.web_pjp_min_throat` | Garganta efectiva del alma ≥ mínimo de la Tabla J2.3 según el alma más delgada | §J2.1b, Tabla J2.3 |
+
+En las cubreplacas soldadas, la tracción usa A_e = U A_g con U de la Tabla D3.1, caso 4 (1,0 si l ≥ 2w o hay soldadura transversal; 0,87 si l ≥ 1,5w; 0,75 si l ≥ w), y la compresión (`splice.flange_plate_compression`) K = 0,65 con L = separación + 2 × distancia libre hasta el inicio de la soldadura (`setback`). En la columna soldada en taller, la cubreplaca se verifica del lado apernado con `splice.flange_plate_tension_yielding`, `splice.flange_plate_tension_rupture` y `splice.flange_plate_block_shear` con T + 6 (M_weak/2)/b_p. No se verifican: los requisitos de secciones pesadas (§J1.5, alas de más de 2 in) ni la tenacidad del metal de aporte, que van como notas de instalación.
 
 ## Anclajes (`kernel/anchors.py`, ACI 318-19 Cap. 17, solo LRFD)
 

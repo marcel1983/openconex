@@ -991,13 +991,13 @@ class Project(_Input):
             if bolt is not None and bolt.grade not in bolts:
                 raise ValueError(f"unknown bolt grade: {bolt.grade!r}")
         F, M = Kind.FORCE, Kind.MOMENT
-        if any(self.quantity(c.M_weak, M) for c in self.cases):
-            raise ValueError("splices take no weak-axis moment M_weak")
         if sp.type is SpliceType.BEAM:
             if sp.upper is not None or sp.lower is not None:
                 raise ValueError("beam splices take beam, not upper and lower")
-            if any(self.quantity(c.V_weak, F) for c in self.cases):
-                raise ValueError("beam splices take only P, V and M load cases")
+            if any(self.quantity(c.V_weak, F) or self.quantity(c.M_weak, M)
+                   for c in self.cases):
+                raise ValueError("beam splices take only P, V and M load cases "
+                                 "(no V_weak or M_weak)")
         else:
             if sp.beam is not None:
                 raise ValueError("column splices take upper and lower, not beam")
