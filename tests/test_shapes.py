@@ -7,6 +7,7 @@ Uses a small synthetic spreadsheet laid out like the AISC Shapes Database
 """
 
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -139,3 +140,32 @@ def test_shipped_aisc_catalog():
     assert w.to_ishape().tf == pytest.approx(2.17 * 25.4)
     hss = db.get(db.labels("HSS")[0])
     assert hss["B"] > 0 and hss["b"] > 0
+
+
+def test_concurrent_lookups_share_one_database(db):
+    """Several threads reading one catalog (parallel load combinations in
+    OpenFEMConex) must all find the shape. Without the lock in ShapeDatabase,
+    the shared SQLite connection returned "shape not found" or
+    InterfaceError in a few calls out of thousands.
+    """
+    threads, rounds = 8, 400
+    barrier = threading.Barrier(threads)
+    errors: list[BaseException] = []
+
+    def work() -> None:
+        barrier.wait()
+        try:
+            for _ in range(rounds):
+                assert db.get("W14X90").label == "W14X90"
+                assert "HSS6X6X3/8" in db
+                assert db.labels("W") == ["W14X90"]
+                assert len(db) == 3
+        except BaseException as exc:
+            errors.append(exc)
+
+    workers = [threading.Thread(target=work) for _ in range(threads)]
+    for t in workers:
+        t.start()
+    for t in workers:
+        t.join()
+    assert not errors, errors[:3]

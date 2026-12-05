@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import threading
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cache
@@ -115,9 +116,15 @@ class Section:
 
 
 class ShapeDatabase:
-    """In-memory SQLite catalog of steel shapes."""
+    """In-memory SQLite catalog of steel shapes.
+
+    Safe to share between threads: every query runs and fetches its rows
+    under one lock, because a single :mod:`sqlite3` connection used from
+    several threads at once can return wrong or empty results.
+    """
 
     def __init__(self, sql: str) -> None:
+        self._lock = threading.Lock()
         self._db = sqlite3.connect(":memory:", check_same_thread=False)
         self._db.row_factory = sqlite3.Row
         self._db.executescript(sql)
@@ -137,15 +144,23 @@ class ShapeDatabase:
     def from_file(cls, path: str | Path) -> ShapeDatabase:
         return cls(Path(path).read_text(encoding="utf-8"))
 
+    def _fetchall(self, sql: str, params: tuple = ()) -> list[sqlite3.Row]:
+        with self._lock:
+            return self._db.execute(sql, params).fetchall()
+
+    def _fetchone(self, sql: str, params: tuple = ()) -> sqlite3.Row | None:
+        with self._lock:
+            return self._db.execute(sql, params).fetchone()
+
     def types(self) -> list[str]:
-        rows = self._db.execute("SELECT DISTINCT Type FROM shapes ORDER BY Type")
+        rows = self._fetchall("SELECT DISTINCT Type FROM shapes ORDER BY Type")
         return [r[0] for r in rows]
 
     def labels(self, shape_type: str | None = None) -> list[str]:
         if shape_type is None:
-            rows = self._db.execute("SELECT AISC_Manual_Label FROM shapes ORDER BY rowid")
+            rows = self._fetchall("SELECT AISC_Manual_Label FROM shapes ORDER BY rowid")
         else:
-            rows = self._db.execute(
+            rows = self._fetchall(
                 "SELECT AISC_Manual_Label FROM shapes WHERE Type = ? ORDER BY rowid",
                 (shape_type,),
             )
@@ -155,13 +170,14 @@ class ShapeDatabase:
         return self._row(label) is not None
 
     def __len__(self) -> int:
-        return self._db.execute("SELECT count(*) FROM shapes").fetchone()[0]
+        rows = self._fetchall("SELECT count(*) FROM shapes")
+        return int(rows[0][0])
 
     def _row(self, label: str) -> sqlite3.Row | None:
-        return self._db.execute(
+        return self._fetchone(
             "SELECT * FROM shapes WHERE upper(replace(AISC_Manual_Label, ' ', '')) = ?",
             (normalize_label(label),),
-        ).fetchone()
+        )
 
     def get(self, label: str) -> Section:
         row = self._row(label)
@@ -181,9 +197,17 @@ class ShapeDatabase:
                        raw=raw)
 
 
-@cache
+_AISC_LOCK = threading.Lock()
+
+
 def aisc_shapes() -> ShapeDatabase:
-    """The AISC catalog shipped with OpenConex."""
+    """The AISC catalog shipped with OpenConex (one shared, thread-safe instance)."""
+    with _AISC_LOCK:
+        return _load_aisc_shapes()
+
+
+@cache
+def _load_aisc_shapes() -> ShapeDatabase:
     path = resources.files("openconex.data").joinpath("shapes", DEFAULT_SQL)
     if not path.is_file():
         raise ShapeDatabaseError(
