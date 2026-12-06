@@ -52,6 +52,8 @@ FAMILY = {
     "Conexiones al alma de la columna": "alma_columna",
     "Rigidización de la columna": "rigidizacion_columna",
     "Empalmes": "empalmes",
+    "Apoyo de armadura": "apoyo_armadura",
+    "Paredes de HSS": "hss",
     "Anclajes": "anclajes",
     "Pernos": "pernos",
     "Soldaduras": "soldaduras",
@@ -80,6 +82,9 @@ REFERENCE = {
     "placa_extremo_momento": ("AISC DG16 (2002, rev. 2016), ejemplos 3.2.1 a 4.2.5; "
                               "AISC DG4 2.ª ed., ejemplos 4E A, 4E B y 8ES"),
     "empalmes": "sin ejemplo publicado en el proyecto (AISC 360-22 Cap. J y F13)",
+    "apoyo_armadura": ("sin ejemplo publicado: núcleo validado con AISC DG24 2.ª ed.; "
+                       "grupo de pernos y líneas de fluencia con cálculo manual"),
+    "hss": "AISC DG24 2.ª ed., ejemplos 3.2, 3.3, 4.1 y 8.3",
     "anclajes": "ACI 318-19 Cap. 17; DG1 4.7-3 a 4.7-6 y 4.7-15",
     "pernos": "AISC 360-22 §J3; Manual Tablas 7-6 a 7-14 y 14-2",
     "soldaduras": "AISC 360-22 §J2; Manual Tablas 8-3 a 8-11",
@@ -108,6 +113,8 @@ TEST = {
     "placa_extremo_momento": ("tests/moment/test_end_plate_dg16.py; "
                               "tests/moment/test_end_plate_dg4.py"),
     "empalmes": "tests/splice/test_splice.py",
+    "apoyo_armadura": "tests/truss/test_support.py",
+    "hss": "tests/kernel/test_hss_dg24.py",
     "anclajes": "tests/kernel/test_anchors.py",
     "pernos": "tests/kernel/test_bolts.py",
     "soldaduras": "tests/kernel/test_welds.py",
@@ -137,6 +144,7 @@ TEST_OVERRIDE = {
     "weld_group.eccentric": "tests/kernel/test_weld_group.py",
     "prying.tension": "tests/kernel/test_prying.py",
     "prying.min_thickness": "tests/kernel/test_prying.py",
+    "plate.yield_line": "tests/kernel/test_bolt_normal.py",
 }
 
 # Checks with a documented difference or a partial reference.
@@ -160,6 +168,8 @@ _DG16_PARTIAL = ("los ejemplos de la DG16 no la calculan; usa las fórmulas de A
 _WEB_PARTIAL = ("sin ejemplo publicado: fórmulas de AISC 360-22 contrastadas con cálculos "
                 "manuales en tests/moment/test_column_web.py")
 PARTIAL: dict[str, str] = {
+    "plate.yield_line": ("sin ejemplo publicado: mecanismo de líneas de fluencia "
+                         "contrastado con cálculo manual"),
     **{f"moment.web_connection_{k}": _WEB_PARTIAL for k in (
         "plate_yielding_top", "plate_yielding_bottom", "weld_top", "weld_bottom", "fit")},
     "moment.end_plate_shear_yielding": _DG16_PARTIAL,
@@ -321,7 +331,7 @@ def status_of(check_id: str, family: str) -> str:
         return "no aplica"
     if check_id in DIFFERENCE:
         return "diferencia aceptada"
-    if check_id in PARTIAL or family == "empalmes":
+    if check_id in PARTIAL or family in {"empalmes", "apoyo_armadura"}:
         return "parcial"
     if family in {"pernos", "soldaduras", "elementos", "fuerzas_concentradas"}:
         return "validado"

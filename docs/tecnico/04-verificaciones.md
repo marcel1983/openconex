@@ -493,6 +493,60 @@ Empalmes soldados de viga y de columna (F7b, AISC 360-22 Capítulos J y M). Por 
 
 En las cubreplacas soldadas, la tracción usa A_e = U A_g con U de la Tabla D3.1, caso 4 (1,0 si l ≥ 2w o hay soldadura transversal; 0,87 si l ≥ 1,5w; 0,75 si l ≥ w), y la compresión (`splice.flange_plate_compression`) K = 0,65 con L = separación + 2 × distancia libre hasta el inicio de la soldadura (`setback`). En la columna soldada en taller, la cubreplaca se verifica del lado apernado con `splice.flange_plate_tension_yielding`, `splice.flange_plate_tension_rupture` y `splice.flange_plate_block_shear` con T + 6 (M_weak/2)/b_p. No se verifican: los requisitos de secciones pesadas (§J1.5, alas de más de 2 in) ni la tenacidad del metal de aporte, que van como notas de instalación.
 
+## Apoyo de armadura (`connections/truss/support.py`)
+
+Apoyo apernado de una armadura en una columna HSS (Manual 16.ª ed., Parte 13, conexiones de apoyo de armaduras). Las barras de la armadura (cuerdas, montante, diagonal) se sueldan a una placa de armadura, que se apernan a una placa de columna soldada a la cara de la HSS con atiezadores triangulares entre las filas de pernos. Solo en el motor (`TrussSupport`, `check_truss_support`, `check_truss_support_envelope`, `detailing_checks`); se usa desde OpenFEMConex y todavía no tiene bloque en el proyecto `.ocnx`. Las fuerzas se dan por barra (N, V_y, V_z, M_x, M_y, M_z en el extremo, ejes x saliendo de la columna, z hacia arriba) y se reducen al centro de la placa (`resultant`); también se puede dar la resultante. La tracción de cada fila de pernos se obtiene con el eje neutro elástico del grupo y la zona comprimida de la placa (`kernel/bolt_normal.py`, Manual Parte 7, caso II); el momento fuera del plano se reparte entre las columnas de pernos. Sin atiezadores, la placa se verifica como T-stub de la Parte 9 con ancho igual al paso.
+
+| `id` | Verificación | Norma |
+|---|---|---|
+| `truss.bolt_tension` | Tracción del perno más cargado (eje neutro elástico) | §J3.7, Ec. J3-1; Manual Parte 7 |
+| `truss.bolt_shear` | Corte del perno: V y H repartidos por igual más la torsión (elástico) | §J3.7, Ec. J3-1 |
+| `truss.bolt_combined` | Interacción tracción y corte, F'_nt | §J3.8 |
+| `truss.bolt_slip` | Deslizamiento con reducción por tracción (si es de deslizamiento crítico) | §J3.9, §J3.10 |
+| `truss.column_plate_panel` | Placa de columna: líneas de fluencia del panel entre atiezadores alrededor del perno, R_n = m_p [2(h_1 + h_2)/c + 2a/h_1 + 2a/h_2], m_p = F_y t²/4 | análisis racional, §B3.1 (ver `plate.yield_line`) |
+| `truss.column_plate_prying` | Placa de columna: tracción con efecto palanca, T-stub de ancho equivalente p = 2 R_n b'/(F_y t²) | Manual Parte 9 |
+| `truss.column_plate_bearing` | Aplastamiento en el agujero | §J3.11(a) |
+| `truss.column_plate_tearout` | Desgarro en el agujero | §J3.11(b) |
+| `truss.column_plate_min_spacing` | Separación mínima | §J3.3 |
+| `truss.column_plate_max_spacing` | Separación máxima | §J3.5 |
+| `truss.column_plate_min_edge` | Distancia mínima al borde | §J3.4, Tabla J3.4 |
+| `truss.column_plate_max_edge` | Distancia máxima al borde | §J3.5 |
+| `truss.truss_plate_panel` | Igual que `truss.column_plate_panel`, en la placa de armadura | análisis racional |
+| `truss.truss_plate_prying` | Igual que `truss.column_plate_prying`, en la placa de armadura | Manual Parte 9 |
+| `truss.truss_plate_bearing` | Aplastamiento en el agujero de la placa de armadura | §J3.11(a) |
+| `truss.truss_plate_tearout` | Desgarro en el agujero de la placa de armadura | §J3.11(b) |
+| `truss.truss_plate_min_spacing` | Separación mínima | §J3.3 |
+| `truss.truss_plate_max_spacing` | Separación máxima | §J3.5 |
+| `truss.truss_plate_min_edge` | Distancia mínima al borde | §J3.4, Tabla J3.4 |
+| `truss.truss_plate_max_edge` | Distancia máxima al borde | §J3.5 |
+| `truss.column_sidewall_compression` | Paredes laterales de la HSS bajo la compresión de la placa (`hss.sidewall_yielding`) | §K2.3, §J10.2 |
+| `truss.column_sidewall_crippling` | Aplastamiento de las paredes laterales (`hss.sidewall_crippling`) | §K2.3, §J10.3; §K1.3 |
+| `truss.column_sidewall_tension` | Paredes laterales bajo la tracción de los pernos, l_b = tramo de filas en tracción + 5 t_p | §K2.3, §J10.2 |
+| `truss.column_plate_weld` | Soldadura acampanada de la placa de columna a las esquinas redondeadas de la HSS, garganta de la Tabla J2.2 con R = 2t | §J2.1, Tabla J2.2; §J2.4, Ec. J2-3 |
+| `truss.column_wall_plastification` | Pared de la HSS bajo el atiezador: F_n = 1,5 F e/L sobre la línea de fluencia de `hss.wall_plastification` con B_b = L/2, H_b = t_s + 2w | análisis racional, §J3.13 |
+| `truss.stiffener_wall_weld` | Soldadura del atiezador a la pared de la HSS (método elástico) | §J2.4, Ec. J2-4 |
+| `truss.stiffener_plate_weld` | Soldadura del atiezador a la placa de columna (método elástico) | §J2.4, Ec. J2-4 |
+| `truss.stiffener_yielding` | Atiezador como placa transversal sobre la HSS (`hss.transverse_yielding`) | §K1.2a, Ec. K1-1 |
+| `truss.member_weld` | Soldadura del extremo de cada barra a la placa, método elástico con N, M_y y M_z (id `truss.member_weld.<barra>`) | §J2.4, Ec. J2-4 |
+| `truss.member_yielding` | Fluencia en tracción del extremo de la barra (id `truss.member_yielding.<barra>`) | §J4.1(a) |
+| `truss.member_rupture` | Rotura en tracción con A_e = U A_g, U dado (1,0 con soldadura en todos los elementos) (id `truss.member_rupture.<barra>`) | §J4.1(b) |
+
+La verificación de la columna completa (fuerza axial y flexión de la HSS) es solo informativa: `ColumnForces` corrige Q_f, pero no se verifica la barra. No se verifican: el bloque de corte de la placa de armadura alrededor de las soldaduras de las barras ni las barras fuera de la zona de conexión.
+
+## Paredes de HSS (`kernel/hss.py`, `kernel/yield_line.py`, AISC 360-22 Cap. K)
+
+Fuerzas concentradas sobre una pared de HSS rectangular. Q_f según §K1.3 (Ec. K1-3/K1-4, U de la Ec. K1-6 con F_c = F_y en LRFD y 0,6 F_y en ASD). §K2.3 remite las fuerzas en las paredes laterales al Capítulo J (§J10) con t_w = t, d = H − 3t y dos paredes; la fuerza de pernos en tracción sobre la pared se trata por análisis racional (§J3.13) con la línea de fluencia de la Ec. K2-13 de AISC 360-10.
+
+| `id` | Verificación | Norma |
+|---|---|---|
+| `hss.transverse_yielding` | Fluencia local de la placa transversal, R_n = F_yb t_b B_e | §K1.2a, Ec. K1-1; §J4.1(a) |
+| `hss.punching` | Punzonamiento de la cara, R_n = 0,6 F_y t (2t_b + 2B_ep), si 0,85B ≤ B_b ≤ B − 2t | §K1.2a, Ec. K1-2; §J4.2(a) |
+| `hss.sidewall_yielding` | Fluencia de las dos paredes laterales, 2 F_y t (5k + l_b) (2,5k cerca del extremo), k = 1,5t | §K2.3, §J10.2, Ec. J10-2/J10-3 |
+| `hss.sidewall_crippling` | Aplastamiento de las paredes laterales, 1,6 t² [1 + 3 l_b/(H − 3t)] √(E F_y) Q_f | §K2.3, §J10.3, Ec. J10-4; §K1.3 |
+| `hss.sidewall_buckling` | Pandeo de las paredes laterales, 48 t³ √(E F_y) Q_f/(H − 3t) | §K2.3, §J10.5, Ec. J10-8; §K1.3 |
+| `hss.wall_plastification` | Plastificación de la cara, F_y t² [2η/(1 − β) + 4/√(1 − β)] Q_f, φ = 1,00 (Ω = 1,50), si β ≤ 0,85 | análisis racional, §J3.13 (AISC 360-10 Ec. K2-13) |
+| `plate.yield_line` | Placa con atiezadores: mecanismo de líneas de fluencia alrededor de un perno en el panel, R_n = m_p [2(h_1 + h_2)/c + 2a/h_1 + 2a/h_2], φ = 0,90 | análisis racional, §B3.1 |
+
 ## Anclajes (`kernel/anchors.py`, ACI 318-19 Cap. 17, solo LRFD)
 
 | `id` | Verificación | Norma | Placa base |
