@@ -375,6 +375,7 @@ def _w_column_checks(conn: TrussSupport, bf: _BoltForces, method: Method,
     """Web of a W column under the compression of the contact zone and the tension of
     the bolts (§J10.2, §J10.3); the flange in bending is the T-stub of the column face."""
     col = conn.column
+    assert isinstance(col, WColumnSide)
     shape = col.shape
     sol = bf.solution
     c0, c1 = sol.contact
@@ -396,6 +397,7 @@ def _column_checks(conn: TrussSupport, bf: _BoltForces, R: Resultant, cf: Column
     if isinstance(conn.column, WColumnSide):
         return _w_column_checks(conn, bf, method, combo)
     col = conn.column
+    assert isinstance(col, ColumnSide)
     tp = conn.column_plate.thickness
     A, S = _hss_props(col)
     U = hss.chord_utilization(cf.P, cf.M, A, S, col.Fy, method)
@@ -435,6 +437,7 @@ def _stiffener_checks(conn: TrussSupport, st: Stiffener, F: float, U: float, com
                       method: Method, combo: str) -> list[CheckResult]:
     """One stiffener takes the tension F of one bolt to the HSS sidewall."""
     col = conn.column
+    assert isinstance(col, ColumnSide)
     e = max(abs(y) for y in conn.bolts.column_y()) - col.B / 2
     out: list[CheckResult] = []
     # welds on the sidewall: shear F along them plus the moment F e (two lines, elastic)
