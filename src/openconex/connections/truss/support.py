@@ -5,7 +5,9 @@
 The truss members (chords, diagonal, vertical) are welded to a *truss plate*
 that is bolted to a *column plate* welded to the face of a rectangular HSS
 column. Stiffeners between the bolt rows tie the column plate overhang to the
-HSS sidewalls (AISC Manual Part 13, "Support Connections").
+HSS sidewalls (AISC Manual Part 13, "Support Connections"). On a W column
+(:class:`WColumnSide`) the truss plate is bolted to the column flange instead,
+which takes the place of the column plate.
 
 Axes: x normal to the plates, from the column into the truss; z along the
 column, upward; y = z × x, across the plates. The bolt-group centroid is the
@@ -28,13 +30,17 @@ Load path and checks (see ``docs/tecnico/14-apoyo-armadura.md``):
    mechanism (:mod:`openconex.kernel.yield_line`); prying is checked with the
    Part 9 T-stub of the same strength. Without stiffeners, a Part 9 T-stub of
    width equal to the bolt pitch.
-4. Column: compression from the contact zone and tension from the bolts reach
+4. HSS column: compression from the contact zone and tension from the bolts reach
    both sidewalls over the bearing length plus 5 t_p (§K2.3, §J10.2, §J10.3,
    Q_f from §K1.3). Each stiffener carries the tension of one bolt to a
    sidewall: welds to the plate and to the wall, local yielding of the
    stiffener (Eq. K1-1) and plastification of the wall under the tension
    half of the weld (rational analysis, §J3.13). The column plate is welded to
    the HSS corners with flare-bevel groove welds (Table J2.2) that carry V and H.
+   W column: the flange is the column plate (T-stub of Part 9 with b to the face of
+   the web, bearing and tearout of the bolts on it); the compression of the contact
+   zone and the tension of the bolts reach the web (§J10.2 web local yielding, §J10.3
+   web crippling).
 5. Members: end welds (elastic, on the weld footprint) and tensile yielding and
    rupture at the end (§J4.1, U given, 1.0 for end welds on all elements).
 """
@@ -47,8 +53,8 @@ from typing import Literal
 
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
-from openconex.core.model import BoltSpec
-from openconex.kernel import bolts, elements, hss, prying, welds, yield_line
+from openconex.core.model import BoltSpec, IShape
+from openconex.kernel import bolts, elements, hss, local, prying, welds, yield_line
 from openconex.kernel.bolt_normal import BoltRow, NormalSolution, elastic_tensions
 from openconex.kernel.design import SPEC, WELD, Calc
 from openconex.units import Kind
@@ -64,6 +70,7 @@ __all__ = [
     "Resultant",
     "Stiffener",
     "TrussSupport",
+    "WColumnSide",
     "check_truss_support",
     "check_truss_support_envelope",
     "detailing_checks",
@@ -181,6 +188,21 @@ class ColumnSide:
 
 
 @dataclass(frozen=True)
+class WColumnSide:
+    """W column: the truss plate is bolted to its flange (no column plate)."""
+
+    shape: IShape
+    near_end: bool = False
+    """The column ends at the joint, within d of the bolts (Eq. J10-3 and J10-5)."""
+
+    def face(self, length: float) -> Plate:
+        """The flange as the plate the bolts go through (continuous along the column:
+        ``length`` above and below the bolt-group centroid)."""
+        s, m = self.shape, self.shape.material
+        return Plate(s.bf, s.tf, m.Fy, m.Fu, top=length, bottom=length)
+
+
+@dataclass(frozen=True)
 class ColumnForces:
     """Column axial force (tension +) and moment at the joint, for Q_f (§K1.3)."""
 
@@ -196,11 +218,27 @@ class TrussSupport:
     truss_plate: Plate
     column_panel: Panel
     truss_panel: Panel
-    column: ColumnSide
+    column: ColumnSide | WColumnSide
     deformation_considered: bool = True
 
     def member(self, name: str) -> MemberEnd:
         return next(m for m in self.members if m.name == name)
+
+    @property
+    def is_w(self) -> bool:
+        return isinstance(self.column, WColumnSide)
+
+    @property
+    def column_face(self) -> Plate:
+        """What the bolts go through on the column side: the column plate, or the
+        flange of a W column (as long as the truss plate)."""
+        if isinstance(self.column, WColumnSide):
+            return self.column.face(max(self.truss_plate.top, self.truss_plate.bottom))
+        return self.column_plate
+
+    @property
+    def column_key(self) -> str:
+        return "column_flange" if self.is_w else "column_plate"
 
 
 @dataclass(frozen=True)
@@ -258,7 +296,7 @@ def _bolt_forces(conn: TrussSupport, R: Resultant) -> _BoltForces:
     lay = conn.bolts
     zs, ys = lay.row_z(), lay.column_y()
     rows = [BoltRow(z, lay.columns, lay.bolt.area) for z in zs]
-    cp, tp = conn.column_plate, conn.truss_plate
+    cp, tp = conn.column_face, conn.truss_plate
     z0 = -min(cp.bottom, tp.bottom)
     z1 = min(cp.top, tp.top)
     width = min(cp.width, tp.width)
@@ -332,8 +370,31 @@ def _hss_props(col: ColumnSide) -> tuple[float, float]:
     return A, S
 
 
+def _w_column_checks(conn: TrussSupport, bf: _BoltForces, method: Method,
+                     combo: str) -> list[CheckResult]:
+    """Web of a W column under the compression of the contact zone and the tension of
+    the bolts (§J10.2, §J10.3); the flange in bending is the T-stub of the column face."""
+    col = conn.column
+    shape = col.shape
+    sol = bf.solution
+    c0, c1 = sol.contact
+    lb_c = c1 - c0
+    out = [_rename(local.web_local_yielding(shape, lb_c, sol.compression, method, col.near_end,
+                                            combo), "column_web_compression"),
+           _rename(local.web_local_crippling(shape, lb_c, sol.compression, method,
+                                             col.near_end, combo), "column_web_crippling")]
+    zs = conn.bolts.row_z()
+    tension_rows = [z for z, t in zip(zs, sol.tensions, strict=True) if t > 0]
+    lb_t = max(tension_rows) - min(tension_rows) if tension_rows else 0.0
+    out.append(_rename(local.web_local_yielding(shape, lb_t, bf.total_tension, method,
+                                                col.near_end, combo), "column_web_tension"))
+    return out
+
+
 def _column_checks(conn: TrussSupport, bf: _BoltForces, R: Resultant, cf: ColumnForces,
                    method: Method, combo: str) -> list[CheckResult]:
+    if isinstance(conn.column, WColumnSide):
+        return _w_column_checks(conn, bf, method, combo)
     col = conn.column
     tp = conn.column_plate.thickness
     A, S = _hss_props(col)
@@ -449,7 +510,7 @@ def check_truss_support(conn: TrussSupport, forces: dict[str, EndForces],
                            .model_copy(update={"clause": f"{SPEC} §J3.9, §J3.10 "
                                                          f"({n_t} bolts in tension)"}),
                            "bolt_slip"))
-    for plate, panel, key in ((conn.column_plate, conn.column_panel, "column_plate"),
+    for plate, panel, key in ((conn.column_face, conn.column_panel, conn.column_key),
                               (conn.truss_plate, conn.truss_panel, "truss_plate")):
         if bf.tension > 0:
             out += _panel_checks(conn, plate, panel, bf.tension, key, method, combo)
@@ -462,8 +523,9 @@ def check_truss_support(conn: TrussSupport, forces: dict[str, EndForces],
 
 
 def detailing_checks(conn: TrussSupport) -> list[CheckResult]:
-    """Bolt spacing and edge distances on both plates (independent of the loads)."""
-    return _detailing(conn, conn.column_plate, "column_plate") + \
+    """Bolt spacing and edge distances on both plates, or on the truss plate and the
+    flange of a W column (independent of the loads)."""
+    return _detailing(conn, conn.column_face, conn.column_key) + \
         _detailing(conn, conn.truss_plate, "truss_plate")
 
 
