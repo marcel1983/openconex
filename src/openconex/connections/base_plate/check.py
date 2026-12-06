@@ -117,6 +117,14 @@ class Reinforcement:
     le: float
     """Available development length."""
     bars: str = ""
+    hook_spacing: float = 0.0
+    """Center-to-center spacing of the hooked bars (ψ_r of ACI 318-19 Table 25.4.3.2)."""
+    side_cover: float = 0.0
+    """Side cover normal to the plane of the hook (ψ_o of Table 25.4.3.2)."""
+    tied: bool = False
+    """Ties around the hooks with A_th ≥ 0.4 A_hs (ψ_r = 1.0)."""
+    in_core: bool = False
+    """Hooks end inside the pedestal core (ψ_o = 1.0 with side cover ≥ 2.5 in)."""
 
 
 @dataclass(frozen=True)
@@ -561,14 +569,37 @@ def _shear_lug_checks(bp: BasePlate, P_: float, shears: tuple[float, float], met
     return out
 
 
+def _concrete_not_checked(check_id: str, demand: float, method: Method, combo: str,
+                          clause: str, applicable: bool) -> CheckResult:
+    """A concrete limit state of the anchors that is not computed, shown in the report.
+
+    ``applicable`` True gives a result that does not pass (capacity 0): the rods
+    carry load and the data to check the concrete is missing. False marks a state
+    that the method does not cover (ACI 318 with ASD loads); the LRFD combinations
+    check it.
+    """
+    c = Calc(method, combo)
+    c.step("N", "", demand, Kind.FORCE, clause)
+    return c.result(check_id, clause, demand, 0.0, Kind.FORCE, applicable=applicable)
+
+
+def _rod_strengths(bp: BasePlate) -> tuple[float, float]:
+    """(F_u, F_y) of the rod for f_uta = min(F_u, 1.9 F_y, 125 ksi) (ACI 318-19 §17.6.1.2).
+
+    A grade without a yield stress (AISC 360 bolt grades) takes F_y = F_u, so only F_u
+    and 125 ksi limit f_uta.
+    """
+    grade = bp.rod.material
+    return grade.Fu, grade.Fy if grade.Fy is not None else grade.Fu
+
+
 def _lug_bearing(bp: BasePlate, P_: float, V: float, method: Method,
                  combo: str) -> CheckResult:
     """Bearing of the lug with ψbrg,sl from the axial load (ACI 318-19 §17.11.2.2)."""
     lug = required(bp.shear_lug, "shear lug")
     c = Calc(method, combo)
     if P_ < 0:
-        Fu = bp.rod.material.Fu  # 1.9 Fy never governs for F1554 / F3125 rods
-        nsa = anchors.tensile_stress_area(bp.rod.diameter) * anchors.futa(Fu, Fu)
+        nsa = anchors.tensile_stress_area(bp.rod.diameter) * anchors.futa(*_rod_strengths(bp))
         psi = c.step(r"\psi_{brg,sl}", r"1 + \frac{P_u}{n N_{sa}} \le 1",
                      max(min(1 + P_ / (bp.rods * nsa), 1.0), 0.0), clause="ACI 318-19 §17.11.2.2")
     else:
@@ -823,7 +854,7 @@ def _side_face_blowout(bp: BasePlate, area: float, demand: float, method: Method
     if bp.hef <= 2.5 * ca1:
         return None
     return anchors.side_face_blowout(ca1, area, bp.fc, demand, method, bp.hef, ca2,
-                                     combo=combo)
+                                     seismic=bp.seismic, combo=combo)
 
 
 def _concrete_shear(bp: BasePlate, components: tuple[float, float], V: float,
@@ -837,18 +868,20 @@ def _concrete_shear(bp: BasePlate, components: tuple[float, float], V: float,
     out: list[CheckResult] = []
     edges = concrete_edges(bp)
     hef = bp.hef or 8 * bp.rod.diameter
-    # (shear, ca1 toward the edge, spacing of the front row, side distances)
-    cases = ((components[0], edges.bottom, bp.rod_spacing, (edges.left, edges.right)),
-             (components[1], edges.left, 2 * bp.f, (edges.bottom, edges.top)))
-    for v, ca1, spacing, ca2 in cases:
+    # (shear, ca1 toward the edge, spacing of the front row, side distances, front anchors)
+    cases = ((components[0], edges.bottom, bp.rod_spacing, (edges.left, edges.right),
+              bp.rods_per_side),
+             (components[1], edges.left, 2 * bp.f, (edges.bottom, edges.top), 2))
+    for v, ca1, spacing, ca2, front in cases:
         if v > 0 and ca1:
             out.append(anchors.breakout_shear(bp.rod.diameter, hef, ca1, bp.fc, v, method,
                                               spacing=spacing, ca2=ca2, cracked=bp.cracked,
-                                              combo=combo))
+                                              combo=combo, anchors=front))
     if bp.hef:
         whole = anchors.breakout_tension(bp.hef, bp.fc, 0.0, method, span_x=bp.rod_spacing,
                                          span_y=2 * bp.f, edges=concrete_edges(bp, True),
-                                         cracked=bp.cracked, seismic=bp.seismic, combo=combo)
+                                         cracked=bp.cracked, seismic=bp.seismic, combo=combo,
+                                         anchors=bp.rods)
         ncbg = next(s.value for s in reversed(whole.steps) if s.symbol == "N_{cbg}")
         out.append(anchors.pryout(ncbg, bp.hef, V, method, combo))
     tension = [r.ratio for r in previous if r.id in (
@@ -995,21 +1028,24 @@ def _anchor_tension_aci(bp: BasePlate, t: _RodTension, both_rows: bool, method: 
                         combo: str) -> list[CheckResult]:
     """Rod steel, concrete breakout or anchor reinforcement, pullout and side-face
     blowout in tension (ACI 318-19 §17.6)."""
-    Fu = Fy = bp.rod.material.Fu
+    Fu, Fy = _rod_strengths(bp)
     out = [anchors.steel_tension(bp.rod.diameter, Fu, Fy, t.rod, method, combo)]
     if bp.reinforcement is not None:
         reinforcement = bp.reinforcement
         out += anchors.anchor_reinforcement_design(
             t.group, reinforcement.fy, reinforcement.area, reinforcement.db,
             reinforcement.clear_cover, reinforcement.anchor_to_bar, bp.fc,
-            bp.hef, reinforcement.le, method, combo)
+            bp.hef, reinforcement.le, method, combo,
+            spacing=reinforcement.hook_spacing, side_cover=reinforcement.side_cover,
+            tied=reinforcement.tied, in_core=reinforcement.in_core)
     elif bp.hef:
         out.append(anchors.breakout_tension(bp.hef, bp.fc, t.group, method,
                                             span_x=bp.rod_spacing,
                                             span_y=2 * bp.f if both_rows else 0.0,
                                             edges=concrete_edges(bp, both_rows),
                                             cracked=bp.cracked, seismic=bp.seismic,
-                                            combo=combo))
+                                            combo=combo,
+                                            anchors=bp.rods if both_rows else bp.rods_per_side))
     area = bp.bearing_area or anchors.heavy_hex_bearing_area(bp.rod.diameter)
     out.append(anchors.pullout(area, bp.fc, t.rod_nd, method, bp.cracked,
                                bp.seismic, combo))
@@ -1024,28 +1060,45 @@ def _anchor_checks(bp: BasePlate, d: _Demand, t: _RodTension, both_rows: bool,
                    combo: str) -> list[CheckResult]:
     """Anchor rods in tension and shear: ACI 318 in LRFD, AISC §J3 bolts in ASD."""
     out: list[CheckResult] = []
+    if t.rod > 0 and bp.rods_per_side > 1 and bp.rod_spacing <= 0:
+        # the rods of a row would coincide: tension shared at one point, one cone
+        c = Calc(method, combo)
+        c.step("s", "rod_spacing", bp.rod_spacing, Kind.LENGTH, f"{DG1} §4.3.4")
+        out.append(c.result("base_plate.rod_spacing_missing", f"{DG1} §4.3.4", t.group, 0.0,
+                            Kind.FORCE))
     if bp.rod_bending_lever is not None and t.rod > 0:
         out.append(transfer.plate_bending_at_rods(
             t.rod, bp.rod_bending_lever, bp.tp, bp.Fy, method, combo))
     shear_rods = bp.rods if bp.washer_thickness else max(bp.rods_per_side, 1)
     rod_v = d.V / shear_rods
     use_friction = d.P > 0 and method is Method.LRFD and not bp.washer_thickness
-    # futa = min(Fu, 1.9 Fy, 125 ksi): 1.9 Fy never governs for ASTM F1554 / F3125 rods.
-    Fu = Fy = bp.rod.material.Fu
+    Fu, Fy = _rod_strengths(bp)
     if method is Method.LRFD:
         if t.rod > 0:
             out += _anchor_tension_aci(bp, t, both_rows, method, combo)
         if d.V > 0 and use_friction:
             out.append(transfer.friction(d.P, bp.N * bp.B, bp.fc, d.V, bp.friction_mu, combo))
+            if bp.friction_mu > transfer.DG1_MU + 1e-9:
+                out.append(transfer.friction_mu_note(bp.friction_mu, combo))
         elif d.V > 0:
             out.append(anchors.steel_shear(bp.rod.diameter, Fu, Fy, rod_v, method,
                                            bp.grout_pad, combo))
             out += _concrete_shear(bp, d.rod_shear, d.V, [*previous, *out], method, combo)
+        rods_in_shear = d.V > 0 and not use_friction
+        if not bp.hef and ((t.rod > 0 and bp.reinforcement is None) or rods_in_shear):
+            out.append(_concrete_not_checked(
+                "anchor.embedment_missing", t.group if t.rod > 0 else d.V, method, combo,
+                "ACI 318-19 §17.6.2, §17.6.4, §17.7.3 (h_ef not given)", applicable=True))
     else:
         if t.rod > 0:
             out.append(bolts.bolt_tension(bp.rod, t.rod, method, combo))
         if d.V > 0:
             out.append(bolts.bolt_shear(bp.rod, rod_v, method, combo=combo))
+        if t.rod > 0 or d.V > 0:
+            out.append(_concrete_not_checked(
+                "anchor.concrete_asd", t.group if t.rod > 0 else d.V, method, combo,
+                "ACI 318-19 Chapter 17 (strength design: LRFD combinations only)",
+                applicable=False))
     if d.V > 0 and bp.washer_thickness:
         out.append(transfer.rod_tension_shear_bending(
             bp.rod, bp.rods, max(t.group, t.rod_nd * bp.rods_per_side), d.V, bp.tp,

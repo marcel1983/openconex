@@ -9,6 +9,7 @@ Columna **Placa base**: ✔ la usa `check_base_plate`; — solo existe en la bib
 | `id` | Verificación | Norma | Placa base |
 |---|---|---|---|
 | `base_plate.a2_over_a1` | A2/A1 admisible por el tamaño del pedestal | AISC 360-22 §J8 | ✔ con pedestal |
+| `base_plate.rod_spacing_missing` | Más de una barra por fila con `rod_spacing` = 0 y barras traccionadas: no cumple (las barras coincidirían) | DG1 §4.3.4 | ✔ con tracción |
 | `base_plate.bearing` | Aplastamiento del concreto bajo la placa (P ≤ φP_p, o q ≤ q_max) | AISC 360-22 §J8; DG1 §4.3 | ✔ |
 | `base_plate.thickness_compression` | Espesor de placa en la interfaz de compresión | DG1 Ec. 4-15, 4-47 a 4-52 | ✔ |
 | `base_plate.thickness_tension` | Espesor de placa en la interfaz de tracción | DG1 Ec. 4-61, 4-62 | ✔ |
@@ -23,6 +24,7 @@ Columna **Placa base**: ✔ la usa `check_base_plate`; — solo existe en la bib
 | `base_plate.anchor_lug_clearance` | Separación de los anclajes a la llave de corte | DG1 §4.5 | ✔ con `shear_lug` |
 | `base_plate.anchor_rebar_clearance` | Separación de los anclajes a las barras del pedestal | AISC 360-22 §J3.3 | ✔ con `pedestal_rebars` |
 | `base_plate.friction` | Corte por fricción | DG1 §4.3.5, Ec. 4-30 | ✔ |
+| `base_plate.friction_mu_note` | Aviso: μ mayor que el 0,4 de la DG1 (no verificado) | DG1 §4.3.5 | — |
 | `base_plate.rod_combined` | Barra con tracción, corte y flexión (arandelas soldadas) | AISC 360-22 §J3.8; DG1 Ej. 4.7-6 | ✔ |
 | `base_plate.lug_shear_yielding` | Llave de corte: fluencia por corte | AISC 360-22 §J4.2(a) | ✔ |
 | `base_plate.lug_shear_rupture` | Llave de corte: rotura por corte | AISC 360-22 §J4.2(b) | ✔ |
@@ -114,6 +116,8 @@ Manual AISC Parte 10, configuración convencional, con pernos en una fila. Integ
 | `single_plate.shear_yielding` | Fluencia por corte de la placa | §J4.2(a) |
 | `single_plate.shear_rupture` | Rotura por corte de la placa | §J4.2(b), §B4.3b |
 | `single_plate.block_shear` | Bloque de corte de la placa (U_bs = 1) | §J4.3 |
+| `single_plate.max_rows` | n ≤ 12 pernos en la fila vertical (con n < 2 el cálculo se detiene) | Manual Parte 10 |
+| `single_plate.max_a` | a ≤ 3½ in; si no, use la placa extendida | Manual Parte 10 |
 | `single_plate.max_thickness` | mín(t_p, t_w) ≤ d/2 + 1/16 in | Manual Parte 10 |
 | `single_plate.leh` | l_eh ≥ 2d | Manual Parte 10 |
 | `single_plate.lev` | l_ev según la Tabla J3.4 | §J3.4 |
@@ -417,12 +421,12 @@ Empalmes apernados de viga y de columna con cubreplacas (F7, AISC 360-22 Capítu
 
 **Empalme de viga** (`type: beam`): dos tramos del mismo perfil con una separación `gap`, una cubreplaca exterior en cada ala (y opcionalmente dos interiores, pernos en doble corte) y dos cubreplacas en el alma. Las alas toman el momento como un par de fuerzas T, C = M/d ∓ P A_f/A, con P positiva en compresión: la carga axial se reparte entre alas y alma según sus áreas (A sin filetes). Las cubreplacas del alma toman V y P_w = P A_w/A aplicados en el eje del empalme; el grupo de pernos de un lado es excéntrico (centro instantáneo, Manual Parte 7) con e medida desde el eje del empalme.
 
-**Empalme de columna** (`type: column`): columna superior e inferior con una cubreplaca exterior en cada ala y rellenos de espesor (d_inf − d_sup)/2 del lado de la columna menos peraltada. Con extremos fresados (`finished_ends`, §M2.6) la compresión pasa por aplastamiento (§J7) y las cubreplacas solo toman la tracción T = M/d − P A_f/A, o M/d + |P|/2 con tracción neta (todas las fuerzas en las alas). El corte débil `V_weak` lo toman los pernos de ala (resultante con la fuerza de ala) y el corte fuerte `V`, cubreplacas del alma opcionales (obligatorias si hay `V`). Sin extremos fresados, las cubreplacas y los pernos toman también la compresión.
+**Empalme de columna** (`type: column`): columna superior e inferior con una cubreplaca exterior en cada ala y rellenos de espesor (d_inf − d_sup)/2 del lado de la columna menos peraltada. Con extremos fresados (`finished_ends`, §M2.6) la compresión pasa por aplastamiento (§J7) y las cubreplacas solo toman la tracción T = M/d − P A_f/A, o M/d + |P|/2 con tracción neta (todas las fuerzas en las alas). El corte débil `V_weak` lo toman los pernos de ala (resultante con la fuerza de ala) y el corte fuerte `V`, cubreplacas del alma opcionales (obligatorias si hay `V`). El momento débil `M_weak` se reparte entre las dos alas: cada grupo de pernos de ala toma M_weak/2 en su plano (método elástico, Manual Parte 7; la demanda es n f_máx, con f_máx la resultante del perno más cargado) y cada cubreplaca de ala la tensión de pico, T + 6 (M_weak/2)/b_p como fuerza equivalente. Sin extremos fresados, las cubreplacas y los pernos toman también la compresión.
 
 | `id` | Verificación | Norma |
 |---|---|---|
 | `splice.flange_bolts` | Viga: pernos de ala de un lado, 2 Σ mín(corte, aplastamiento o desgarro en el ala, en las cubreplacas). Tracción: el ala desgarra hacia su extremo y las placas hacia el suyo; compresión: las placas hacia el empalme. Gobierna la peor de las dos | §J3.7, §J3.11 |
-| `splice.upper_flange_bolts` | Columna superior: igual que la anterior con la resultante de T y V_weak/2; el corte se reduce por los rellenos (§J5.2) si están de este lado | §J3.7, §J3.11, §J5.2 |
+| `splice.upper_flange_bolts` | Columna superior: igual que la anterior con T, V_weak/2 y M_weak/2 en el plano del ala (método elástico); el corte se reduce por los rellenos (§J5.2) si están de este lado | §J3.7, §J3.11, §J5.2 |
 | `splice.lower_flange_bolts` | Columna inferior: igual que la anterior | §J3.7, §J3.11, §J5.2 |
 | `splice.flange_plate_tension_yielding` | Fluencia por tracción de las cubreplacas de ala (exterior más interiores) | §J4.1(a) |
 | `splice.flange_plate_tension_rupture` | Rotura por tracción de las cubreplacas, A_e = A_n ≤ 0,85 A_g | §J4.1(b) |
@@ -454,6 +458,95 @@ Empalmes apernados de viga y de columna con cubreplacas (F7, AISC 360-22 Capítu
 | `splice.column_web_bearing` | Aplastamiento del alma con P_w | §J7(a), Ec. J7-1 |
 | `splice.filler_thickness` | Rellenos no desarrollados de más de 1/4 in: espesor ≤ 3/4 in | §J5.2(b) |
 
+## Empalmes soldados (`connections/splice/welded.py`)
+
+Empalmes soldados de viga y de columna (F7b, AISC 360-22 Capítulos J y M). Por ahora solo en el motor (`WeldedBeamSplice`, `WeldedColumnSplice`, `check_welded_beam_splice`, `check_welded_column_splice`, `check_welded_splice_envelope`); se usan desde OpenFEMConex y todavía no tienen bloque en el proyecto `.ocnx`. Las fuerzas de ala son las del empalme apernado (T, C = M/d ∓ P A_f/A; en columnas, M/d + |P|/2 con tracción neta). Reutilizan las verificaciones del empalme apernado para los pernos, las cubreplacas apernadas, el alma apernada, el aplastamiento con extremos fresados (`splice.column_flange_bearing`, `splice.column_web_bearing`), los rellenos (`splice.filler_thickness`) y la disposición de pernos.
+
+- **Viga CJP** (`joint="cjp"`): alas y alma con soldadura de penetración completa. Su resistencia es la del metal base (Tabla J2.5).
+- **Viga con cubreplacas soldadas** (`joint="plates"`): una cubreplaca sobre cada ala con dos soldaduras de filete longitudinales y, opcionalmente, una transversal en el extremo, a cada lado del empalme; el alma lleva cubreplacas apernadas.
+- **Columna PJP o CJP** (`joint="pjp"` o `"cjp"`): la columna superior soldada directamente a la inferior. Con extremos fresados (§J1.4(a)) la compresión va por aplastamiento y las soldaduras de ala toman la tracción más el momento débil como fuerza de pico, T + 3 M_weak/b_f; sin extremos fresados toman también la compresión.
+- **Columna soldada en taller y apernada en obra** (`joint="shop_welded"`): las cubreplacas de ala van soldadas a la columna inferior (que debe ser la más peraltada) y apernadas a la superior, con rellenos del lado superior.
+
+| `id` | Verificación | Norma |
+|---|---|---|
+| `splice.cjp_flange` | CJP de las alas: fluencia por tracción del ala más delgada, A = mín(b_f) mín(t_f), con la mayor fuerza de ala (en columnas, T + 3 M_weak/b_f y la resultante con V_weak/2) | §J2.4, Tabla J2.5; §J4.1(a) |
+| `splice.cjp_web_shear` | CJP del alma: fluencia por corte del alma más delgada en la longitud soldada (viga: d − 2t_f − 2 × altura del agujero de acceso; columna: mín(d − 2t_f)) | §J2.4, Tabla J2.5; §J4.2(a) |
+| `splice.access_hole_length` | Longitud del agujero de acceso ≥ máx(1,5 t_w; 1½ in) | §J1.6 |
+| `splice.access_hole_height` | Altura del agujero de acceso ≥ máx(t_w; ¾ in), sin pasar de 2 in | §J1.6 |
+| `splice.flange_weld` | Viga: soldaduras de una cubreplaca de un lado, R_n = máx(R_nwl + R_nwt; 0,85 R_nwl + 1,5 R_nwt) con dos longitudinales y la transversal opcional, para la mayor fuerza de ala | §J2.4(b), Ec. J2-6 |
+| `splice.flange_weld_min_size` | Tamaño mínimo según la parte más delgada (cubreplaca o ala) | §J2.2b, Tabla J2.4 |
+| `splice.flange_weld_max_size` | Tamaño máximo en el borde de la cubreplaca | §J2.2b(b) |
+| `splice.flange_weld_min_length` | Longitud mínima 4w | §J2.2b(c) |
+| `splice.flange_weld_length_vs_width` | Sin soldadura transversal: longitud de cada soldadura longitudinal ≥ ancho de la cubreplaca | §J2.2b(e) |
+| `splice.flange_weld_base_metal` | Rotura por corte del metal base a lo largo de las dos soldaduras longitudinales, el menor de F_u t de la cubreplaca y del ala | §J4.2(b) |
+| `splice.lower_flange_weld` | Columna soldada en taller: soldaduras de una cubreplaca a la columna inferior con F_w = √((T + M_f/b_p)² + V_f²), M_f = M_weak/2 y V_f = V_weak/2 (sin extremos fresados, con la compresión) | §J2.4(b), Ec. J2-6 |
+| `splice.lower_flange_weld_min_size` | Igual que `splice.flange_weld_min_size`, con el ala de la columna inferior | §J2.2b, Tabla J2.4 |
+| `splice.lower_flange_weld_max_size` | Igual que `splice.flange_weld_max_size` | §J2.2b(b) |
+| `splice.lower_flange_weld_min_length` | Igual que `splice.flange_weld_min_length` | §J2.2b(c) |
+| `splice.lower_flange_weld_length_vs_width` | Igual que `splice.flange_weld_length_vs_width` | §J2.2b(e) |
+| `splice.lower_flange_weld_base_metal` | Igual que `splice.flange_weld_base_metal`, con el ala de la columna inferior | §J4.2(b) |
+| `splice.flange_pjp` | PJP de las alas: R_n = 0,60 F_EXX E mín(b_f) con la fuerza de pico T + 3 M_weak/b_f (resultante con V_weak/2). φ = 0,80 (Ω = 1,88) en tracción normal al eje; φ = 0,75 si hay corte débil | §J2.4, Tabla J2.5 |
+| `splice.flange_pjp_base_metal` | Metal base del ala en la PJP: fluencia por tracción de mín(b_f) mín(t_f) con la misma fuerza | §J2.4, Tabla J2.5; §J4.1(a) |
+| `splice.flange_pjp_min_throat` | Garganta efectiva E ≥ mínimo de la Tabla J2.3 según el ala más delgada | §J2.1b, Tabla J2.3 |
+| `splice.web_pjp` | PJP del alma a corte, R_n = 0,60 F_EXX E_w mín(d − 2t_f), φ = 0,75; solo si se suelda el alma | §J2.4, Tabla J2.5 |
+| `splice.web_pjp_min_throat` | Garganta efectiva del alma ≥ mínimo de la Tabla J2.3 según el alma más delgada | §J2.1b, Tabla J2.3 |
+
+En las cubreplacas soldadas, la tracción usa A_e = U A_g con U de la Tabla D3.1, caso 4 (1,0 si l ≥ 2w o hay soldadura transversal; 0,87 si l ≥ 1,5w; 0,75 si l ≥ w), y la compresión (`splice.flange_plate_compression`) K = 0,65 con L = separación + 2 × distancia libre hasta el inicio de la soldadura (`setback`). En la columna soldada en taller, la cubreplaca se verifica del lado apernado con `splice.flange_plate_tension_yielding`, `splice.flange_plate_tension_rupture` y `splice.flange_plate_block_shear` con T + 6 (M_weak/2)/b_p. No se verifican: los requisitos de secciones pesadas (§J1.5, alas de más de 2 in) ni la tenacidad del metal de aporte, que van como notas de instalación.
+
+## Apoyo de armadura (`connections/truss/support.py`)
+
+Apoyo apernado de una armadura en una columna HSS (Manual 16.ª ed., Parte 13, conexiones de apoyo de armaduras). Las barras de la armadura (cuerdas, montante, diagonal) se sueldan a una placa de armadura, que se apernan a una placa de columna soldada a la cara de la HSS con atiezadores triangulares entre las filas de pernos. Solo en el motor (`TrussSupport`, `check_truss_support`, `check_truss_support_envelope`, `detailing_checks`); se usa desde OpenFEMConex y todavía no tiene bloque en el proyecto `.ocnx`. Las fuerzas se dan por barra (N, V_y, V_z, M_x, M_y, M_z en el extremo, ejes x saliendo de la columna, z hacia arriba) y se reducen al centro de la placa (`resultant`); también se puede dar la resultante. La tracción de cada fila de pernos se obtiene con el eje neutro elástico del grupo y la zona comprimida de la placa (`kernel/bolt_normal.py`, Manual Parte 7, caso II); el momento fuera del plano se reparte entre las columnas de pernos. Sin atiezadores, la placa se verifica como T-stub de la Parte 9 con ancho igual al paso.
+
+| `id` | Verificación | Norma |
+|---|---|---|
+| `truss.bolt_tension` | Tracción del perno más cargado (eje neutro elástico) | §J3.7, Ec. J3-1; Manual Parte 7 |
+| `truss.bolt_shear` | Corte del perno: V y H repartidos por igual más la torsión (elástico) | §J3.7, Ec. J3-1 |
+| `truss.bolt_combined` | Interacción tracción y corte, F'_nt | §J3.8 |
+| `truss.bolt_slip` | Deslizamiento con reducción por tracción (si es de deslizamiento crítico) | §J3.9, §J3.10 |
+| `truss.column_plate_panel` | Placa de columna: líneas de fluencia del panel entre atiezadores alrededor del perno, R_n = m_p [2(h_1 + h_2)/c + 2a/h_1 + 2a/h_2], m_p = F_y t²/4 | análisis racional, §B3.1 (ver `plate.yield_line`) |
+| `truss.column_plate_prying` | Placa de columna: tracción con efecto palanca, T-stub de ancho equivalente p = 2 R_n b'/(F_y t²) | Manual Parte 9 |
+| `truss.column_plate_bearing` | Aplastamiento en el agujero | §J3.11(a) |
+| `truss.column_plate_tearout` | Desgarro en el agujero | §J3.11(b) |
+| `truss.column_plate_min_spacing` | Separación mínima | §J3.3 |
+| `truss.column_plate_max_spacing` | Separación máxima | §J3.5 |
+| `truss.column_plate_min_edge` | Distancia mínima al borde | §J3.4, Tabla J3.4 |
+| `truss.column_plate_max_edge` | Distancia máxima al borde | §J3.5 |
+| `truss.truss_plate_panel` | Igual que `truss.column_plate_panel`, en la placa de armadura | análisis racional |
+| `truss.truss_plate_prying` | Igual que `truss.column_plate_prying`, en la placa de armadura | Manual Parte 9 |
+| `truss.truss_plate_bearing` | Aplastamiento en el agujero de la placa de armadura | §J3.11(a) |
+| `truss.truss_plate_tearout` | Desgarro en el agujero de la placa de armadura | §J3.11(b) |
+| `truss.truss_plate_min_spacing` | Separación mínima | §J3.3 |
+| `truss.truss_plate_max_spacing` | Separación máxima | §J3.5 |
+| `truss.truss_plate_min_edge` | Distancia mínima al borde | §J3.4, Tabla J3.4 |
+| `truss.truss_plate_max_edge` | Distancia máxima al borde | §J3.5 |
+| `truss.column_sidewall_compression` | Paredes laterales de la HSS bajo la compresión de la placa (`hss.sidewall_yielding`) | §K2.3, §J10.2 |
+| `truss.column_sidewall_crippling` | Aplastamiento de las paredes laterales (`hss.sidewall_crippling`) | §K2.3, §J10.3; §K1.3 |
+| `truss.column_sidewall_tension` | Paredes laterales bajo la tracción de los pernos, l_b = tramo de filas en tracción + 5 t_p | §K2.3, §J10.2 |
+| `truss.column_plate_weld` | Soldadura acampanada de la placa de columna a las esquinas redondeadas de la HSS, garganta de la Tabla J2.2 con R = 2t | §J2.1, Tabla J2.2; §J2.4, Ec. J2-3 |
+| `truss.column_wall_plastification` | Pared de la HSS bajo el atiezador: F_n = 1,5 F e/L sobre la línea de fluencia de `hss.wall_plastification` con B_b = L/2, H_b = t_s + 2w | análisis racional, §J3.13 |
+| `truss.stiffener_wall_weld` | Soldadura del atiezador a la pared de la HSS (método elástico) | §J2.4, Ec. J2-4 |
+| `truss.stiffener_plate_weld` | Soldadura del atiezador a la placa de columna (método elástico) | §J2.4, Ec. J2-4 |
+| `truss.stiffener_yielding` | Atiezador como placa transversal sobre la HSS (`hss.transverse_yielding`) | §K1.2a, Ec. K1-1 |
+| `truss.member_weld` | Soldadura del extremo de cada barra a la placa, método elástico con N, M_y y M_z (id `truss.member_weld.<barra>`) | §J2.4, Ec. J2-4 |
+| `truss.member_yielding` | Fluencia en tracción del extremo de la barra (id `truss.member_yielding.<barra>`) | §J4.1(a) |
+| `truss.member_rupture` | Rotura en tracción con A_e = U A_g, U dado (1,0 con soldadura en todos los elementos) (id `truss.member_rupture.<barra>`) | §J4.1(b) |
+
+La verificación de la columna completa (fuerza axial y flexión de la HSS) es solo informativa: `ColumnForces` corrige Q_f, pero no se verifica la barra. No se verifican: el bloque de corte de la placa de armadura alrededor de las soldaduras de las barras ni las barras fuera de la zona de conexión.
+
+## Paredes de HSS (`kernel/hss.py`, `kernel/yield_line.py`, AISC 360-22 Cap. K)
+
+Fuerzas concentradas sobre una pared de HSS rectangular. Q_f según §K1.3 (Ec. K1-3/K1-4, U de la Ec. K1-6 con F_c = F_y en LRFD y 0,6 F_y en ASD). §K2.3 remite las fuerzas en las paredes laterales al Capítulo J (§J10) con t_w = t, d = H − 3t y dos paredes; la fuerza de pernos en tracción sobre la pared se trata por análisis racional (§J3.13) con la línea de fluencia de la Ec. K2-13 de AISC 360-10.
+
+| `id` | Verificación | Norma |
+|---|---|---|
+| `hss.transverse_yielding` | Fluencia local de la placa transversal, R_n = F_yb t_b B_e | §K1.2a, Ec. K1-1; §J4.1(a) |
+| `hss.punching` | Punzonamiento de la cara, R_n = 0,6 F_y t (2t_b + 2B_ep), si 0,85B ≤ B_b ≤ B − 2t | §K1.2a, Ec. K1-2; §J4.2(a) |
+| `hss.sidewall_yielding` | Fluencia de las dos paredes laterales, 2 F_y t (5k + l_b) (2,5k cerca del extremo), k = 1,5t | §K2.3, §J10.2, Ec. J10-2/J10-3 |
+| `hss.sidewall_crippling` | Aplastamiento de las paredes laterales, 1,6 t² [1 + 3 l_b/(H − 3t)] √(E F_y) Q_f | §K2.3, §J10.3, Ec. J10-4; §K1.3 |
+| `hss.sidewall_buckling` | Pandeo de las paredes laterales, 48 t³ √(E F_y) Q_f/(H − 3t) | §K2.3, §J10.5, Ec. J10-8; §K1.3 |
+| `hss.wall_plastification` | Plastificación de la cara, F_y t² [2η/(1 − β) + 4/√(1 − β)] Q_f, φ = 1,00 (Ω = 1,50), si β ≤ 0,85 | análisis racional, §J3.13 (AISC 360-10 Ec. K2-13) |
+| `plate.yield_line` | Placa con atiezadores: mecanismo de líneas de fluencia alrededor de un perno en el panel, R_n = m_p [2(h_1 + h_2)/c + 2a/h_1 + 2a/h_2], φ = 0,90 | análisis racional, §B3.1 |
+
 ## Anclajes (`kernel/anchors.py`, ACI 318-19 Cap. 17, solo LRFD)
 
 | `id` | Verificación | Norma | Placa base |
@@ -466,6 +559,8 @@ Empalmes apernados de viga y de columna con cubreplacas (F7, AISC 360-22 Capítu
 | `anchor.concrete_breakout_shear` | Arrancamiento del concreto a corte | §17.7.2 | ✔ corte en anclajes con borde |
 | `anchor.pryout` | Desprendimiento por palanca | §17.7.3 | ✔ corte en anclajes |
 | `anchor.interaction` | Interacción tracción–corte | §17.8 | ✔ tracción y corte en anclajes |
+| `anchor.embedment_missing` | Concreto no verificado porque falta `hef` con barras traccionadas o con corte: no cumple (capacidad 0) | §17.6.2, §17.6.4, §17.7.3 | ✔ LRFD con `hef` = 0 |
+| `anchor.concrete_asd` | Recordatorio en cada combinación ASD con carga en las barras: el concreto (ACI 318) solo se verifica con combinaciones LRFD; estado «No aplica» | Cap. 17 | ✔ ASD |
 | `anchor.shear_lug_bearing` | Aplastamiento del concreto en la llave de corte | §17.11.2 | ✔ con llave |
 | `anchor.shear_lug_breakout` | Arrancamiento del concreto por la llave | §17.11.3 | ✔ con llave y `ca1` |
 | `anchor.reinforcement` | Refuerzo de anclaje en tracción | §17.5.2.1 | con refuerzo LRFD |

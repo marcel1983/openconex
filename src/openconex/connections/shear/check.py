@@ -17,6 +17,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 
+from openconex.core.bolting import HoleType
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Forces, LoadCombination, Method, combine
 from openconex.core.model import IShape
@@ -126,6 +127,13 @@ def validate_shear_connection(conn: ShearConnection) -> None:
         if conn.beam_leh is not None:
             check_edge("l_eh del alma de la viga", conn.beam_leh, el.bolt)
     elif isinstance(el, SinglePlate):
+        if el.rows < 2:
+            fail("la placa simple convencional necesita al menos 2 pernos en la fila "
+                 "vertical (Manual AISC, Parte 10). Use 2 o más pernos.")
+        if el.bolt.hole not in (HoleType.STANDARD, HoleType.SHORT_SLOT):
+            fail("la placa simple convencional admite solo agujeros estándar (STD) o "
+                 "ranurados cortos (SSL) (Manual AISC, Parte 10). Use la placa extendida "
+                 "u otro tipo de agujero.")
         check_rows("la placa simple", el.bolt, el.length, el.rows, el.spacing, el.lev)
         check_edge("l_eh de la placa", el.leh, el.bolt)
         if el.beam_leh is not None:

@@ -131,10 +131,28 @@ def test_dg1_4_7_15_edges_and_reinforcement():
 
 
 def test_dg1_4_7_15_hooked_bar_geometry():
-    development = A.hooked_bar_ldh(ksi(60), ksi(4), inch(0.75))
+    # DG1: hooked bars spaced more than 6 db with side cover of 6 db (ψr = ψo = 1.0).
+    development = A.hooked_bar_ldh(ksi(60), ksi(4), inch(0.75), spacing=inch(8),
+                                   side_cover=inch(6))
     assert from_internal(development.ldh, Kind.LENGTH, "in") == pytest.approx(9.71, rel=0.01)
     assert from_internal(development.ldh_min, Kind.LENGTH, "in") == pytest.approx(6.0)
     assert development.psi_c == pytest.approx(0.867, rel=0.01)
+
+
+def test_hooked_bar_defaults_to_unconfined_factors():
+    """ACI 318-19 Table 25.4.3.2: ψr = 1.6 and ψo = 1.25 unless the detail qualifies."""
+    base = A.hooked_bar_ldh(ksi(60), ksi(4), inch(0.75), spacing=inch(8), side_cover=inch(6))
+    plain = A.hooked_bar_ldh(ksi(60), ksi(4), inch(0.75))
+    assert (plain.psi_r, plain.psi_o) == (1.6, 1.25)
+    assert plain.ldh == pytest.approx(2.0 * base.ldh)
+    close = A.hooked_bar_ldh(ksi(60), ksi(4), inch(0.75), spacing=inch(4), side_cover=inch(3))
+    assert (close.psi_r, close.psi_o) == (1.6, 1.25)  # s and cover below 6 db = 4.5 in
+    detailed = A.hooked_bar_ldh(ksi(60), ksi(4), inch(0.75), spacing=inch(4),
+                                side_cover=inch(3), tied=True, in_core=True)
+    assert (detailed.psi_r, detailed.psi_o) == (1.0, 1.0)
+    large = A.hooked_bar_ldh(ksi(60), ksi(4), inch(1.693), spacing=inch(20),
+                             side_cover=inch(20))
+    assert (large.psi_r, large.psi_o) == (1.6, 1.25)  # No. 14 bar: no reduction
 
 
 def test_dg1_4_7_15_straight_bar_geometry():
@@ -148,7 +166,8 @@ def test_dg1_4_7_15_straight_bar_geometry():
 def test_dg1_4_7_15_reinforcement_design():
     checks = A.anchor_reinforcement_design(
         to_internal(70, "kip", Kind.FORCE), ksi(60), to_internal(1.76, "in**2", Kind.AREA),
-        inch(0.75), inch(2.0), inch(2.83), ksi(4), inch(14), inch(15.2), LRFD)
+        inch(0.75), inch(2.0), inch(2.83), ksi(4), inch(14), inch(15.2), LRFD,
+            spacing=inch(8), side_cover=inch(6))
     by_id = {check.id: check for check in checks}
     assert set(by_id) == {"anchor.reinforcement", "anchor.reinforcement_development",
                           "anchor.reinforcement_straight_development",
@@ -182,3 +201,48 @@ def test_side_face_blowout_only_near_edge():
     far = A.side_face_blowout(inch(8), A.heavy_hex_bearing_area(inch(1)), ksi(4), 0.0, LRFD,
                               hef=inch(12))
     assert not far.applicable
+
+
+# -- applicability limits of ACI 318-19 Chapter 17 ------------------------------------
+
+def test_breakout_area_limited_to_n_single_cones():
+    """§17.6.2.1.1: A_Nc ≤ n A_Nco when anchors are more than 3 h_ef apart."""
+    hef = inch(6)
+    free = A.breakout_tension(hef, ksi(4), 0, LRFD, span_x=inch(30))
+    capped = A.breakout_tension(hef, ksi(4), 0, LRFD, span_x=inch(30), anchors=2)
+    assert in2(step(free, "A_{Nc}")) == pytest.approx((30 + 18) * 18)
+    assert in2(step(capped, "A_{Nc}")) == pytest.approx(2 * 9 * 36)
+    assert capped.capacity < free.capacity
+    close = A.breakout_tension(hef, ksi(4), 0, LRFD, span_x=inch(12), anchors=2)
+    assert close.capacity == A.breakout_tension(hef, ksi(4), 0, LRFD, span_x=inch(12)).capacity
+
+
+def test_shear_breakout_area_limited_to_n_single_cones():
+    """§17.7.2.1.1: A_Vc ≤ n A_Vco."""
+    args = (inch(1), inch(12), inch(4), ksi(4), 0, LRFD)
+    free = A.breakout_shear(*args, spacing=inch(30))
+    capped = A.breakout_shear(*args, spacing=inch(30), anchors=2)
+    assert in2(step(capped, "A_{Vc}")) == pytest.approx(2 * 4.5 * 16)
+    assert capped.capacity < free.capacity
+
+
+def test_side_face_blowout_seismic_reduction():
+    """§17.10.5.4(d): 0.75 φN_sb for earthquake tension."""
+    args = (inch(3), in2_internal(1.5), ksi(4), 0, LRFD, inch(18))
+    plain = A.side_face_blowout(*args)
+    quake = A.side_face_blowout(*args, seismic=True)
+    assert quake.capacity == pytest.approx(0.75 * plain.capacity)
+
+
+def test_concrete_strength_limited_to_10_ksi():
+    """§17.3.1: f'c ≤ 10,000 psi for cast-in anchors; §25.4.1.4: √f'c ≤ 100 psi."""
+    for check in (lambda fc: A.breakout_tension(inch(12), fc, 0, LRFD),
+                  lambda fc: A.pullout(in2_internal(1.5), fc, 0, LRFD),
+                  lambda fc: A.breakout_shear(inch(1), inch(12), inch(6), fc, 0, LRFD)):
+        assert check(ksi(15)).capacity == pytest.approx(check(ksi(10)).capacity)
+    assert A.hooked_bar_ldh(ksi(60), ksi(15), inch(1)).ldh == pytest.approx(
+        A.hooked_bar_ldh(ksi(60), ksi(10), inch(1)).ldh)
+
+
+def in2_internal(v):
+    return to_internal(v, "in**2", Kind.AREA)

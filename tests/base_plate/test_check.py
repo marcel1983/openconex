@@ -61,12 +61,29 @@ def test_axial_compression_only():
 def test_asd_uses_aisc_rod_checks():
     r = by_id(check_base_plate(PLATE, Forces(M3=kip_in(816), V2=kip(10)), Method.ASD))
     assert "bolt.tension" in r and "bolt.shear" in r
-    assert not any(k.startswith("anchor.") for k in r)
+    assert [k for k in r if k.startswith("anchor.")] == ["anchor.concrete_asd"]
+    assert r["anchor.concrete_asd"].status.value == "n/a"
+
+
+def test_missing_embedment_is_reported_not_ignored():
+    """With h_ef = 0 and rods in tension the concrete is not checked: the result does not pass."""
+    bare = dataclasses.replace(PLATE, hef=0.0)
+    r = by_id(check_base_plate(bare, Forces(M3=kip_in(816)), Method.LRFD))
+    assert r["anchor.embedment_missing"].status.value == "ng"
+    assert "anchor.concrete_breakout_tension" not in r
 
 
 def test_shear_by_friction_with_compression():
     r = by_id(check_base_plate(PLATE, Forces(P=kip(200), V2=kip(20)), Method.LRFD))
     assert "base_plate.friction" in r and r["base_plate.friction"].status == "ok"
+    assert "base_plate.friction_mu_note" not in r
+
+
+def test_friction_above_dg1_value_is_flagged():
+    plate = dataclasses.replace(PLATE, friction_mu=0.55)
+    r = by_id(check_base_plate(plate, Forces(P=kip(200), V2=kip(20)), Method.LRFD))
+    assert r["base_plate.friction_mu_note"].status == "n/a"
+    assert r["base_plate.friction_mu_note"].demand == pytest.approx(0.55)
 
 
 def test_too_small_plate_is_reported():

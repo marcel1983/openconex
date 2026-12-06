@@ -631,3 +631,23 @@ def test_require_returns_the_block_or_fails(key):
         if other != key:
             with pytest.raises(ValueError, match=f"no {other} block"):
                 getattr(project, f"require_{other}")()
+
+
+@pytest.mark.parametrize(("field", "value", "message"), [
+    ("fc", "0 ksi", "fc must be positive"),
+    ("fc", "-4 ksi", "fc must be positive"),
+    ("B", "0 in", "B must be positive"),
+    ("tp", "-1 in", "tp must be positive"),
+    ("f", "-9.25 in", "f must be positive"),
+    ("rods_per_side", 0, "at least 1"),
+    ("hef", "-5 in", "hef must not be negative"),
+    ("grout", "-1 in", "grout must not be negative"),
+    ("A2_over_A1", 0.5, "A2_over_A1 must be at least 1"),
+    ("friction_mu", 0.0, "friction_mu must be positive"),
+    ("friction_mu", 0.8, "exceeds 0.7"),
+])
+def test_base_plate_inputs_outside_their_physical_range_are_rejected(field, value, message):
+    data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    data["base_plate"][field] = value
+    with pytest.raises(ValueError, match=message):
+        Project.model_validate(data)

@@ -17,6 +17,8 @@ def test_ratio_and_status():
     assert _check(50.0, 100.0).status is Status.OK
     assert _check(-150.0, 100.0).status is Status.NG
     assert _check(1.0, 0.0).ratio == float("inf")
+    assert _check(-1.0, 0.0).ratio == float("inf")
+    assert _check(-1.0, -5.0).status is Status.NG
     assert _check(0.0, 0.0).ratio == 0.0
     assert _check(99.0, 100.0, ratio_limit=0.95).status is Status.NG
     assert _check(500.0, 100.0, applicable=False).status is Status.NOT_APPLICABLE

@@ -73,3 +73,11 @@ def test_tee_properties_match_table_9_2(cb, S, Z):
     s, z = tee_properties(cb)
     assert from_internal(s, Kind.SECTION_MODULUS, "in**3") == pytest.approx(S, rel=0.01)
     assert from_internal(z, Kind.SECTION_MODULUS, "in**3") == pytest.approx(Z, rel=0.01)
+
+
+def test_long_cope_caps_the_adjustment_factor_at_three():
+    """Manual Eq. 9-20b: f = 1 + c/d with a maximum of 3."""
+    long_cope = beam(12.0, 0.300, 6.5, 0.4, c=inch(30), dc=inch(2))
+    results = {r.id: r for r in check_coped_beam(long_cope, kip(10), Method.LRFD)}
+    f = next(s for s in results["coped_beam.flexure"].steps if s.symbol == "f")
+    assert f.value == pytest.approx(3.0)

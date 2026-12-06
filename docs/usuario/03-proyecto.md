@@ -134,8 +134,8 @@ La placa es rectangular. `N` va en la dirección del momento del eje fuerte (a l
 | `electrode` | `"E70XX"` | Electrodo de la soldadura de ala; nombre de la librería integrada o de `electrodes`. |
 | `pressure_model` | `"rectangular"` | Distribución de presiones: `rectangular` (DG1 §4.3) o `triangular` (DG1 Apéndice B.2). |
 | `bearing_area_model` | `"plate"` | Área para el aplastamiento: `plate` (B × N) o `effective` (área efectiva bajo la columna, DG1 Apéndice B.3). |
-| `fc` | (obligatorio) | Resistencia del concreto f'c. |
-| `A2_over_A1` | `1.0` | Relación entre el área de apoyo del concreto y el área de la placa, A2/A1 (1 a 4). Aumenta la resistencia al aplastamiento según √(A2/A1) ≤ 2. |
+| `fc` | (obligatorio) | Resistencia del concreto f'c (positiva). En los anclajes (ACI 318-19 §17.3.1) se usa como máximo 10 000 psi (69 MPa). |
+| `A2_over_A1` | `1.0` | Relación entre el área de apoyo del concreto y el área de la placa, A2/A1 (1 a 4; un valor menor que 1 se rechaza). Aumenta la resistencia al aplastamiento según √(A2/A1) ≤ 2. |
 | `bearing_area` | ninguno | Área de apoyo de la tuerca o placa embebida para la extracción del anclaje; si se omite, se usa la tuerca hexagonal pesada. |
 | `pedestal_N`, `pedestal_B` | sin pedestal | Dimensiones del pedestal (en un pedestal circular, `pedestal_N` es el diámetro y `pedestal_B` se omite o es igual). Se usan en los planos y el modelo 3D y, si no se da `edges`, para deducir las distancias de los anclajes a los bordes (arrancamiento en tracción y corte, desprendimiento lateral). También limitan `A2_over_A1`: la verificación avisa si supera el valor que permite el pedestal. Sin pedestal ni `edges`, el concreto se toma ilimitado, como en una zapata. |
 | `grout` | `"1.5 in"` | Espesor del mortero de nivelación. Se usa en los planos y en el brazo de la llave de corte. |
@@ -143,6 +143,9 @@ La placa es rectangular. `N` va en la dirección del momento del eje fuerte (a l
 | `rod_grade` | `"ASTM F1554 Gr. 36"` | Material de las barras. |
 | `rods_per_side` | `2` | Barras en cada fila. |
 | `f` | (obligatorio en `exposed`) | Distancia del eje de la columna a cada fila de anclajes. |
+
+En la placa expuesta, `N`, `B`, `tp` y `f` deben ser positivos, `rods_per_side` al menos 1 y `rod_spacing`, `hef` y `grout` no negativos; el programa rechaza el proyecto en lugar de calcular con valores sin sentido físico.
+
 | `rod_spacing` | `0` | Distancia entre las barras extremas de una fila. Con 0 o una sola barra por fila, el eje débil no tiene anclajes que trabajen a tracción. |
 | `rod_bending_lever` | ninguno | Distancia desde el anclaje hasta el alma o ala que sirve de apoyo para la flexión de la placa por los anclajes (DG1 Ejemplos 4.7-3 y 4.7-7). Si se omite, no se hace esa verificación. |
 | `reinforcement` | ninguno | Refuerzo de anclaje en tracción (ver más abajo). |
@@ -155,9 +158,9 @@ La placa es rectangular. `N` va en la dirección del momento del eje fuerte (a l
 | `washer_thickness` | ninguno | Espesor de arandelas de placa soldadas a la placa base. Con arandelas soldadas, el corte se reparte entre todas las barras y se verifica la barra a tracción, corte y flexión. |
 | `flange_weld` | ninguno | Tamaño de la soldadura de filete en las alas de la columna; si se da, se verifica para el momento. |
 | `grout_pad` | `true` | Hay mortero bajo la placa; reduce la resistencia a corte del acero del anclaje (ACI 318-19 §17.7.1.2.1). |
-| `friction_mu` | `0.4` | Coeficiente de fricción para el corte transmitido por fricción. |
+| `friction_mu` | `0.4` | Coeficiente de fricción para el corte transmitido por fricción, entre 0 y 0,7. El 0,4 es el valor de la DG1 §4.3.5; con un valor mayor la memoria muestra el aviso `base_plate.friction_mu_note` para que se justifique. |
 | `cracked` | `true` | Concreto fisurado (ACI 318-19 §17.6.2.5). |
-| `seismic` | `false` | Opción sísmica: factor 0,75 en las resistencias del concreto en tracción (ACI 318-19 §17.10.5.4). |
+| `seismic` | `false` | Opción sísmica: factor 0,75 en las resistencias del concreto en tracción: arrancamiento, extracción y desprendimiento lateral (ACI 318-19 §17.10.5.4). |
 | `shear_lug` | ninguna | Llave de corte (ver más abajo). |
 
 ### Modelos de presión y área efectiva
@@ -211,7 +214,9 @@ Cuando el arrancamiento del concreto en tracción no alcanza, se puede definir u
   "db": "0.75 in",
   "clear_cover": "2 in",
   "anchor_to_bar": "2.83 in",
-  "le": "15.2 in"
+  "le": "15.2 in",
+  "hook_spacing": "8 in",
+  "side_cover": "6 in"
 }
 ```
 
@@ -224,6 +229,12 @@ Cuando el arrancamiento del concreto en tracción no alcanza, se puede definir u
 | `clear_cover` | `"2 in"` | Recubrimiento libre; se usa en el empotramiento y en el desarrollo recto. |
 | `anchor_to_bar` | (obligatorio) | Distancia horizontal del anclaje a la barra. |
 | `le` | (obligatorio) | Longitud de desarrollo recta disponible bajo el plano de falla. |
+| `hook_spacing` | (vacío) | Separación centro a centro entre barras con gancho. Con s ≥ 6 db, ψr = 1.0. |
+| `side_cover` | (vacío) | Recubrimiento lateral normal al plano del gancho. Con 6 db o más, ψo = 1.0. |
+| `tied` | `false` | Estribos alrededor de los ganchos con A_th ≥ 0.4 A_hs: ψr = 1.0 aunque s < 6 db. |
+| `in_core` | `false` | Gancho que termina dentro del núcleo del pedestal: ψo = 1.0 si `side_cover` ≥ 2.5 in. |
+
+ACI 318-19 Tabla 25.4.3.2: sin estas condiciones ψr = 1.6 y ψo = 1.25, y l_dh es el doble. Un campo vacío cuenta como condición no cumplida. Las reducciones se aplican solo a barras No. 11 o menores. En el ejemplo 4.7-15 de la DG1 las barras están a más de 6 db y con recubrimiento lateral de al menos 6 db, por eso usa ψr = ψo = 1.0.
 
 Si se define refuerzo, la verificación de arrancamiento del concreto se sustituye por las comprobaciones de capacidad, desarrollo del gancho, desarrollo recto y empotramiento del refuerzo.
 
@@ -582,7 +593,7 @@ Bloque opcional de `moment_connection` para pórticos especiales (SMF) e interme
 Con `two_sided` se suman los momentos de las dos vigas en la zona de panel y en la relación columna-viga: una con V_h = 2M_pr/L_h + V_gravedad y la otra, que flecta en sentido contrario, con 2M_pr/L_h − V_gravedad. En SMF la zona de panel se verifica para ΣM_f/d* − V_c (`column_shear`, 0 si falta) y φ_v = 1,0 (AISC 341 §E3.6e.1). En IMF no se agrega: se verifica con las combinaciones del proyecto si `panel_zone` es `true`. Los ejemplos `moment_seismic_*.ocnx` muestran las cinco conexiones. Los resultados se validaron contra los ejemplos 4.3.6 (RBS) y 4.3.7 (BFP) del Seismic Design Manual y 6.3-2 (4ES) y 6.3-3 (8ES) de la Design Guide 39; los proyectos están en `tests/reference/aisc358/` y las diferencias, en [limitaciones](08-limitaciones.md).
 ## Empalme (`splice`)
 
-Empalme apernado de viga o de columna con cubreplacas (Manual AISC Partes 7, 9 y 14). Se calcula con `openconex splice` o en la ventana de empalmes de la interfaz. Los casos de carga llevan las fuerzas en la sección del empalme: `P` (axial, positiva en compresión), `V` (corte en el plano del alma), `M` (momento del eje fuerte) y, solo en columnas, `V_weak` (corte paralelo a las alas). No admiten `M_weak`.
+Empalme apernado de viga o de columna con cubreplacas (Manual AISC Partes 7, 9 y 14). Se calcula con `openconex splice` o en la ventana de empalmes de la interfaz. Los casos de carga llevan las fuerzas en la sección del empalme: `P` (axial, positiva en compresión), `V` (corte en el plano del alma), `M` (momento del eje fuerte) y, solo en columnas, `V_weak` (corte paralelo a las alas) y `M_weak` (momento del eje débil, la mitad en cada ala: método elástico en los pernos de ala y tensión de pico en las cubreplacas).
 
 | Campo | Por defecto | Significado |
 |---|---|---|
