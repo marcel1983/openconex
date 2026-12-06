@@ -312,7 +312,7 @@ def parse_catalog() -> dict[str, tuple[str, str, str]]:
         if heading:
             section = heading.group(1).strip()
             continue
-        row = re.match(r"^\|\s*`([^`]+)`\s*\|", line)
+        row = re.match(r"^\|\s*`([^`]+)`", line)
         if not row:
             continue
         if row.group(1) == "id":

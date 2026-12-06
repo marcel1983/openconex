@@ -57,7 +57,7 @@ from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
 from openconex.core.model import BoltSpec
 from openconex.kernel import bolts, elements
-from openconex.kernel.bolts import clear_distance
+from openconex.kernel.bolts import SlipClass, clear_distance
 from openconex.kernel.design import (
     FLEXURE,
     TENSION_RUPTURE,
@@ -237,6 +237,9 @@ class AngleSplice:
     """Gap between the member ends."""
     filler_developed: bool = False
     deformation_considered: bool = True
+    slip_critical: bool = False
+    """Pretensioned bolts in a slip-critical joint: adds the slip checks (§J3.9)."""
+    slip_class: SlipClass = SlipClass.A
 
     def __post_init__(self) -> None:
         k = self.kind
@@ -488,6 +491,36 @@ def _bolts(s: AngleSplice, side: str, leg: str, sp: LegSplice, member: Angle, lf
         c.step("R_{eq}", r"n f_{max}", demand, Kind.FORCE, f"{MANUAL}, Part 7 (elastic method)")
     rn = rn_t if F >= 0 else rn_c
     return c.result(f"{PREFIX}.{leg}_bolts_{side}", clause, demand, rn, Kind.FORCE)
+
+
+def _pretension(bolt: BoltSpec) -> float:
+    """T_b of Table J3.1 (group 120 or 150 by the bolt grade)."""
+    from openconex.core.bolting import min_pretension
+    from openconex.units import from_internal
+
+    group = 150 if bolt.material.Fnt > to_internal(100.0, "ksi", Kind.STRESS) else 120
+    return min_pretension(from_internal(bolt.diameter, Kind.LENGTH, "in"), group)
+
+
+def _slip(s: AngleSplice, side: str, leg: str, sp: LegSplice, lf: LegForce, method: Method,
+          combo: str) -> CheckResult:
+    """Slip of the bolts of one leg on one side: n f_max (elastic) against n φR_n."""
+    central = s.central(leg)
+    members = 2 if central else 1
+    planes = 2 if central else 1
+    fillers = 1 if s.filler(side, leg) > 0 else 0
+    one = bolts.bolt_slip(sp.bolt, 0.0, method, _pretension(sp.bolt), s.slip_class, planes,
+                          fillers, combo=combo)
+    n = sp.rows * sp.lines
+    e = _eccentric_distance(s, sp)
+    demand = group_demand(sp.positions(), abs(members * lf.F), members * lf.V,
+                          members * (lf.M + lf.V * e))
+    c = Calc(method, combo)
+    clause = f"{SPEC} §J3.9"
+    cap = c.step("n R_{slip}", r"n\,\phi R_n", n * one.capacity, Kind.FORCE, clause,
+                 n=(n, Kind.DIMENSIONLESS))
+    out = c.result(f"{PREFIX}.{leg}_slip_{side}", clause, demand, cap, Kind.FORCE)
+    return out.model_copy(update={"steps": one.steps + out.steps})
 
 
 # -- member -------------------------------------------------------------------------------
@@ -751,6 +784,8 @@ def check_angle_splice(s: AngleSplice, f: AngleForces, method: Method, combo: st
         per_side[side] = lfs
         for leg, sp in s.legs():
             out.append(_bolts(s, side, leg, sp, member, lfs[leg], method, combo))
+            if s.slip_critical:
+                out.append(_slip(s, side, leg, sp, lfs[leg], method, combo))
         out += _member_checks(s, side, member, f, lfs, method, combo)
     # the elements carry the larger of the two sides' leg forces
     lfs = {leg: max((per_side["a"][leg], per_side["b"][leg]), key=lambda x: abs(x.F))

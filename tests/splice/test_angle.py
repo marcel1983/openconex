@@ -289,3 +289,18 @@ def test_angle_geometry():
     assert from_internal(yc, Kind.LENGTH, "in") == pytest.approx(1.18, abs=0.005)
     assert yc == pytest.approx(zc)
     assert from_internal(a.r_min, Kind.LENGTH, "in") == pytest.approx(0.776, rel=0.02)
+
+
+def test_slip_critical_adds_the_slip_checks():
+    import dataclasses
+
+    from openconex.kernel import bolts
+    from openconex.kernel.bolts import SlipClass
+
+    s = dataclasses.replace(CHORD, slip_critical=True, slip_class=SlipClass.B)
+    r = by_id(check_angle_splice(s, AngleForces(N=N), Method.LRFD))
+    Tb = to_internal(19, "kip", Kind.FORCE)        # 5/8 in. A325, Table J3.1
+    one = bolts.bolt_slip(BOLT, 0.0, Method.LRFD, Tb, SlipClass.B).capacity
+    assert r["v_slip_a"].capacity == pytest.approx(3 * one)
+    assert r["v_slip_a"].demand == pytest.approx(F_LEG)
+    assert "v_slip_a" not in by_id(check_angle_splice(CHORD, AngleForces(N=N), Method.LRFD))
