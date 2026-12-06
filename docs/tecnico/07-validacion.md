@@ -201,6 +201,12 @@ No hay todavía un ejemplo publicado de empalme apernado de viga o de columna en
 
 Los empalmes soldados (`connections/splice/welded.py`) se comparan con el mismo cálculo independiente sobre los mismos perfiles (`tests/splice/test_welded.py`): viga CJP (metal base de alas y alma, agujeros de acceso), viga con cubreplacas de ala soldadas (Ec. J2-6, metal base, fluencia y rotura de la cubreplaca), columna PJP con M_weak (soldadura y metal base de las alas, alma) y columna soldada en taller a la inferior y apernada a la superior con V_weak y M_weak (método elástico en los pernos, soldaduras y metal base). Las gargantas mínimas de PJP (Tabla J2.3), los tamaños mínimos de filete (Tabla J2.4) y U de la Tabla D3.1, caso 4, se comparan con los valores de las tablas.
 
+## Apoyo de armadura y paredes de HSS (F8)
+
+`kernel/hss.py` se valida con la AISC Design Guide 24, 2.ª ed. (`tests/kernel/test_hss_dg24.py`, solo datos numéricos): ejemplo 8.3 (fluencia local y pandeo de las paredes laterales, ancho efectivo B_e), ejemplos 3.2 y 3.3 (plastificación de la pared por pernos en tracción con la línea de fluencia de la Ec. K2-13 de AISC 360-10, en LRFD y ASD), los límites de Q_f, el rango de B_ep y la garganta de la soldadura acampanada de la Tabla J2.2. `kernel/bolt_normal.py` reproduce el pivote del ejemplo 4.1 de la DG24 (2T_u y C_u) y comprueba el equilibrio del eje neutro elástico y una fila única en forma cerrada (`tests/kernel/test_bolt_normal.py`). El mecanismo de líneas de fluencia de `kernel/yield_line.py` no tiene ejemplo publicado: se compara con un cálculo manual y con la equivalencia con el T-stub de la Parte 9.
+
+`connections/truss/support.py` no tiene ejemplo publicado. `tests/truss/test_support.py` comprueba la reducción de fuerzas a mano, la tracción de pernos según el signo del momento, ASD frente a LRFD, la envolvente y el detallado, el caso sin atiezadores (T-stub) y un detalle real de nave industrial (datos genéricos), donde gobierna la plastificación de la pared de la HSS bajo los atiezadores. La comparación con el modelo de elementos finitos de OpenFEMConex queda para su fase 3.
+
 ## Hallazgos de la validación
 
 - **DG16, ejemplo 3.2.4, procedimiento 2:** φM_np = 1045 ≤ φ_b M_pl/1,11 = 1064 k-in, así que el diagrama del Apéndice B corregido por la errata de 2016 clasifica la placa como gruesa y da mín(φM_np, φ_b M_pl/γ_r) = 945 k-in (fluencia de la placa). La Guía publica 901 k-in (rotura de pernos con palanca), que corresponde a la rama de placa delgada. La prueba comprueba 945 y 1045 k-in.
