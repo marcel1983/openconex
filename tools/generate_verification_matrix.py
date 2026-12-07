@@ -190,6 +190,16 @@ SPLICE_INDEPENDENT = (
     "web_plate_flexural_yielding", "web_plate_flexural_rupture", "column_flange_bearing",
     "column_web_bearing")
 
+_ANGLE_PARTIAL = ("sin ejemplo publicado del empalme: cálculo manual del empalme de cuerda "
+                  "2L de una nave (contrastado con un modelo de elementos finitos de otro "
+                  "programa); U y rotura del angular con AISC Design Examples D.2")
+ANGLE_TEST = "tests/splice/test_angle.py"
+ANGLE_INDEPENDENT = (
+    "v_bolts_a", "v_bolts_b", "h_bolts_a", "h_bolts_b", "member_a_tension_yielding",
+    "member_b_tension_yielding", "member_a_tension_rupture", "member_b_tension_rupture",
+    "h_block_shear_a", "h_block_shear_b", "v_element_tension_rupture",
+    "h_element_tension_rupture", "h_element_interaction", "v_element_compression")
+
 NO_APLICA = {"shear_connection.axial_compression", "shear_connection.axial_unsupported"}
 
 CROSS = "docs/verificacion/calculos/placa_extendida_viga_destajada.py"
@@ -302,20 +312,21 @@ def parse_catalog() -> dict[str, tuple[str, str, str]]:
         if heading:
             section = heading.group(1).strip()
             continue
-        row = re.match(r"^\|\s*`([^`]+)`\s*\|", line)
+        row = re.match(r"^\|\s*`([^`]+)`", line)
         if not row:
             continue
-        check_id = row.group(1)
-        if check_id == "id":
+        if row.group(1) == "id":
             continue
         cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
         description = cells[1] if len(cells) > 1 else ""
         clause = cells[2] if len(cells) > 2 else "—"
-        if check_id in WILDCARD:
-            for expanded, text_id, text_clause in WILDCARD[check_id]:
-                info[expanded] = (section, text_id, text_clause)
-            continue
-        info[check_id] = (section, description, clause)
+        # a row may list several ids that share description and clause
+        for check_id in re.findall(r"`([^`]+)`", cells[0]):
+            if check_id in WILDCARD:
+                for expanded, text_id, text_clause in WILDCARD[check_id]:
+                    info[expanded] = (section, text_id, text_clause)
+                continue
+            info[check_id] = (section, description, clause)
     return info
 
 
@@ -368,8 +379,9 @@ def main() -> int:
             check_id, ("Otros", "Ver catálogo técnico", "—"))
         family = family_of(section)
         status = status_of(check_id, family)
+        angle = check_id.startswith("angle_splice.")
         note = DIFFERENCE.get(check_id) or PARTIAL.get(check_id) or (
-            _SPLICE_PARTIAL if family == "empalmes" else None)
+            _ANGLE_PARTIAL if angle else _SPLICE_PARTIAL if family == "empalmes" else None)
         if note:
             description = f"{description} ({note})"
         notes = NOTES.get(check_id, "")
@@ -382,8 +394,11 @@ def main() -> int:
             "clausula": clause,
             "formula": description,
             "referencia_publicada": REFERENCE.get(family, "—"),
-            "test": TEST_OVERRIDE.get(check_id, TEST.get(family, "—")),
+            "test": ANGLE_TEST if angle else TEST_OVERRIDE.get(check_id,
+                                                               TEST.get(family, "—")),
             "calculo_independiente": INDEPENDENT.get(check_id) or (
+                ANGLE_TEST if angle and check_id.removeprefix("angle_splice.")
+                in ANGLE_INDEPENDENT else None) or (
                 SPLICE_CALC if check_id.removeprefix("splice.") in SPLICE_INDEPENDENT
                 and check_id.startswith("splice.") else "pendiente"),
             "software_externo": "pendiente",
