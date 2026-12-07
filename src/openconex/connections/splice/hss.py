@@ -19,6 +19,11 @@ the moments M_y and M_z (:class:`HSSForces`). Configurations
   (typical at a change of section in a column).
 * ``through_plate`` (K-1): one plate (or two in a cross) slotted into both tubes
   and fillet-welded to their walls; the plate crosses the gap between the ends.
+* ``side_plates`` (S-1, rectangular): splice plates on the faces ±z and/or ±y lapping
+  both tubes, bolted to the walls with through bolts (§J3, one shear plane per face)
+  or blind bolts (manufacturer's strength); N, M_y and M_z are shared elastically by
+  the plates, V_y goes to the ±z plates, V_z to the ±y plates and T as a Bredt shear
+  flow; fillers (§J5.2) make up a change of section.
 
 Force transfer. End plates: the bolt tensions come from the elastic method with
 the plates in contact where they are pressed together (Manual Part 7, extended to
@@ -65,12 +70,34 @@ from openconex.kernel.hss_section import TubeSection, section_interaction, tube_
 from openconex.kernel.stiffener import DG39, PanelSide, panel_yield_parameter
 from openconex.units import Kind, to_internal
 
+from .splice import filler_factor, group_demand
 from .welded import min_pjp_throat
 
-__all__ = ["ButtPlateJoint", "FlangeJoint", "GrooveJoint", "HSSForces", "HSSSplice",
-           "HSSSpliceKind", "Rib", "SplicePlate", "SpliceStiffeners", "ThroughPlateJoint",
-           "TubeWeld", "bolt_positions", "check_hss_splice", "check_hss_splice_envelope",
-           "detailing_checks", "stiffener_layout"]
+__all__ = [
+    "BlindBolt",
+    "ButtPlateJoint",
+    "FlangeJoint",
+    "GrooveJoint",
+    "HSSForces",
+    "HSSSplice",
+    "HSSSpliceKind",
+    "Rib",
+    "SidePlateForce",
+    "SidePlateJoint",
+    "SidePlates",
+    "SplicePlate",
+    "SpliceStiffeners",
+    "ThroughPlateJoint",
+    "TubeWeld",
+    "bolt_positions",
+    "check_hss_splice",
+    "check_hss_splice_envelope",
+    "detailing_checks",
+    "side_bolt_positions",
+    "side_filler",
+    "side_plate_forces",
+    "stiffener_layout",
+]
 
 SPEC = "AISC 360-22"
 MANUAL = "AISC Manual 16th ed."
@@ -91,6 +118,7 @@ class HSSSpliceKind(StrEnum):
     GROOVE = "groove"
     BUTT_PLATE = "butt_plate"
     THROUGH_PLATE = "through_plate"
+    SIDE_PLATES = "side_plates"
 
     @property
     def flange(self) -> bool:
@@ -229,6 +257,62 @@ class ThroughPlateJoint:
 
 
 @dataclass(frozen=True)
+class SidePlates:
+    """Splice plates on one pair of opposite faces (S-1), one plate per face lapping
+    both tubes. ``width`` runs across the face; on each tube there are ``rows`` bolt
+    rows along the member at ``spacing`` and ``lines`` bolt lines across the face at
+    ``gage``; ``lev_member`` is the tube end to the first row and ``lev_plate`` the last
+    row to the plate end."""
+
+    plate: SplicePlate
+    width: float
+    rows: int
+    spacing: float
+    lev_member: float
+    lev_plate: float
+    lines: int = 2
+    gage: float = 0.0
+
+    @property
+    def length(self) -> float:
+        """Plate length without the gap."""
+        return 2 * (self.lev_member + (self.rows - 1) * self.spacing + self.lev_plate)
+
+
+@dataclass(frozen=True)
+class BlindBolt:
+    """One-sided (blind) bolt with the manufacturer's data: nominal shear strength per
+    bolt and shear plane ``shear`` with its φ and Ω, the hole diameter in the plate and
+    the tube wall, and the minimum spacing and edge distance (0: those of §J3.3 and
+    §J3.4 for the bolt diameter)."""
+
+    shear: float
+    hole: float
+    name: str = ""
+    phi: float = 0.75
+    omega: float = 2.00
+    min_spacing: float = 0.0
+    min_edge: float = 0.0
+
+
+@dataclass(frozen=True)
+class SidePlateJoint:
+    """Side splice plates (S-1) on the faces ±z (``plates_z``, across the width B) and/or
+    ±y (``plates_y``, across the depth H) of rectangular HSS. Each bolt goes through a
+    plate and one tube wall: through bolts (``blind`` None) cross the tube and join the
+    plates of opposite faces, each face with its own shear plane, snug-tight; blind
+    bolts take the manufacturer's strength. ``gap`` is the clear distance between the
+    tube ends; with ``finished_ends`` and no gap, compression goes by bearing. When the
+    tubes differ, fillers on the smaller tube make up half the difference (§J5.2)."""
+
+    bolt: BoltSpec
+    gap: float = 0.0
+    plates_z: SidePlates | None = None
+    plates_y: SidePlates | None = None
+    blind: BlindBolt | None = None
+
+
+@dataclass(frozen=True)
 class HSSSplice:
     kind: HSSSpliceKind
     tube_a: HSSShape
@@ -237,6 +321,7 @@ class HSSSplice:
     groove: GrooveJoint | None = None
     butt: ButtPlateJoint | None = None
     through: ThroughPlateJoint | None = None
+    side: SidePlateJoint | None = None
     finished_ends: bool = True
     """Compression by bearing (tube on plate, or tube on tube in a PJP column splice)."""
     deformation_considered: bool = True
@@ -274,6 +359,22 @@ class HSSSplice:
                 raise ValueError("rectangular butt plate needs depth")
         if k is HSSSpliceKind.THROUGH_PLATE and self.through is None:
             raise ValueError("through plate splice needs through")
+        if k is HSSSpliceKind.SIDE_PLATES:
+            sp = self.side
+            if sp is None:
+                raise ValueError("side plate splice needs side")
+            if round_a:
+                raise ValueError("side plates are for rectangular HSS")
+            pairs = [p for p in (sp.plates_z, sp.plates_y) if p is not None]
+            if not pairs:
+                raise ValueError("side plate splice needs plates_z and/or plates_y")
+            for p in pairs:
+                if p.rows < 2 or p.lines < 1:
+                    raise ValueError("side plates need at least 2 bolt rows on each tube")
+                if p.lines > 1 and p.gage <= 0:
+                    raise ValueError("side plates with several bolt lines need gage")
+            if sp.gap < 0:
+                raise ValueError("gap cannot be negative")
 
 
 @dataclass(frozen=True)
@@ -1282,6 +1383,430 @@ def _through_details(s: HSSSplice) -> list[CheckResult]:
     return out
 
 
+# -- side plates (S-1) ----------------------------------------------------------------------
+_PAIRS = ("z", "y")
+
+
+def _side_pairs(s: HSSSplice) -> list[tuple[str, SidePlates]]:
+    sp = s.side
+    assert sp is not None
+    return [(p, pl) for p, pl in (("z", sp.plates_z), ("y", sp.plates_y)) if pl is not None]
+
+
+def _outer(s: HSSSplice) -> tuple[float, float]:
+    """Outside width (y) and depth (z) of the larger tube: the plates sit on it."""
+    return max(s.tube_a.bf, s.tube_b.bf), max(s.tube_a.d, s.tube_b.d)
+
+
+def _face(tube: HSSShape, pair: str) -> float:
+    """Outside width of the faces of ``pair`` (z faces span B, y faces span H)."""
+    return tube.bf if pair == "z" else tube.d
+
+
+def side_filler(s: HSSSplice, pair: str, side: str) -> float:
+    """Filler thickness between the plates of ``pair`` and the faces of tube ``side``."""
+    B, H = _outer(s)
+    tube = s.tube_a if side == "a" else s.tube_b
+    return (H - tube.d) / 2 if pair == "z" else (B - tube.bf) / 2
+
+
+def _side_hole(s: HSSSplice) -> float:
+    """Hole diameter: the blind bolt's (manufacturer) or Table J3.3."""
+    sp = s.side
+    assert sp is not None
+    if sp.blind is not None:
+        return sp.blind.hole
+    return sp.bolt.hole_dimensions[0]
+
+
+def _side_lc(s: HSSSplice, distance: float, to_edge: bool) -> float:
+    h = _side_hole(s)
+    return distance - (h / 2 if to_edge else h)
+
+
+def side_bolt_positions(s: HSSSplice, pair: str) -> list[tuple[float, float]]:
+    """Bolts of one plate of ``pair`` on tube b (x > 0 from the joint centerline; tube a
+    is the mirror image), (x, u) with u across the face (y for the z faces, z for the y
+    faces)."""
+    sp = s.side
+    assert sp is not None
+    pl = sp.plates_z if pair == "z" else sp.plates_y
+    assert pl is not None
+    u0 = -(pl.lines - 1) * pl.gage / 2
+    return [(sp.gap / 2 + pl.lev_member + j * pl.spacing, u0 + i * pl.gage)
+            for j in range(pl.rows) for i in range(pl.lines)]
+
+
+def _side_group(s: HSSSplice) -> tuple[_PlateGroup, dict[str, float]]:
+    """Section of the plates and the distance of each pair's plate centroid to the axis."""
+    B, H = _outer(s)
+    rects: list[tuple[float, float, float, float]] = []
+    arm: dict[str, float] = {}
+    for p, pl in _side_pairs(s):
+        t = pl.plate.thickness
+        if p == "z":
+            arm[p] = H / 2 + t / 2
+            rects += [(0.0, sg * arm[p], pl.width, t) for sg in (1, -1)]
+        else:
+            arm[p] = B / 2 + t / 2
+            rects += [(sg * arm[p], 0.0, t, pl.width) for sg in (1, -1)]
+    return _rect_props(rects), arm
+
+
+@dataclass(frozen=True)
+class SidePlateForce:
+    """Forces on one splice plate at the joint centerline: ``P`` along the member
+    (tension positive), ``V`` in its plane across the member and ``M`` the in-plane
+    moment (about the face normal)."""
+
+    pair: str
+    sign: int
+    P: float
+    V: float
+    M: float
+
+
+def side_plate_forces(s: HSSSplice, f: HSSForces) -> list[SidePlateForce]:
+    """Elastic share of N, M_y, M_z over the plates, V_y to the z plates, V_z to the y
+    plates and the torsion as a Bredt shear flow (or a couple of one pair)."""
+    sp = s.side
+    assert sp is not None
+    pg, arm = _side_group(s)
+    bearing = s.finished_ends and sp.gap == 0
+    N = max(f.N, 0.0) if bearing else f.N
+    both = len(arm) == 2
+    out = []
+    for p, pl in _side_pairs(s):
+        t, w = pl.plate.thickness, pl.width
+        Ai = w * t
+        own = t * w ** 3 / 12
+        if p == "z":
+            hm = 2 * arm["z"]
+            VT = f.T / (2 * hm) if both else f.T / hm
+            for sg in (1, -1):
+                P = N * Ai / pg.A + f.My * sg * arm[p] * Ai / pg.Iy
+                out.append(SidePlateForce(p, sg, max(P, 0.0) if bearing else P,
+                                          f.Vy / 2 - sg * VT, f.Mz * own / pg.Iz))
+        else:
+            bm = 2 * arm["y"]
+            VT = f.T / (2 * bm) if both else f.T / bm
+            for sg in (1, -1):
+                P = N * Ai / pg.A + f.Mz * sg * arm[p] * Ai / pg.Iz
+                out.append(SidePlateForce(p, sg, max(P, 0.0) if bearing else P,
+                                          f.Vz / 2 + sg * VT, f.My * own / pg.Iy))
+    return out
+
+
+def _side_bolt_shear(s: HSSSplice, method: Method, c: Calc) -> float:
+    sp = s.side
+    assert sp is not None
+    if sp.blind is not None:
+        bb = sp.blind
+        clause = f"manufacturer data ({bb.name})" if bb.name else "manufacturer data"
+        rn = c.step("r_{n,v}", r"R_{n,v}\ \text{(blind bolt)}", bb.shear, Kind.FORCE, clause)
+        return c.available(rn, Resistance(bb.phi, bb.omega), Kind.FORCE, clause, "r_{n,v}")
+    return c.step("r_{n,v}", "F_{nv} A_b", bolts.bolt_shear(sp.bolt, 0.0, method, 1).capacity,
+                  Kind.FORCE, f"{SPEC} §J3.7, Eq. J3-1 (one shear plane per face)")
+
+
+def _bear_lc(bolt: BoltSpec, t: float, Fu: float, lcs: list[float], method: Method,
+             deform: bool) -> float:
+    rn = bolts.bolt_bearing(bolt, t, Fu, 0.0, method, deform).capacity
+    for lc in lcs:
+        rn = min(rn, bolts.bolt_tearout(bolt, t, Fu, max(lc, 0.0), 0.0, method,
+                                        deform).capacity)
+    return rn
+
+
+def _side_bolts(s: HSSSplice, sec: dict[str, TubeSection], forces: list[SidePlateForce],
+                method: Method, combo: str) -> list[CheckResult]:
+    sp = s.side
+    assert sp is not None
+    out = []
+    deform = s.deformation_considered
+    for p, pl in _side_pairs(s):
+        pts = side_bolt_positions(s, p)
+        n = len(pts)
+        xc = sum(x for x, _ in pts) / n
+        inner = _side_lc(s, pl.spacing, False)
+        plate_edge = _side_lc(s, pl.lev_plate, True)
+        member_edge = _side_lc(s, pl.lev_member, True)
+        across = _side_lc(s, sp.gap + 2 * pl.lev_member, False)
+        for side in ("a", "b"):
+            ts = sec[side]
+            tf = side_filler(s, p, side)
+            factor = filler_factor(tf, False)
+            best: CheckResult | None = None
+            for pf in (x for x in forces if x.pair == p):
+                c = Calc(method, combo)
+                clause = f"{SPEC} §J3.7, §J3.11; {MANUAL} Part 7 (elastic method)"
+                shear = _side_bolt_shear(s, method, c) * factor
+                if factor < 1:
+                    c.step(r"\text{filler}", r"1 - 0.4(t_f - 0.25) \ge 0.85", factor,
+                           clause=f"{SPEC} §J5.2", t_f=(tf, Kind.THICKNESS))
+                tension = pf.P >= 0
+                more = [inner] if pl.rows > 1 else []
+                plate_rn = c.step(
+                    "r_{n,p}", r"\min(2.4 d t_p F_u, 1.2 l_c t_p F_u)",
+                    _bear_lc(sp.bolt, pl.plate.thickness, pl.plate.Fu,
+                             ([plate_edge] if tension else [across]) + more, method, deform),
+                    Kind.FORCE, f"{SPEC} §J3.11", t_p=(pl.plate.thickness, Kind.THICKNESS))
+                wall_rn = c.step(
+                    "r_{n,w}", r"\min(2.4 d t F_u, 1.2 l_c t F_u)",
+                    _bear_lc(sp.bolt, ts.t, ts.Fu, ([member_edge] if tension else []) + more,
+                             method, deform),
+                    Kind.FORCE, f"{SPEC} §J3.11 (tube wall)", t=(ts.t, Kind.THICKNESS))
+                rn = c.step("r_n", r"\min(r_{n,v}, r_{n,p}, r_{n,w})",
+                            min(shear, plate_rn, wall_rn), Kind.FORCE, clause)
+                c.step("P_p", "", pf.P, Kind.FORCE, clause)
+                c.step("V_p", "", pf.V, Kind.FORCE, clause)
+                Mg = c.step("M_g", r"M_p + V_p \bar{x}", pf.M + pf.V * xc, Kind.MOMENT, clause,
+                            x=(xc, Kind.LENGTH))
+                fmax = c.step("f_{max}", r"\max_i |f_i|", group_demand(pts, pf.P, pf.V, Mg) / n,
+                              Kind.FORCE, clause, n=(n, Kind.DIMENSIONLESS))
+                r = c.result(f"{PREFIX}.side_bolts_{p}_{side}", clause, fmax, rn, Kind.FORCE)
+                if best is None or r.ratio > best.ratio:
+                    best = r
+            assert best is not None
+            out.append(best)
+    return out
+
+
+def _side_block(L: int, g: float, leh: float, length: float, rows: int, h: float, t: float,
+                plate: bool) -> list[tuple[float, float, float, float]]:
+    """(Agv, Anv, Ant, Ubs) of the block shear patterns along the force."""
+    agv1 = length * t
+    anv1 = agv1 - (rows - 0.5) * h * t
+    pats = []
+    if L > 1:
+        pats.append((2 * agv1, 2 * anv1, (L - 1) * (g - h) * t, 1.0))
+    if plate:
+        pats.append((2 * agv1, 2 * anv1, 2 * (leh - 0.5 * h) * t, 1.0))
+        pats.append((agv1, anv1, ((L - 1) * g + leh - (L - 0.5) * h) * t, 1.0))
+    return pats
+
+
+def _side_plate_checks(s: HSSSplice, forces: list[SidePlateForce], method: Method,
+                       combo: str) -> list[CheckResult]:
+    sp = s.side
+    assert sp is not None
+    bearing = s.finished_ends and sp.gap == 0
+    out: list[CheckResult] = []
+    h = _side_hole(s)
+    hn = h + elements.HOLE_ALLOWANCE
+    for p, pl in _side_pairs(s):
+        t, w, Fy, Fu = pl.plate.thickness, pl.width, pl.plate.Fy, pl.plate.Fu
+        e = sp.gap / 2 + pl.lev_member
+        Ag = w * t
+        An = (w - pl.lines * hn) * t
+        Ae = elements.effective_net_area(An, Ag=Ag, bolted_splice_plate=True)
+        mine = [x for x in forces if x.pair == p]
+        worst_t = worst_c = None
+        for pf in mine:
+            Mr = abs(pf.M) + abs(pf.V) * e
+            peak = 6 * Mr / w
+            if worst_t is None or pf.P + peak > worst_t[0]:
+                worst_t = (pf.P + peak, pf, Mr)
+            if worst_c is None or -pf.P + peak > worst_c[0]:
+                worst_c = (-pf.P + peak, pf, Mr)
+        assert worst_t is not None and worst_c is not None
+        c = Calc(method, combo)
+        clause = f"{SPEC} §J4.1"
+        T = c.step("T_{eq}", r"P + \frac{6 (|M_p| + |V_p| e)}{b_p}", worst_t[0], Kind.FORCE,
+                   clause, P=(worst_t[1].P, Kind.FORCE), M_p=(worst_t[1].M, Kind.MOMENT),
+                   V_p=(worst_t[1].V, Kind.FORCE), e=(e, Kind.LENGTH), b_p=(w, Kind.LENGTH))
+        ty = elements.tension_yielding(Ag, Fy, max(T, 0.0), method, combo)
+        tr = elements.tension_rupture(Ae, Fu, max(T, 0.0), method, combo)
+        out.append(_named(ty, f"side_plate_{p}_tension_yielding", applicable=T > 0,
+                          steps=tuple(c.steps) + ty.steps))
+        out.append(_named(tr, f"side_plate_{p}_tension_rupture", applicable=T > 0,
+                          steps=tuple(c.steps) + tr.steps))
+        # compression across the gap
+        c = Calc(method, combo)
+        clause = f"{SPEC} §J4.4; Commentary Table C-A-7.1 (K = 0.65)"
+        C = c.step("C_{eq}", r"|P| + \frac{6 (|M_p| + |V_p| e)}{b_p}", worst_c[0], Kind.FORCE,
+                   clause)
+        L = c.step("L", "g_{ap} + 2 l_{e,m}", sp.gap + 2 * pl.lev_member, Kind.LENGTH, clause)
+        r = c.step("r", r"t_p/\sqrt{12}", t / math.sqrt(12), Kind.LENGTH, clause)
+        kl = c.step(r"\frac{L_c}{r}", r"\frac{0.65 L}{r}", 0.65 * L / r, clause=clause)
+        cc = elements.compression(Ag, Fy, kl, max(C, 0.0), method, combo)
+        out.append(_named(cc, f"side_plate_{p}_compression", clause=clause,
+                          steps=tuple(c.steps) + cc.steps,
+                          applicable=C > 0 and not bearing and worst_c[1].P < 0))
+        # in-plane shear
+        V = max(abs(x.V) for x in mine)
+        out.append(_named(elements.shear_yielding(Ag, Fy, V, method, combo),
+                          f"side_plate_{p}_shear_yielding", applicable=V > 0))
+        out.append(_named(elements.shear_rupture(An, Fu, V, method, combo),
+                          f"side_plate_{p}_shear_rupture", applicable=V > 0))
+        # block shear of the plate, force along the member
+        Pt = max(max(x.P for x in mine), 0.0)
+        leh = (w - (pl.lines - 1) * pl.gage) / 2
+        length = (pl.rows - 1) * pl.spacing + pl.lev_plate
+        pats = [elements.block_shear(agv, anv, ant, Fy, Fu, Pt, method, ubs, combo)
+                for agv, anv, ant, ubs in _side_block(pl.lines, pl.gage, leh, length, pl.rows,
+                                                      hn, t, True)]
+        out.append(_named(min(pats, key=lambda r: r.capacity), f"side_plate_{p}_block_shear",
+                          applicable=Pt > 0))
+    return out
+
+
+def _side_tube_checks(s: HSSSplice, sec: dict[str, TubeSection], f: HSSForces,
+                      forces: list[SidePlateForce], method: Method, combo: str
+                      ) -> list[CheckResult]:
+    sp = s.side
+    assert sp is not None
+    out: list[CheckResult] = []
+    hn = _side_hole(s) + elements.HOLE_ALLOWANCE
+    pairs = _side_pairs(s)
+    for side in ("a", "b"):
+        ts = sec[side]
+        tube = s.tube_a if side == "a" else s.tube_b
+        # block shear of the wall between the outer bolt lines
+        for p, pl in pairs:
+            Pt = max(max(x.P for x in forces if x.pair == p), 0.0)
+            length = (pl.rows - 1) * pl.spacing + pl.lev_member
+            pats = _side_block(pl.lines, pl.gage, 0.0, length, pl.rows, hn, ts.t, False)
+            if pats:
+                agv, anv, ant, ubs = pats[0]
+                r = elements.block_shear(agv, anv, ant, ts.Fy, ts.Fu, Pt, method, ubs, combo)
+                out.append(_named(r, f"side_wall_{p}_{side}_block_shear", applicable=Pt > 0))
+        # net section of the tube at the first row of holes
+        c = Calc(method, combo)
+        clause = f"{SPEC} §D2(b), §D3"
+        rows = [(p, pl, {round(x, 3) for x, _ in side_bolt_positions(s, p)}) for p, pl in pairs]
+        holes = 0
+        for p, pl, xs in rows:
+            n_here = 2 * pl.lines
+            for q, ql, ys in rows:
+                if q != p and any(abs(a - b) < hn for a in xs for b in ys):
+                    n_here += 2 * ql.lines
+            holes = max(holes, n_here)
+        An = c.step("A_n", r"A_g - n_h (d_h + 1/16) t", ts.A - holes * hn * ts.t, Kind.AREA,
+                    clause, n_h=(holes, Kind.DIMENSIONLESS))
+        if len(pairs) == 2:
+            U = c.step("U", "1.0", 1.0, clause=f"{SPEC} Table D3.1 (all walls connected)")
+        else:
+            p, pl = pairs[0]
+            if p == "z":
+                half = [(z, ds) for _, z, ds in ts.points if z > 0]
+                edge = tube.d / 2
+            else:
+                half = [(y, ds) for y, _, ds in ts.points if y > 0]
+                edge = tube.bf / 2
+            xbar = c.step(r"\bar{x}", r"c_{face} - \bar{c}_{1/2}",
+                          edge - sum(a * ds for a, ds in half) / sum(ds for _, ds in half),
+                          Kind.LENGTH, f"{SPEC} Table D3.1, case 2")
+            lconn = (pl.rows - 1) * pl.spacing
+            U = c.step("U", r"1 - \bar{x}/l", max(0.0, 1 - xbar / lconn) if lconn > 0 else 0.0,
+                       clause=f"{SPEC} Table D3.1, case 2", l=(lconn, Kind.LENGTH))
+        smax, _ = ts.peak_stress(f.N, f.My, f.Mz)
+        Peq = c.step("P_{eq}", r"\sigma_{max} A_g", max(smax, 0.0) * ts.A, Kind.FORCE, clause)
+        pn = c.step("P_n", "F_u U A_n", ts.Fu * U * An, Kind.FORCE, clause)
+        cap = c.available(pn, RUPTURE, Kind.FORCE, clause, "P_n")
+        out.append(c.result(f"{PREFIX}.side_tube_{side}_net_rupture", clause, Peq, cap,
+                            Kind.FORCE, applicable=Peq > 0))
+    # shear without a load path
+    have = {p for p, _ in pairs}
+    c = Calc(method, combo)
+    clause = "load path (V_y needs the z plates, V_z the y plates)"
+    missing = (abs(f.Vy) if "z" not in have else 0.0) + (abs(f.Vz) if "y" not in have else 0.0)
+    c.step("V_{np}", r"|V|\ \text{without plates in its plane}", missing, Kind.FORCE, clause)
+    out.append(c.result(f"{PREFIX}.side_shear_path", clause, missing, 0.0, Kind.FORCE,
+                        applicable=missing > 0))
+    return out
+
+
+def _side_checks(s: HSSSplice, sec: dict[str, TubeSection], f: HSSForces, method: Method,
+                 combo: str) -> list[CheckResult]:
+    forces = side_plate_forces(s, f)
+    return (_side_bolts(s, sec, forces, method, combo)
+            + _side_plate_checks(s, forces, method, combo)
+            + _side_tube_checks(s, sec, f, forces, method, combo))
+
+
+def _side_details(s: HSSSplice) -> list[CheckResult]:
+    sp = s.side
+    assert sp is not None
+    out: list[CheckResult] = []
+    b = sp.bolt
+    bb = sp.blind
+    h = _side_hole(s)
+    pairs = _side_pairs(s)
+    for p, pl in pairs:
+        t = pl.plate.thickness
+        t_min = min(t, s.tube_a.t, s.tube_b.t)
+        spacings = ([pl.spacing] if pl.rows > 1 else []) + ([pl.gage] if pl.lines > 1 else [])
+        leh = (pl.width - (pl.lines - 1) * pl.gage) / 2
+        edges = [pl.lev_plate, pl.lev_member, leh]
+        if bb is not None and (bb.min_spacing > 0 or bb.min_edge > 0):
+            clause = f"manufacturer data ({bb.name})" if bb.name else "manufacturer data"
+            if spacings and bb.min_spacing > 0:
+                c = Calc(Method.LRFD)
+                need = c.step("s_{min}", r"\text{manufacturer}", bb.min_spacing, Kind.LENGTH,
+                              clause)
+                out.append(c.result(f"{PREFIX}.side_bolts_{p}_min_spacing", clause, need,
+                                    min(spacings), Kind.LENGTH))
+            if bb.min_edge > 0:
+                c = Calc(Method.LRFD)
+                need = c.step("l_{e,min}", r"\text{manufacturer}", bb.min_edge, Kind.LENGTH,
+                              clause)
+                out.append(c.result(f"{PREFIX}.side_bolts_{p}_min_edge", clause, need,
+                                    min(edges), Kind.LENGTH))
+            hi = bolts.bolt_spacing_checks(b, max(spacings) if spacings else None, max(edges),
+                                           t_min)
+            keep = ("bolt.max_spacing", "bolt.max_edge")
+        else:
+            lo = bolts.bolt_spacing_checks(b, min(spacings) if spacings else None, min(edges),
+                                           t_min)
+            out += [_named(r, f"side_bolts_{p}_{r.id.removeprefix('bolt.')}") for r in lo
+                    if r.id in ("bolt.min_spacing", "bolt.min_edge")]
+            hi = bolts.bolt_spacing_checks(b, max(spacings) if spacings else None, max(edges),
+                                           t_min)
+            keep = ("bolt.max_spacing", "bolt.max_edge")
+        out += [_named(r, f"side_bolts_{p}_{r.id.removeprefix('bolt.')}") for r in hi
+                if r.id in keep]
+        # bolt lines on the flat of the faces of the smaller tube
+        c = Calc(Method.LRFD)
+        clause = f"{SPEC} §B4.1b(d) (flat width B - 3t)"
+        need = c.step("b_{b}", r"(n_l - 1) g + d_h", (pl.lines - 1) * pl.gage + h, Kind.LENGTH,
+                      clause)
+        flat = c.step("b_{flat}", r"\min(B - 3t)",
+                      min(_face(tb, p) - 3 * tb.t for tb in (s.tube_a, s.tube_b)), Kind.LENGTH,
+                      clause)
+        out.append(c.result(f"{PREFIX}.side_bolts_{p}_on_flat", clause, need, flat,
+                            Kind.LENGTH))
+        # fillers
+        for side in ("a", "b"):
+            tf = side_filler(s, p, side)
+            c = Calc(Method.LRFD)
+            clause = f"{SPEC} §J5.2 (undeveloped fillers)"
+            limit = c.step("t_{f,max}", "3/4 in.", 0.75 * INCH, Kind.LENGTH, clause)
+            out.append(c.result(f"{PREFIX}.side_filler_{p}_{side}", clause, tf, limit,
+                                Kind.LENGTH, applicable=tf > 0.25 * INCH))
+    if len(pairs) == 2:
+        B, H = _outer(s)
+        for p, pl in pairs:
+            c = Calc(Method.LRFD)
+            clause = "geometry (plates of both pairs do not overlap at the corners)"
+            room = c.step("b_{max}", "B" if p == "z" else "H", B if p == "z" else H,
+                          Kind.LENGTH, clause)
+            out.append(c.result(f"{PREFIX}.side_plate_{p}_width", clause, pl.width, room,
+                                Kind.LENGTH))
+        if bb is None:
+            # through bolts of the two pairs cross the tube at different sections
+            c = Calc(Method.LRFD)
+            clause = "geometry (through bolts of both pairs must not cross)"
+            xz = [x for x, _ in side_bolt_positions(s, "z")]
+            xy = [x for x, _ in side_bolt_positions(s, "y")]
+            dx = c.step(r"\Delta x_{min}", r"\min |x_z - x_y|",
+                        min(abs(a - b_) for a in xz for b_ in xy), Kind.LENGTH, clause)
+            need = c.step(r"\Delta x_{req}", "d_h", h, Kind.LENGTH, clause)
+            out.append(c.result(f"{PREFIX}.side_bolts_crossing", clause, need, dx,
+                                Kind.LENGTH))
+    return out
+
+
 # -- entry points ---------------------------------------------------------------------------
 def detailing_checks(s: HSSSplice) -> list[CheckResult]:
     """Load-independent checks: bolt spacing and edges, nut clearance, weld sizes and
@@ -1292,6 +1817,8 @@ def detailing_checks(s: HSSSplice) -> list[CheckResult]:
         return _groove_details(s)
     if s.kind is HSSSpliceKind.BUTT_PLATE:
         return _butt_details(s)
+    if s.kind is HSSSpliceKind.SIDE_PLATES:
+        return _side_details(s)
     return _through_details(s)
 
 
@@ -1306,6 +1833,8 @@ def check_hss_splice(s: HSSSplice, f: HSSForces, method: Method, combo: str = ""
         out += _groove_checks(s, sec, f, method, combo)
     elif s.kind is HSSSpliceKind.BUTT_PLATE:
         out += _butt_checks(s, sec, f, method, combo)
+    elif s.kind is HSSSpliceKind.SIDE_PLATES:
+        out += _side_checks(s, sec, f, method, combo)
     else:
         out += _through_checks(s, sec, f, method, combo)
     return out
