@@ -139,7 +139,19 @@ class EndPlate:
     ps_o: float = 0.0
     """Table 3-4: outer bolt row to the outer face of the stiffener."""
     stiffener_thickness: float = 0.0
-    """Table 3-4: stiffener thickness t_s (p_s,i = p_b − p_s,o − t_s)."""
+    """Stiffener thickness t_s: Table 3-4 (p_s,i = p_b − p_s,o − t_s) and the extension
+    stiffeners of 4ES, 8ES and 1/3 stiffened (0: taken equal to the beam web)."""
+    stiffener_Fy: float = 0.0
+    """Extension stiffeners: F_y of their steel (0: that of the end plate)."""
+    stiffener_length: float = 0.0
+    """Extension stiffeners: length L_st along the beam flange (0: h_st/tan 30°)."""
+    stiffener_plate_weld: float = 0.0
+    """Extension stiffeners: fillet on each side to the end plate (0: CJP groove weld)."""
+    stiffener_flange_weld: float = 0.0
+    """Extension stiffeners: fillet on each side to the beam flange (0: CJP groove weld)."""
+    stiffener_slenderness: bool = False
+    """Check h_st/t_s ≤ 0.56√(E/F_ys) of the extension stiffeners outside seismic design
+    (splices, where the moment reverses and the stiffener also works in compression)."""
     ps: float = 0.0
     """Table 3-5: bolt row to the near face of the stiffener."""
     snug_tight: bool = False
@@ -500,8 +512,40 @@ def end_plate_checks(mc: MomentConnection, V: float, M: float, P: float, method:
         rn = c.step("R_n", r"1.5 r_w (2b_f - t_w)", 1.5 * rw * lw, Kind.FORCE, clause,
                     w=(ep.flange_weld, Kind.THICKNESS))
         out.append(c.result("moment.end_plate_flange_weld", clause, demand, rn, Kind.FORCE))
+    if ep.layout in STIFFENED_EXTENSION:
+        out += extension_stiffener_checks(mc, method, combo)
     N = beam.tf + (0.707 * ep.flange_weld if ep.flange_weld > 0 else 2 * ep.weld_reinforcement)
     return out, Ffu, N
+
+
+def extension_stiffener_checks(mc: MomentConnection, method: Method, combo: str = ""
+                               ) -> list[CheckResult]:
+    """The extension stiffener of 4ES, 8ES and 1/3 stiffened plates (Design Guide 39
+    §3.7.4, §3.7.5 and §4.2.5): thickness, length, welds that develop the stiffener and,
+    with ``stiffener_slenderness``, its outstand slenderness. h_st is the extension
+    p_ext beyond the beam flange."""
+    from openconex.kernel import stiffener as st
+
+    ep, beam = required(mc.end_plate, "end_plate"), mc.beam
+    Fys = ep.stiffener_Fy or ep.Fy
+    ts = ep.stiffener_thickness or beam.tw
+    hst = ep.pext
+    Lst = ep.stiffener_length or hst / math.tan(math.radians(30))
+    out = [_rename(st.stiffener_thickness(ts, Fys, beam.tw, beam.material.Fy, method, combo,
+                                          "t_{bw}"), "end_plate_stiffener_thickness"),
+           _rename(st.stiffener_length(hst, Lst, method, combo), "end_plate_stiffener_length")]
+    if ep.stiffener_slenderness:
+        out.append(_rename(st.stiffener_slenderness(hst, ts, Fys, method, combo),
+                           "end_plate_stiffener_slenderness"))
+    if ep.stiffener_plate_weld > 0:
+        out.append(_rename(st.stiffener_weld_to_plate(ts, Fys, ep.stiffener_plate_weld, mc.FEXX,
+                                                      method, combo),
+                           "end_plate_stiffener_weld_plate"))
+    if ep.stiffener_flange_weld > 0:
+        out.append(_rename(st.stiffener_weld_to_member(ts, Fys, ep.stiffener_flange_weld,
+                                                       mc.FEXX, method, combo),
+                           "end_plate_stiffener_weld_flange"))
+    return out
 
 
 def _compression_rows(ep: EndPlate, beam_tf: float) -> list[tuple[float, float | None]]:

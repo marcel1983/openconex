@@ -551,6 +551,9 @@ Placa soldada al extremo de la viga y apernada al ala de la columna, con dos per
 | `pf_o` | — | Extendidas: de la fila exterior a la cara exterior del ala de tracción. |
 | `pext` | — | Extendidas: extensión de la placa más allá de la cara exterior del ala. |
 | `ps_o`, `stiffener_thickness` | — | `flush_4_stiffened_between`: de la fila exterior al rigidizador y espesor t_s del rigidizador (p_s,i = p_b − p_s,o − t_s). |
+| `stiffener_thickness` | t_w de la viga | `extended_4_stiffened`, `extended_8_stiffened`, `extended_1_3_stiffened`: espesor t_s del rigidizador de la extensión (acero `grade`). |
+| `stiffener_length` | h_st/tan 30° | Largo L_st del rigidizador de la extensión a lo largo del ala (h_st = `pext`). |
+| `stiffener_plate_weld`, `stiffener_flange_weld` | — (CJP) | Filete a cada lado del rigidizador de la extensión, a la placa de extremo y al ala de la viga. Omitidos: soldadura de penetración completa. |
 | `ps` | — | `flush_4_stiffened_inside`: de la fila al rigidizador. |
 | `snug_tight` | `false` | Pernos con apriete ajustado (solo A325): T_b es el 75 %, 50 %, 37,5 % o 25 % de la pretensión de la Tabla J3.1 según el diámetro (≤ 5/8, 3/4, 7/8, ≥ 1 in). |
 | `pretension` | — | Pretensión T_b propia en lugar de la Tabla J3.1 (pernos métricos: si no se da, 0,7 P_t). |

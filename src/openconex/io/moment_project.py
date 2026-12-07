@@ -103,7 +103,14 @@ class EndPlateInput(_Input):
     ps_o: Quantity | None = None
     """flush_4_stiffened_between: outer bolt row to the stiffener."""
     stiffener_thickness: Quantity | None = None
-    """flush_4_stiffened_between: stiffener thickness."""
+    """flush_4_stiffened_between: stiffener thickness; 4ES, 8ES and 1/3 stiffened: the
+    extension stiffener (omitted: equal to the beam web)."""
+    stiffener_length: Quantity | None = None
+    """Extension stiffener: length along the beam flange (omitted: h_st/tan 30°)."""
+    stiffener_plate_weld: Quantity | None = None
+    """Extension stiffener: fillet on each side to the end plate (omitted: CJP)."""
+    stiffener_flange_weld: Quantity | None = None
+    """Extension stiffener: fillet on each side to the beam flange (omitted: CJP)."""
     ps: Quantity | None = None
     """flush_4_stiffened_inside: bolt row to the stiffener."""
     snug_tight: bool = False
@@ -326,6 +333,9 @@ def moment_model(project: Project) -> MomentConnection:
             layout=e.layout, bolt=bolt(e.bolt), width=q(e.width), thickness=q(e.thickness, T),
             gage=q(e.gage), pf=q(e.pf), Fy=steel.Fy, Fu=steel.Fu, pb=q(e.pb), pf_o=q(e.pf_o),
             pext=q(e.pext), ps_o=q(e.ps_o), stiffener_thickness=q(e.stiffener_thickness, T),
+            stiffener_length=q(e.stiffener_length),
+            stiffener_plate_weld=q(e.stiffener_plate_weld, T),
+            stiffener_flange_weld=q(e.stiffener_flange_weld, T),
             ps=q(e.ps), snug_tight=e.snug_tight,
             pretension=None if e.pretension is None else project.quantity(e.pretension,
                                                                            Kind.FORCE),

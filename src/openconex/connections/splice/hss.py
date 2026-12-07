@@ -41,6 +41,7 @@ cross-section strengths (local buckling, no member buckling).
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -50,7 +51,7 @@ from typing import Literal
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
 from openconex.core.model import BoltSpec, HSSKind, HSSShape
-from openconex.kernel import bolts, elements, welds
+from openconex.kernel import bolts, elements, stiffener, welds
 from openconex.kernel.bolts import SlipClass, clear_distance
 from openconex.kernel.design import Calc, Resistance
 from openconex.kernel.hss_flange import (
@@ -61,14 +62,15 @@ from openconex.kernel.hss_flange import (
     tee_stub_prying,
 )
 from openconex.kernel.hss_section import TubeSection, section_interaction, tube_section
+from openconex.kernel.stiffener import DG39, PanelSide, panel_yield_parameter
 from openconex.units import Kind, to_internal
 
 from .welded import min_pjp_throat
 
 __all__ = ["ButtPlateJoint", "FlangeJoint", "GrooveJoint", "HSSForces", "HSSSplice",
-           "HSSSpliceKind", "SplicePlate", "ThroughPlateJoint", "TubeWeld",
-           "bolt_positions", "check_hss_splice", "check_hss_splice_envelope",
-           "detailing_checks"]
+           "HSSSpliceKind", "Rib", "SplicePlate", "SpliceStiffeners", "ThroughPlateJoint",
+           "TubeWeld", "bolt_positions", "check_hss_splice", "check_hss_splice_envelope",
+           "detailing_checks", "stiffener_layout"]
 
 SPEC = "AISC 360-22"
 MANUAL = "AISC Manual 16th ed."
@@ -114,6 +116,48 @@ class TubeWeld:
 
 
 @dataclass(frozen=True)
+class SpliceStiffeners:
+    """Stiffeners (ribs) welded to each tube and to its plate, in the plane of the tube
+    axis (detailed as the end-plate stiffeners of Design Guide 39).
+
+    Flanges: ``between`` puts one between consecutive bolts of a line (round: between
+    consecutive bolts, one every ``every`` gaps); ``walls`` (rectangular) puts them in
+    line with the side walls of the tube, at the ends of each bolted face. Butt plate:
+    ``count`` per face (rectangular) or in all (round), equally spaced, on the smaller
+    tube over the offset. ``height`` is h_st from the tube face (0: the plate outstand,
+    up to its edge); ``length`` is L_st along the tube (0: h_st/tan 30°). Welds: fillet
+    on each side to the plate and to the tube (0: CJP groove weld)."""
+
+    thickness: float
+    Fy: float
+    FEXX: float
+    plate_weld: float = 0.0
+    member_weld: float = 0.0
+    height: float = 0.0
+    length: float = 0.0
+    between: bool = True
+    walls: bool = False
+    every: int = 1
+    count: int = 0
+
+
+@dataclass(frozen=True)
+class Rib:
+    """One stiffener: ``side`` "a" or "b"; root (y, z) on the outer face of its tube;
+    (uy, uz) the unit direction away from the tube in the cross-section plane (the
+    stiffener lies in the plane of the tube axis and that direction); ``height`` h_st
+    and ``length`` L_st."""
+
+    side: str
+    y: float
+    z: float
+    uy: float
+    uz: float
+    height: float
+    length: float
+
+
+@dataclass(frozen=True)
 class FlangeJoint:
     """Bolted end plates (R-1, C-1, C-2).
 
@@ -140,6 +184,7 @@ class FlangeJoint:
     pitch_z: float = 0.0
     slip_critical: bool = False
     slip_class: SlipClass = SlipClass.A
+    stiffeners: SpliceStiffeners | None = None
 
 
 @dataclass(frozen=True)
@@ -163,6 +208,7 @@ class ButtPlateJoint:
     weld_a: TubeWeld
     weld_b: TubeWeld
     depth: float = 0.0
+    stiffeners: SpliceStiffeners | None = None
 
 
 @dataclass(frozen=True)
@@ -410,6 +456,275 @@ def _side_geometry(s: HSSSplice, side: str) -> tuple[HSSShape, SplicePlate, Tube
     return tube, plate, weld, b
 
 
+# -- stiffeners -----------------------------------------------------------------------------
+TAN30 = math.tan(math.radians(30))
+
+
+def _stiffener_spec(s: HSSSplice) -> SpliceStiffeners | None:
+    if s.kind.flange and s.flange is not None:
+        return s.flange.stiffeners
+    if s.kind is HSSSpliceKind.BUTT_PLATE and s.butt is not None:
+        return s.butt.stiffeners
+    return None
+
+
+def _rib(side: str, y: float, z: float, uy: float, uz: float, outstand: float,
+         st: SpliceStiffeners) -> Rib:
+    h = st.height or outstand
+    return Rib(side, y, z, uy, uz, h, st.length or h / TAN30)
+
+
+def _flange_ribs(s: HSSSplice, side: str) -> list[Rib]:
+    fl = s.flange
+    assert fl is not None and fl.stiffeners is not None
+    st = fl.stiffeners
+    tube = s.tube_a if side == "a" else s.tube_b
+    out: list[Rib] = []
+    if s.kind is HSSSpliceKind.ROUND_FLANGE:
+        R, n = tube.d / 2, fl.count
+        if st.between:
+            for i in range(0, n, max(st.every, 1)):
+                th = 2 * math.pi * i / n  # midway between bolts i - 1 and i
+                out.append(_rib(side, R * math.cos(th), R * math.sin(th), math.cos(th),
+                                math.sin(th), fl.width / 2 - R, st))
+        return out
+    B, H, t = tube.bf, tube.d, tube.t
+    if fl.rows_y:  # bolted faces z = ±H/2, bolts along y
+        ys = [(i - (fl.rows_y - 1) / 2) * fl.pitch_y for i in range(fl.rows_y)]
+        pos = [(a + b) / 2 for a, b in itertools.pairwise(ys)] if st.between else []
+        pos += [-(B - t) / 2, (B - t) / 2] if st.walls else []
+        for sign in (1, -1):
+            out += [_rib(side, y, sign * H / 2, 0.0, sign, fl.depth / 2 - H / 2, st)
+                    for y in pos]
+    if fl.rows_z:  # bolted faces y = ±B/2, bolts along z
+        zs = [(j - (fl.rows_z - 1) / 2) * fl.pitch_z for j in range(fl.rows_z)]
+        pos = [(a + b) / 2 for a, b in itertools.pairwise(zs)] if st.between else []
+        pos += [-(H - t) / 2, (H - t) / 2] if st.walls else []
+        for sign in (1, -1):
+            out += [_rib(side, sign * B / 2, z, sign, 0.0, fl.width / 2 - B / 2, st)
+                    for z in pos]
+    return out
+
+
+def _butt_ribs(s: HSSSplice) -> list[Rib]:
+    bp = s.butt
+    assert bp is not None and bp.stiffeners is not None
+    st = bp.stiffeners
+    sa, sb = tube_section(s.tube_a), tube_section(s.tube_b)
+    side = "a" if sa.B * sa.H <= sb.B * sb.H else "b"  # the smaller tube, as in _offset
+    tube = s.tube_a if side == "a" else s.tube_b
+    other = s.tube_b if side == "a" else s.tube_a
+    k = max(st.count, 1)
+    out: list[Rib] = []
+    if tube.kind is HSSKind.ROUND:
+        R = tube.d / 2
+        for i in range(k):
+            th = 2 * math.pi * i / k
+            out.append(_rib(side, R * math.cos(th), R * math.sin(th), math.cos(th),
+                            math.sin(th), (other.d - tube.d) / 2, st))
+        return out
+    B, H = tube.bf, tube.d
+    for sign in (1, -1):
+        out += [_rib(side, -B / 2 + (j + 0.5) * B / k, sign * H / 2, 0.0, sign,
+                     (other.d - tube.d) / 2, st) for j in range(k)]
+        out += [_rib(side, sign * B / 2, -H / 2 + (j + 0.5) * H / k, sign, 0.0,
+                     (other.bf - tube.bf) / 2, st) for j in range(k)]
+    return out
+
+
+def stiffener_layout(s: HSSSplice) -> list[Rib]:
+    """The stiffeners of the splice (empty without them): on both tubes of a flange
+    splice, on the smaller tube of a butt plate."""
+    if _stiffener_spec(s) is None:
+        return []
+    if s.kind.flange:
+        return _flange_ribs(s, "a") + _flange_ribs(s, "b")
+    return _butt_ribs(s)
+
+
+@dataclass(frozen=True)
+class _Panel:
+    b: float
+    h: float
+    left: PanelSide
+    right: PanelSide
+
+
+def _panels(s: HSSSplice, side: str) -> list[_Panel]:
+    """The plate around each bolt of one flange, in the order of bolt_positions."""
+    fl = s.flange
+    assert fl is not None and fl.stiffeners is not None
+    tube = s.tube_a if side == "a" else s.tube_b
+    ts, db = fl.stiffeners.thickness, fl.bolt.diameter
+    ribs = [r for r in _flange_ribs(s, side)]
+    lines = _bolt_lines(s)
+    n = len(lines)
+    out: list[_Panel] = []
+    if s.kind is HSSSpliceKind.ROUND_FLANGE:
+        rb = s.tube_a.d / 2 + fl.b
+        b = rb - tube.d / 2
+        h = fl.width / 2 - tube.d / 2
+        angles = [math.atan2(r.z, r.y) for r in ribs if r.height >= b + db / 2]
+        half = math.pi * rb / n
+        for y, z, _ in lines:
+            phi = math.atan2(z, y)
+            ccw = [(a - phi) % (2 * math.pi) for a in angles]
+            cw = [(phi - a) % (2 * math.pi) for a in angles]
+            sides = []
+            for gaps in (cw, ccw):
+                g = min(gaps, default=math.inf) * rb
+                sides.append(PanelSide(g - ts / 2, True) if g <= 2 * half + 1e-6
+                             else PanelSide(half, False))
+            out.append(_Panel(b, h, sides[0], sides[1]))
+        return out
+    two = s.kind is HSSSpliceKind.FLANGE_TWO_SIDES
+    p_trib = 2 * (tube.bf + tube.d + math.pi * fl.b) / n
+    for y, z, line in lines:
+        if line == "y":
+            along, across, face = y, z, [r.y for r in ribs if r.uz * z > 0]
+            b = abs(z) - tube.d / 2
+            h = fl.depth / 2 - tube.d / 2
+            pitch, edge = fl.pitch_y, fl.width / 2
+            others = [yy for yy, zz, ln in lines if ln == "y" and zz * z > 0 and yy != y]
+        else:
+            along, across, face = z, y, [r.z for r in ribs if r.uy * y > 0]
+            b = abs(y) - tube.bf / 2
+            h = fl.width / 2 - tube.bf / 2
+            pitch, edge = fl.pitch_z, fl.depth / 2
+            others = [zz for yy, zz, ln in lines if ln == "z" and yy * y > 0 and zz != z]
+        del across, pitch
+        sides = []
+        for sgn in (-1, 1):
+            rib = [abs(p - along) for p in face if (p - along) * sgn > 0]
+            nxt = [abs(o - along) for o in others if (o - along) * sgn > 0]
+            if rib and (not nxt or min(rib) < min(nxt)):
+                sides.append(PanelSide(min(rib) - ts / 2, True))
+            elif nxt:
+                sides.append(PanelSide(min(nxt) / 2, False))
+            else:
+                sides.append(PanelSide(edge - abs(along) if two else p_trib / 2, False))
+        out.append(_Panel(b, h, sides[0], sides[1]))
+    return out
+
+
+def _stiffened_flange(s: HSSSplice, d: _BoltDemand, method: Method, combo: str
+                      ) -> list[CheckResult]:
+    """Bolt tension and plate yielding of a stiffened flange: the tee stub of Manual
+    Part 9 with the effective p/b' replaced by the yield-line parameter Y of the panel
+    of each bolt (program interpretation): t_c = √(4 T_c/(φ F_u Y)), Q = min(1, (t/t_c)²)
+    (α' = 0: no benefit of the prying lever), available tension Q T_c."""
+    fl = s.flange
+    assert fl is not None
+    Tc = bolts.bolt_tension_shear(fl.bolt, 0.0, d.v_max, method, combo=combo).capacity
+    db = fl.bolt.diameter
+    clause = (f"{MANUAL} Part 9, Eq. 9-30 with the yield-line parameter Y of the stiffened "
+              f"panel (program interpretation); {DG39} §3.4")
+    out: list[CheckResult] = []
+    for side in ("a", "b"):
+        plate = fl.plate_a if side == "a" else fl.plate_b
+        t, F = plate.thickness, plate.Fu
+        best: tuple[float, CheckResult] | None = None
+        for Ti, pn in zip(d.tensions, _panels(s, side), strict=True):
+            c = Calc(method, combo)
+            c.steps.extend(d.steps)
+            bp = c.step("b'", r"b - \frac{d_b}{2}", pn.b - db / 2, Kind.LENGTH,
+                        f"{MANUAL} Part 9, Eq. 9-24", b=(pn.b, Kind.LENGTH),
+                        d_b=(db, Kind.LENGTH))
+            c.step("h", "", pn.h, Kind.LENGTH, clause)
+            c.step("c_1", "rib" if pn.left.rib else "-", pn.left.distance, Kind.LENGTH, clause)
+            c.step("c_2", "rib" if pn.right.rib else "-", pn.right.distance, Kind.LENGTH,
+                   clause)
+            Y, mech = panel_yield_parameter(bp, pn.h, pn.left, pn.right)
+            Y = c.step("Y", mech, Y, clause=clause)
+            c.step("T_c", r"\phi F'_{nt} A_b", Tc, Kind.FORCE, f"{SPEC} §J3.7, §J3.8")
+            if method is Method.LRFD:
+                tc = c.step("t_c", r"\sqrt{\frac{4 T_c}{\phi_b F_u Y}}",
+                            math.sqrt(4 * Tc / (PLATE_FLEXURE.phi * F * Y)), Kind.THICKNESS, clause,
+                            F_u=(F, Kind.STRESS))
+            else:
+                tc = c.step("t_c", r"\sqrt{\frac{\Omega_b 4 T_c}{F_u Y}}",
+                            math.sqrt(PLATE_FLEXURE.omega * 4 * Tc / (F * Y)),
+                            Kind.THICKNESS, clause, F_u=(F, Kind.STRESS))
+            q = c.step("Q", r"\min\left[1, (t/t_c)^2\right]", min(1.0, (t / tc) ** 2),
+                       clause=clause, t=(t, Kind.THICKNESS))
+            cap = c.step("T_{avail}", "Q T_c", q * Tc, Kind.FORCE, clause)
+            r = c.result(f"{PREFIX}.stiffened_panel_{side}", clause, max(Ti, 0.0), cap,
+                         Kind.FORCE)
+            if best is None or r.ratio > best[0]:
+                best = (r.ratio, r)
+        assert best is not None
+        out.append(best[1])
+    return out
+
+
+def _rib_checks(s: HSSSplice, sec: dict[str, TubeSection], method: Method, combo: str
+                ) -> list[CheckResult]:
+    """Thickness, slenderness, length and welds of the stiffeners of each tube and the
+    shear of the tube wall beside them (they develop the stiffener: no force needed)."""
+    st = _stiffener_spec(s)
+    if st is None:
+        return []
+    out: list[CheckResult] = []
+    for side in ("a", "b"):
+        ribs = [r for r in stiffener_layout(s) if r.side == side]
+        if not ribs:
+            continue
+        tube = sec[side]
+        hst = max(r.height for r in ribs)
+        Lst = min(r.length for r in ribs)
+        ts = st.thickness
+        for check, key in (
+                (stiffener.stiffener_thickness(ts, st.Fy, tube.t, tube.Fy, method, combo, "t"),
+                 "thickness"),
+                (stiffener.stiffener_slenderness(hst, ts, st.Fy, method, combo), "slenderness"),
+                (stiffener.stiffener_length(hst, Lst, method, combo), "length"),
+                (stiffener.wall_shear(ts, st.Fy, tube.t, tube.Fy, method, combo),
+                 "wall_shear")):
+            out.append(_named(check, f"stiffener_{key}_{side}"))
+        if st.plate_weld > 0:
+            out.append(_named(stiffener.stiffener_weld_to_plate(
+                ts, st.Fy, st.plate_weld, st.FEXX, method, combo), f"stiffener_weld_plate_{side}"))
+        if st.member_weld > 0:
+            out.append(_named(stiffener.stiffener_weld_to_member(
+                ts, st.Fy, st.member_weld, st.FEXX, method, combo),
+                f"stiffener_weld_member_{side}"))
+    return out
+
+
+def _rib_details(s: HSSSplice) -> list[CheckResult]:
+    """Room for the nut between a stiffener and the bolt beside it (flanges)."""
+    fl = s.flange
+    if fl is None or fl.stiffeners is None:
+        return []
+    st = fl.stiffeners
+    nut = (1.5 * fl.bolt.diameter + INCH / 8) * 2 / math.sqrt(3)
+    out: list[CheckResult] = []
+    for side in ("a", "b"):
+        gaps = [p.distance for pn in _panels(s, side) for p in (pn.left, pn.right) if p.rib]
+        if not gaps:
+            continue
+        c = Calc(Method.LRFD)
+        clause = f"{MANUAL} Table 7-15; ASME B18.2.6 (heavy hex nut)"
+        need = c.step("c_{min}", r"w + \frac{W_{nut}}{\sqrt{3}}", st.member_weld + nut / 2,
+                      Kind.LENGTH, clause, w=(st.plate_weld, Kind.THICKNESS))
+        out.append(c.result(f"{PREFIX}.stiffener_nut_clearance_{side}", clause, need,
+                            min(gaps), Kind.LENGTH))
+    return out
+
+
+def _ribbed_strip(e: float, s: float) -> tuple[float, float]:
+    """Butt plate between stiffeners at clear spacing ``s``, loaded along the smaller
+    tube wall at ``e`` from the larger one and fixed along the larger wall and the
+    stiffeners: q_n = m_n [(s + 2x)/e + 4e/x]/(s - x), lowest over 0 < x ≤ s/2 (yield
+    lines from the corners at the larger wall to the wall line). Returns (e q_n/m_n, x)."""
+    best = (math.inf, 0.0)
+    for i in range(1, 201):
+        x = s / 2 * i / 200
+        best = min(best, (e * ((s + 2 * x) / e + 4 * e / x) / (s - x), x))
+    # never below the plain cantilever (the mechanism without stiffeners)
+    return max(best[0], 1.0), best[1]
+
+
 def _round_flange(s: HSSSplice, sec: dict[str, TubeSection], f: HSSForces, d: _BoltDemand,
                   method: Method, combo: str) -> list[CheckResult]:
     fl = s.flange
@@ -522,7 +837,10 @@ def _flange_checks(s: HSSSplice, sec: dict[str, TubeSection], f: HSSForces, meth
     out: list[CheckResult] = []
     shear = bolts.bolt_shear(fl.bolt, d.v_max, method, combo=combo)
     out.append(_named(shear, "bolts_shear", steps=d.steps + shear.steps))
-    if s.kind is HSSSpliceKind.ROUND_FLANGE:
+    if fl.stiffeners is not None:
+        out += _stiffened_flange(s, d, method, combo)
+        out += _rib_checks(s, sec, method, combo)
+    elif s.kind is HSSSpliceKind.ROUND_FLANGE:
         out += _round_flange(s, sec, f, d, method, combo)
     else:
         out += _rect_prying(s, d, method, combo)
@@ -692,6 +1010,15 @@ def _butt_checks(s: HSSSplice, sec: dict[str, TubeSection], f: HSSForces, method
     tp, Fy = bp.plate.thickness, bp.plate.Fy
     mn = c.step("m_n", r"F_y t_p^2/4", Fy * tp * tp / 4, Kind.FORCE, clause,
                 t_p=(tp, Kind.THICKNESS))
+    if bp.stiffeners is not None and not aligned:
+        clear = _rib_spacing(s)
+        k, x = _ribbed_strip(e, clear)
+        clause = (f"{SPEC} §J4.5 (plate between stiffeners, yield lines; program "
+                  "interpretation)")
+        c.step("s", "", clear, Kind.LENGTH, clause)
+        c.step("x", "", x, Kind.LENGTH, clause)
+        mn = c.step(r"m_n \psi", r"m_n e\,\frac{(s + 2x)/e + 4e/x}{s - x}", mn * k,
+                    Kind.FORCE, clause)
     cap = c.available(mn, PLATE_FLEXURE, Kind.FORCE, clause, "m_n")
     out.append(c.result(f"{PREFIX}.butt_plate_flexure", clause, q * e, cap, Kind.FORCE,
                         applicable=not aligned))
@@ -702,7 +1029,21 @@ def _butt_checks(s: HSSSplice, sec: dict[str, TubeSection], f: HSSForces, method
     cap = c.available(vn, PLATE_SHEAR, Kind.FORCE_PER_LENGTH, clause, "v_n")
     out.append(c.result(f"{PREFIX}.butt_plate_shear", clause, q, cap, Kind.FORCE_PER_LENGTH,
                         applicable=not aligned))
+    if not aligned:
+        out += _rib_checks(s, sec, method, combo)
     return out
+
+
+def _rib_spacing(s: HSSSplice) -> float:
+    """Clear distance between neighbouring stiffeners of a butt plate along the wall."""
+    ribs = _butt_ribs(s)
+    bp = s.butt
+    assert bp is not None and bp.stiffeners is not None
+    ts, k = bp.stiffeners.thickness, max(bp.stiffeners.count, 1)
+    tube = s.tube_a if ribs[0].side == "a" else s.tube_b
+    if tube.kind is HSSKind.ROUND:
+        return math.pi * tube.d / k - ts
+    return min(tube.bf, tube.d) / k - ts
 
 
 def _butt_details(s: HSSSplice) -> list[CheckResult]:
@@ -946,7 +1287,7 @@ def detailing_checks(s: HSSSplice) -> list[CheckResult]:
     """Load-independent checks: bolt spacing and edges, nut clearance, weld sizes and
     fit."""
     if s.kind.flange:
-        return _flange_details(s)
+        return _flange_details(s) + _rib_details(s)
     if s.kind is HSSSpliceKind.GROOVE:
         return _groove_details(s)
     if s.kind is HSSSpliceKind.BUTT_PLATE:
