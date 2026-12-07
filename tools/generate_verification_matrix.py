@@ -200,6 +200,17 @@ ANGLE_INDEPENDENT = (
     "h_block_shear_a", "h_block_shear_b", "v_element_tension_rupture",
     "h_element_tension_rupture", "h_element_interaction", "v_element_compression")
 
+HSS_TEST = "tests/splice/test_hss.py"
+HSS_REFERENCE = "AISC DG24 2.ª ed., ejemplos 7.2, 7.3 y 7.4"
+_HSS_PARTIAL = ("sin ejemplo publicado del empalme completo con momento: bridas con "
+                "momento, dos lados, soldadura directa, placa intermedia y placa en cruz "
+                "por comportamiento y cálculo manual")
+HSS_VALIDATED = (
+    "round_plate_a", "round_plate_b", "bolts_tension", "weld_a_develops_wall",
+    "weld_b_develops_wall", "prying_a", "prying_b", "prying_limit_a", "prying_limit_b",
+    "tributary_a", "tributary_b", "weld_a", "weld_b", "tube_a_net_rupture",
+    "tube_b_net_rupture", "through_plate_weld_a", "through_plate_weld_b")
+
 NO_APLICA = {"shear_connection.axial_compression", "shear_connection.axial_unsupported"}
 
 CROSS = "docs/verificacion/calculos/placa_extendida_viga_destajada.py"
@@ -342,6 +353,9 @@ def status_of(check_id: str, family: str) -> str:
         return "no aplica"
     if check_id in DIFFERENCE:
         return "diferencia aceptada"
+    if check_id.startswith("hss_splice.") and check_id.removeprefix(
+            "hss_splice.") in HSS_VALIDATED:
+        return "validado"
     if check_id in PARTIAL or family in {"empalmes", "apoyo_armadura"}:
         return "parcial"
     if family in {"pernos", "soldaduras", "elementos", "fuerzas_concentradas"}:
@@ -380,8 +394,10 @@ def main() -> int:
         family = family_of(section)
         status = status_of(check_id, family)
         angle = check_id.startswith("angle_splice.")
+        hss = check_id.startswith("hss_splice.")
         note = DIFFERENCE.get(check_id) or PARTIAL.get(check_id) or (
-            _ANGLE_PARTIAL if angle else _SPLICE_PARTIAL if family == "empalmes" else None)
+            None if status == "validado" else _ANGLE_PARTIAL if angle else _HSS_PARTIAL
+            if hss else _SPLICE_PARTIAL if family == "empalmes" else None)
         if note:
             description = f"{description} ({note})"
         notes = NOTES.get(check_id, "")
@@ -393,12 +409,13 @@ def main() -> int:
             "familia": family,
             "clausula": clause,
             "formula": description,
-            "referencia_publicada": REFERENCE.get(family, "—"),
-            "test": ANGLE_TEST if angle else TEST_OVERRIDE.get(check_id,
-                                                               TEST.get(family, "—")),
+            "referencia_publicada": HSS_REFERENCE if hss else REFERENCE.get(family, "—"),
+            "test": ANGLE_TEST if angle else HSS_TEST if hss else TEST_OVERRIDE.get(
+                check_id, TEST.get(family, "—")),
             "calculo_independiente": INDEPENDENT.get(check_id) or (
                 ANGLE_TEST if angle and check_id.removeprefix("angle_splice.")
                 in ANGLE_INDEPENDENT else None) or (
+                HSS_TEST if hss else None) or (
                 SPLICE_CALC if check_id.removeprefix("splice.") in SPLICE_INDEPENDENT
                 and check_id.startswith("splice.") else "pendiente"),
             "software_externo": "pendiente",

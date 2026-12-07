@@ -529,6 +529,57 @@ Reparto de fuerzas (`leg_forces`, elástico sobre la sección del miembro en la 
 
 No se verifican: el miembro a compresión ni a flexión (diseño del miembro), la torsión, el corte perpendicular al ala en L-1 (se toma nulo), la holgura de llave dentro de la separación del 2L ni el tresbolillo (las líneas se suponen alineadas).
 
+## Empalmes de HSS (`connections/splice/hss.py`)
+
+Empalmes de dos tramos de HSS redondo, rectangular o cuadrado, de viga o de columna (F7d, AISC 360-22 Capítulos D, E, F, G, H, J y K; AISC Design Guide 24, 2.ª ed.). Solo en el motor (`HSSSplice`, `HSSSpliceKind`, `FlangeJoint`, `GrooveJoint`, `ButtPlateJoint`, `ThroughPlateJoint`, `SplicePlate`, `TubeWeld`, `HSSForces`, `bolt_positions`, `check_hss_splice`, `check_hss_splice_envelope`, `detailing_checks`); se usa desde OpenFEMConex y todavía no tiene bloque en el proyecto `.ocnx`. Los dos tramos (`tube_a`, inferior o izquierdo, y `tube_b`) pueden tener distinto tamaño y espesor; el espesor `t` del `HSSShape` es el de diseño. Toda configuración toma N en tracción y en compresión, V_y, V_z, la torsión T, M_y y M_z (`HSSForces`; x a lo largo del miembro, y según el ancho B, z según la altura H; M_y tracciona +z y M_z tracciona +y). Configuraciones (`HSSSpliceKind`):
+
+- **R-1** (`round_flange`): bridas circulares soldadas a los tubos y apernadas entre sí, pernos equiespaciados en un círculo (DG24 §7.3.1).
+- **C-1** (`flange_two_sides`) y **C-2** (`flange_four_sides`): bridas rectangulares con pernos en dos o en cuatro lados (DG24 §7.3.3 y §7.3.2). `rows_y` pernos en cada línea z = ±(H_a/2 + b) y `rows_z` en cada línea y = ±(B_a/2 + b).
+- **W-1** (`groove`): soldadura directa CJP o PJP con respaldo.
+- **P-1** (`butt_plate`): una placa entre los tubos, cada tubo soldado con filete a ella (cambio de sección en columnas).
+- **K-1** (`through_plate`): una placa ranurada en los dos tubos (o dos en cruz, `cross_width`) soldada con filetes a sus paredes; la placa cruza la separación entre extremos.
+
+Bridas: la tracción de cada perno sale del método elástico con las placas en contacto donde se aprietan (Manual Parte 7 extendido a dos ejes, `kernel/hss_flange.bolt_tensions`: pernos como resortes solo a tracción y celdas de contacto solo a compresión, plano de deformaciones); la compresión pasa por contacto. Palanca según DG24: en la brida circular, plastificación de la placa con P_eq = n T_max (Ec. 7-9, F_u, φ = 0,75) y tracción del perno k_p T_max con k_p = 1 − 1/f_3 + 1/(f_3 ln(r_1/r_2)) (Ec. 7-10); en las rectangulares, el modelo de la Parte 9 con la longitud tributaria de Thornton p = 2(B + H + πb)/n, b' = b − d_b/2 y F_u en cuatro lados, o p = ancho de la placa a lo largo de la línea / pernos de la línea, b' = b − d_b/2 + t y F_y en dos lados. DG24 desarrolla estos métodos para tracción axial; con momento se aplican al perno más cargado, fuera del rango validado de la guía (lo confirma el modelo de elementos finitos de OpenFEMConex). El corte y la torsión van a los pernos por el método elástico. Las soldaduras tubo-placa toman la tensión elástica de línea N/L + M c/I con V/L y T r/J (k_ds solo en tubos redondos, como DG24 Ej. 7.3; en rectangulares L_w = 2(B + H), como Ej. 7.4); con `finished_ends` el tubo apoya en la placa y la soldadura solo toma la tracción.
+
+Soldadura directa: la CJP desarrolla el metal base y gobiernan las verificaciones de sección de los tubos; la PJP toma la fuerza de pared por unidad de longitud σ_max t con el corte V/L_alma y T/(2A_0) sobre la garganta efectiva. Placa intermedia: si las paredes no coinciden, la placa lleva la fuerza de pared del tubo menor como voladizo sobre el desfase entre ejes de pared. Placa pasante: las placas toman N, los momentos (más V g/2 al final de la separación), V y T; sus soldaduras son un grupo de líneas (cuatro por placa y tubo, en la cara exterior de cada pared) con el método elástico; el tubo se verifica a rotura en la sección ranurada con U de la Tabla D3.1 (caso 5: [1 + (x̄/l)^3,2]^−10 con x̄ = R sen θ/θ − t_p/2, R = D/2, como DG24 Ej. 7.2; caso 6: 1 − x̄/l con x̄ del centroide de media sección; U = 1,0 con dos placas en cruz) y la fuerza equivalente σ_max A_g.
+
+La sección de ambos tubos en la junta se verifica con resistencias de sección (pandeo local, sin pandeo del miembro): axial (§D2; §E7 con áreas efectivas, L_c = 0), flexión (§F7.1 a §F7.3 y §F8), corte (§G4 con k_v = 5 y §G5 sin el término de longitud), torsión (§H3.1 sin el término de longitud) e interacción de §H1.1, o la Ec. H3-6 cuando T_r > 0,2 T_c (`kernel/hss_section.py`; propiedades por la línea media con esquinas de radio exterior 2t, como las tablas del Manual).
+
+| `id` | Verificación | Norma |
+|---|---|---|
+| `hss_splice.tube_a_section`, `hss_splice.tube_b_section` | Sección de cada tubo en la junta con N, V, T y M (resistencias de sección, interacción H1-1 o H3-6) | §D2, §E7, §F7, §F8, §G4, §G5, §H1.1, §H3 |
+| `hss_splice.bolts_shear` | Corte del perno más cargado (elástico con V_y, V_z y T) frente a φF_nv A_b | §J3.7; Manual Parte 7 |
+| `hss_splice.bolts_tension` | R-1: tracción con palanca k_p T_max frente a F'_nt A_b reducida por el corte | DG24 §7.3.1, Ec. 7-10; §J3.7, §J3.8 |
+| `hss_splice.round_plate_a`, `hss_splice.round_plate_b` | R-1: plastificación de la brida, n T_max frente a 0,5 F_up t_p² π f_3 (φ = 0,75, Ω = 2,00) | DG24 §7.3.1, Ec. 7-9 a 7-16 |
+| `hss_splice.prying_a`, `hss_splice.prying_b` | C-1 y C-2: tracción del perno más cargado de cada línea frente a Q T_c (T_c con el corte, §J3.8) | DG24 §7.3.2, §7.3.3; Manual Parte 9, Ec. 9-23 a 9-40 |
+| `hss_splice.prying_limit_a`, `hss_splice.prying_limit_b` | α' ≤ 1,5 (relación de palanca hasta 50 %) | DG24 §7.3.2 |
+| `hss_splice.tributary_a`, `hss_splice.tributary_b` | C-2: p ≤ p_max = 4√(b'(a + b)) | DG24 Ec. 7-18 |
+| `hss_splice.slip` | Con `slip_critical`: corte del perno más cargado frente a φR_n con k_sc por su tracción | §J3.9, §J3.10 |
+| `hss_splice.bolts_bearing_a`, `hss_splice.bolts_bearing_b` | Aplastamiento y desgarro en cada brida con el corte del perno más cargado | §J3.11 |
+| `hss_splice.weld_a`, `hss_splice.weld_b` | Soldadura de cada tubo a su placa (bridas y placa intermedia): tensión elástica de línea | §J2.4; Manual Parte 8 |
+| `hss_splice.weld_a_develops_wall`, `hss_splice.weld_b_develops_wall` | R-1: la soldadura desarrolla φF_y A_g de la pared (k_ds = 1,5) | DG24 §7.3.1 |
+| `hss_splice.weld_a_min_size`, `hss_splice.weld_b_min_size` | Tamaño mínimo del filete | §J2.2b, Tabla J2.4 |
+| `hss_splice.bolts_min_spacing`, `hss_splice.bolts_max_spacing`, `hss_splice.bolts_min_edge` | Separación mínima y máxima de los pernos y distancia mínima al borde de la brida | §J3.3, §J3.4, §J3.5 |
+| `hss_splice.nut_clearance_a`, `hss_splice.nut_clearance_b` | b ≥ w + mitad de la tuerca entre vértices (tuerca hexagonal pesada) | Manual Tabla 7-15; ASME B18.2.6 |
+| `hss_splice.bolts_within_corners` | C-1 y C-2: ningún perno más allá de las esquinas del tubo menor | DG24 §7.3.2, §7.3.3 |
+| `hss_splice.pjp_weld` | W-1 PJP: σ_max t y el corte frente a 0,60 F_EXX E (φ = 0,80 sin corte, 0,75 con corte) | §J2.4, Tabla J2.5 |
+| `hss_splice.pjp_min_throat` | W-1 PJP: garganta efectiva mínima | §J2.1b, Tabla J2.3 |
+| `hss_splice.groove_alignment` | W-1: desfase de paredes ≤ mín(0,1 t; 1/8 in) | AWS D1.1 (alineación) |
+| `hss_splice.groove_transition` | W-1: diferencia de espesores de más de 1/8 in sin transición 1:2,5 | AWS D1.1 |
+| `hss_splice.butt_plate_flexure`, `hss_splice.butt_plate_shear` | P-1 con paredes desfasadas: q e frente a φF_y t_p²/4 y q frente a φ0,6 F_y t_p, q = máx\|σ\| t del tubo menor | §J4.5, §J4.2(a) (franja en voladizo) |
+| `hss_splice.butt_plate_size` | P-1: placa ≥ tubo mayor + 2w en cada dirección | geometría |
+| `hss_splice.through_plate_interaction` | K-1: placas en la separación con N y M (+ V g/2), compresión con K = 0,65 en la separación | §J4.1, §J4.4, §J4.5, §H1.1 |
+| `hss_splice.through_plate_shear` | K-1: V/V_c + T/T_c de las placas (corte 0,6 F_y A, torsión de Saint-Venant) | §J4.2(a) |
+| `hss_splice.through_plate_weld_a`, `hss_splice.through_plate_weld_b` | K-1: grupo de líneas de filete en cada tubo, método elástico | §J2.4; Manual Parte 8 |
+| `hss_splice.tube_a_base_metal`, `hss_splice.tube_b_base_metal` | K-1: metal base del tubo por línea de soldadura, φ0,6 F_u t | §J4.2(b); DG24 §7.2 |
+| `hss_splice.through_plate_a_base_metal`, `hss_splice.through_plate_b_base_metal` | K-1: metal base de la placa, φ0,6 F_u t_p/2 por línea | §J4.2(b) |
+| `hss_splice.tube_a_net_rupture`, `hss_splice.tube_b_net_rupture` | K-1: rotura del tubo en la sección ranurada, σ_max A_g frente a φF_u U A_n | §D2(b), §D3, Tabla D3.1 casos 5 y 6 |
+| `hss_splice.through_plate_weld_a_min_size`, `hss_splice.through_plate_weld_b_min_size`, `hss_splice.through_plate_weld_a_min_length`, `hss_splice.through_plate_weld_b_min_length` | K-1: tamaño y longitud mínimos de los filetes | §J2.2b |
+| `hss_splice.through_plate_weld_length_a`, `hss_splice.through_plate_weld_length_b` | K-1 con una placa: l ≥ D (redondo) o l ≥ H (rectangular) para el rezago de cortante | Tabla D3.1, casos 5 y 6 |
+| `hss_splice.through_plate_width`, `hss_splice.through_plate_cross_width` | K-1: las placas cruzan todo el tubo | geometría |
+
+No se verifican: el pandeo del miembro (análisis global), la flexión local de las paredes del tubo mayor bajo la placa intermedia (se supone que la placa reparte en la línea de pared), el desgarro laminar de la placa intermedia, la palanca de bridas con momento dentro del rango de la DG24 (se aplica al perno más cargado) y la variante de K-1 con cubreplacas apernadas.
+
 ## Apoyo de armadura (`connections/truss/support.py`)
 
 Apoyo apernado de una armadura en una columna HSS o W (Manual 16.ª ed., Parte 13, conexiones de apoyo de armaduras). Las barras de la armadura (cuerdas, montante, diagonal) se sueldan a una placa de armadura, que se apernan a una placa de columna soldada a la cara de la HSS con atiezadores triangulares entre las filas de pernos. Solo en el motor (`TrussSupport`, `check_truss_support`, `check_truss_support_envelope`, `detailing_checks`); se usa desde OpenFEMConex y todavía no tiene bloque en el proyecto `.ocnx`. Las fuerzas se dan por barra (N, V_y, V_z, M_x, M_y, M_z en el extremo, ejes x saliendo de la columna, z hacia arriba) y se reducen al centro de la placa (`resultant`); también se puede dar la resultante. La tracción de cada fila de pernos se obtiene con el eje neutro elástico del grupo y la zona comprimida de la placa (`kernel/bolt_normal.py`, Manual Parte 7, caso II); el momento fuera del plano se reparte entre las columnas de pernos. Sin atiezadores, la placa se verifica como T-stub de la Parte 9 con ancho igual al paso. En una columna W (`WColumnSide`) no hay placa de columna: la placa de armadura se aperna al ala (`TrussSupport.column_face`) y las verificaciones de la columna son las del alma (§J10.2, §J10.3) en lugar de las de la HSS.
