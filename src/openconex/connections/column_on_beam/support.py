@@ -311,9 +311,11 @@ class ColumnBaseForces:
 
 @dataclass(frozen=True)
 class BeamForces:
-    """Strong-axis moment of the beam at the column (C_r of §J10.4)."""
+    """Strong-axis moment of the beam at the column (C_r of §J10.4) and, for an HSS
+    beam, its axial force (tension positive; Q_f of §K1.3)."""
 
     M: float = 0.0
+    N: float = 0.0
 
 
 @dataclass(frozen=True)

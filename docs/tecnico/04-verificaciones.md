@@ -705,6 +705,33 @@ Recorrido de la carga: la columna pasa a la placa por un grupo de soldaduras sob
 
 En A-4, las verificaciones de la unión inferior llevan el id `column_on_beam.lower.<clave>` con el mismo título. Los pernos deben quedar fuera de la huella de la columna a lo largo de la viga y al menos dos columnas de pernos cruzan la viga. No se verifican: la viga completa (flexión, corte y pandeo lateral-torsional fuera de la zona), la columna como barra, la interacción del alma con el corte y el momento de la viga, y la holgura de llave para apretar los pernos junto al alma.
 
+### Viga HSS (B-1, `connections/column_on_beam/hss_beam.py`)
+
+Columna W o HSS (rectangular, cuadrada o redonda) sobre la cara superior de una viga HSS rectangular o cuadrada (`ColumnOnHSSBeam`, `HSSBeamSide`, `check_column_on_hss_beam`, `check_column_on_hss_beam_envelope`, `hss_beam_detailing_checks`). La columna se suelda directamente al tubo o a una placa (`CapPlate`) soldada al tubo; no hay pernos (no hay acceso al interior). Mismos ejes y fuerzas que A-1 a A-4; `BeamForces` agrega la fuerza axial de la viga `N` para Q_f. La columna es la rama de una unión en T con huella equivalente B_b × H_b: la de la columna soldada directamente; con placa, la huella de la columna repartida 1:1 en el espesor de la placa, hasta la placa y el ancho del tubo. Una columna W es una rama rectangular de la misma huella; una redonda, una cuadrada de lado D con las resistencias de la cara multiplicadas por π/4 (CIDECT DG3, ramas CHS sobre cordón RHS). Q_f (§K1.3) con la cara siempre comprimida y U del momento y la fuerza axial de la viga. La 360-22 ya no trae en la Tabla K3.2 la unión en T de HSS rectangular con carga axial (Nota de Usuario de la Tabla K3.1A: Capítulo J y Parte 9 del Manual) y en la Tabla K4.2 deja solo las Ec. K4-6 a K4-8. La plastificación de la cara, el punzonamiento y la fluencia local de la rama usan las ecuaciones de las Tablas K3.2 y K4.2 de la 360-16, que son los modelos de líneas de fluencia, punzonamiento y sección eficaz de la Tabla C-K1.1 del Comentario de la 360-22; las paredes laterales con N, §J10.2 y §J10.3 con dos almas, k = 1,5t y d = H − 3t (Comentario §J10). Para 0,85 < β < 1 la plastificación se interpola entre β = 0,85 y la fluencia de las paredes laterales en β = 1 (CIDECT DG3). La columna inclinada (OpenFEMConex) entra con la huella del corte; la sección verdadera y sen θ (`true_column`, `branch_sin`) solo entran en la fluencia local de la rama.
+
+| `id` | Verificación | Norma |
+|---|---|---|
+| `column_on_beam.chord_plastification` | Plastificación de la cara, F_y t² [2η/(1 − β) + 4/√(1 − β)] Q_f, β ≤ 0,85 (interpolada hasta β < 1), φ = 1,00 | Coment. Tabla C-K1.1 (360-16 Tabla K3.2); CIDECT DG3 |
+| `column_on_beam.chord_punching` | Punzonamiento de la cara, 0,6 F_y t B (2η + 2β_eop), β_eop = 5β/γ ≤ β, si 0,85 < β ≤ 1 − 1/γ (o B/t < 10), φ = 0,95 | Coment. Tabla C-K1.1 (360-16 Tabla K3.2); Ec. K1-2 |
+| `column_on_beam.chord_sidewall_yielding` | Fluencia de las paredes laterales, 2 F_y t (5k + H_b), k = 1,5t (2,5k a menos de H del extremo), si β > 0,85 | §J10.2, Ec. J10-2/J10-3 (Coment. §K1.2, §J10) |
+| `column_on_beam.chord_sidewall_crippling` | Aplastamiento de las paredes laterales con N en compresión, 1,6 t² [1 + 3H_b/(H − 3t)] √(E F_y) Q_f, si β > 0,85 | §J10.3, Ec. J10-4 (Coment. §K1.2, §J10) |
+| `column_on_beam.branch_yielding` | Fluencia local de la columna por reparto desigual, F_yb A_e con las paredes a lo largo de la viga en los bordes de la huella y b_eoi (Ec. K1-1) de las que cruzan la viga; demanda N/sen θ; si β > 0,85 y sin placa | Coment. Tabla C-K1.1 (360-16 Tabla K3.2) |
+| `column_on_beam.chord_plastification_ip` | M_y: plastificación de la cara, F_y t² H_b [1/(2η) + 2/√(1 − β) + η/(1 − β)] Q_f, β ≤ 0,85 | Coment. Tabla C-K1.1 (360-16 Tabla K4.2) |
+| `column_on_beam.chord_sidewall_ip` | M_y: fluencia de las paredes laterales, 0,5 F_y t (H_b + 5t)², β > 0,85 | Tabla K4.2, Ec. K4-8 |
+| `column_on_beam.branch_yielding_ip` | M_y: fluencia local de la columna, F_yb Z_e con la misma sección eficaz, β > 0,85 y sin placa | Coment. Tabla C-K1.1 (360-16 Tabla K4.2) |
+| `column_on_beam.chord_plastification_op` | M_x: plastificación de la cara, F_y t² [0,5 H_b (1 + β)/(1 − β) + √(2 B B_b (1 + β)/(1 − β))] Q_f, β ≤ 0,85 | Coment. Tabla C-K1.1 (360-16 Tabla K4.2) |
+| `column_on_beam.chord_sidewall_op` | M_x: fluencia de las paredes laterales, F_y t (B − t)(H_b + 5t), β > 0,85 | Tabla K4.2, Ec. K4-6 |
+| `column_on_beam.chord_distortion` | M_x: distorsión del tubo, 2 F_y t [H_b t + √(B H t (B + H))], φ = 0,95 | Tabla K4.2, Ec. K4-7 |
+| `column_on_beam.branch_yielding_op` | M_x: fluencia local de la columna, F_yb Z_e, β > 0,85 y sin placa | Coment. Tabla C-K1.1 (360-16 Tabla K4.2) |
+| `column_on_beam.chord_interaction` | P_r/P_c + M_ip/M_c,ip + M_op/M_c,op ≤ 1,0 con las menores resistencias aplicables | §K4, Ec. K4-9 (HSS rectangular) |
+| `column_on_beam.hss_beam_section` | Sección de la viga en la unión: M_b + M_y/2, corte N/2 y V_y/2, axial N_b ± V_x/2 y torsión completa T_b = M_x − (H/2) V_y (`hss_section.section_interaction`) | §H1.1, §H3.2 |
+| `column_on_beam.plate_weld` | Placa al tubo: filetes en los bordes sobre la parte plana de la cara (B − 4t) y biseles abocinados en las esquinas cuando la placa llega a ellas (t_e = 5/16 · 2t); método elástico, cada punto con su garganta | §J2.4; Tabla J2.2 |
+| `column_on_beam.hss_applicability` | Límites de las Tablas K3.2A y K4.2A: B/t y H/t ≤ 35, 0,5 ≤ H/B ≤ 2, β ≥ 0,25, F_y ≤ 52 ksi, F_y/F_u ≤ 0,8 (salvo A500), y en columna HSS rectangular soldada directamente 0,5 ≤ H_b/B_b ≤ 2 y B_b/t_b ≤ 35; valor = mayor cociente | §K1.3, Tablas K3.2A y K4.2A |
+| `column_on_beam.hss_end_distance` | Con `end_distance`: H_b/2 + B(1 − β) ≤ distancia al extremo | §K1, Ec. K1-7 |
+| `column_on_beam.footprint_on_face` | Columna soldada directamente: su ancho cabe en el tubo | geometría |
+
+`column_on_beam.column_weld` usa, con la columna HSS rectangular soldada directamente al tubo, el largo eficaz de §K5 (2H_b + 2b_eoi); W y redondas, el contorno completo. `column_on_beam.plate_overhang` aplica cuando la columna sobresale del ancho del tubo. No se verifican: la viga fuera de la unión ni el pandeo de la columna.
+
 ## Paredes de HSS (`kernel/hss.py`, `kernel/yield_line.py`, AISC 360-22 Cap. K)
 
 Fuerzas concentradas sobre una pared de HSS rectangular. Q_f según §K1.3 (Ec. K1-3/K1-4, U de la Ec. K1-6 con F_c = F_y en LRFD y 0,6 F_y en ASD). §K2.3 remite las fuerzas en las paredes laterales al Capítulo J (§J10) con t_w = t, d = H − 3t y dos paredes; la fuerza de pernos en tracción sobre la pared se trata por análisis racional (§J3.13) con la línea de fluencia de la Ec. K2-13 de AISC 360-10.
