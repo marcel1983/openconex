@@ -14,6 +14,7 @@ from openconex.kernel.local import (
     web_compression_buckling,
     web_local_crippling,
     web_local_yielding,
+    web_sidesway_buckling,
 )
 from openconex.units import Kind, from_internal, to_internal
 
@@ -84,3 +85,44 @@ def test_panel_zone():
     assert kips(inel.capacity) == pytest.approx(0.9 * base * extra, rel=1e-6)
     with pytest.raises(ValueError):
         panel_zone_shear(W14X90, 0.0, 0.0, LRFD, inelastic=True)
+
+
+W18X50 = IShape(name="W18X50", d=inch(18.0), bf=inch(7.50), tf=inch(0.570), tw=inch(0.355),
+                k_des=inch(0.972))
+
+
+def _sidesway_hand(l_in, restrained, cr=960000.0):
+    """Eq. J10-6 / J10-7 by hand for the W18x50 in kip-in, h = d - 2k_des."""
+    h = 18.0 - 2 * 0.972
+    ratio = (h / 0.355) / (l_in / 7.50)
+    base = cr * 0.355**3 * 0.570 / h**2
+    return ratio, base * (1 + 0.4 * ratio**3) if restrained else base * 0.4 * ratio**3
+
+
+def test_web_sidesway_buckling_restrained_flange():
+    ratio, rn = _sidesway_hand(180.0, True)
+    assert ratio < 2.3
+    r = web_sidesway_buckling(W18X50, inch(180.0), 0.0, LRFD)
+    assert r.applicable
+    assert kips(r.capacity) == pytest.approx(0.85 * rn, rel=1e-3)
+    assert kips(web_sidesway_buckling(W18X50, inch(180.0), 0.0, ASD).capacity) == \
+        pytest.approx(rn / 1.76, rel=1e-3)
+    # |M_r| >= M_y halves C_r
+    half = web_sidesway_buckling(W18X50, inch(180.0), 0.0, LRFD, yielded=True)
+    assert half.capacity == pytest.approx(r.capacity / 2, rel=1e-6)
+
+
+def test_web_sidesway_buckling_unrestrained_flange():
+    ratio, rn = _sidesway_hand(240.0, False)
+    assert ratio < 1.7
+    r = web_sidesway_buckling(W18X50, inch(240.0), 0.0, LRFD, flange_restrained=False)
+    assert kips(r.capacity) == pytest.approx(0.85 * rn, rel=1e-3)
+
+
+def test_web_sidesway_buckling_does_not_apply_beyond_the_limits():
+    # short unbraced length: (h/tw)/(l/bf) above 2.3 (restrained) and 1.7 (free)
+    assert _sidesway_hand(36.0, True)[0] > 2.3
+    assert not web_sidesway_buckling(W18X50, inch(36.0), 1.0, LRFD).applicable
+    assert _sidesway_hand(60.0, False)[0] > 1.7
+    assert not web_sidesway_buckling(W18X50, inch(60.0), 1.0, LRFD,
+                                     flange_restrained=False).applicable

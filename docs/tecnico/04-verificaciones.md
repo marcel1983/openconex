@@ -627,6 +627,44 @@ Apoyo apernado de una armadura en una columna HSS o W (Manual 16.ª ed., Parte 1
 
 La verificación de la columna completa (fuerza axial y flexión de la HSS) es solo informativa: `ColumnForces` corrige Q_f, pero no se verifica la barra. No se verifican: el bloque de corte de la placa de armadura alrededor de las soldaduras de las barras ni las barras fuera de la zona de conexión.
 
+## Columna sobre viga (`connections/column_on_beam/support.py`)
+
+Columna W o HSS (rectangular, cuadrada o redonda) apoyada sobre el ala superior de una viga W. Solo en el motor (`ColumnOnBeam`, `check_column_on_beam`, `check_column_on_beam_envelope`, `detailing_checks`); se usa desde OpenFEMConex y todavía no tiene bloque en el proyecto `.ocnx`. Configuraciones: A-1 columna soldada a una placa base apernada al ala, A-2 la misma con rigidizadores de apoyo a ambos lados del alma (`BearingStiffeners`, un par bajo cada cara de la columna que cruza la viga o un par bajo el eje), A-3 columna soldada directamente al ala, A-4 viga entre una columna arriba y otra abajo (`through=True`, mismo detalle en las dos alas, columna inferior opcional `lower_column`). La columna puede girar 90° (`ColumnSection.web_along_beam`) y quedar desplazada del alma (`eccentricity`). Ejes: x a lo largo de la viga, y transversal, z hacia arriba; las fuerzas de la columna (`ColumnBaseForces`: N en tracción positiva, V_x, V_y, M_x alrededor del eje de la viga, M_y en el plano de la viga, T) se dan en la cara superior de la placa y se trasladan a la cara de contacto. La columna inclinada es una fase posterior.
+
+Recorrido de la carga: la columna pasa a la placa por un grupo de soldaduras sobre su contorno (método elástico, k_ds = 1); con extremo fresado (`milled`, §J1.4 y §M2.6) la compresión pasa por contacto y la soldadura solo toma tracción. La placa pasa a la viga por los pernos: tracción con el eje neutro elástico a lo largo de la viga (Manual Parte 7, `kernel/bolt_normal.py`) con ancho de contacto igual al solape de placa y ala, y M_x repartido elásticamente entre las columnas de pernos; palanca en la placa (T-stub desde la cara de la columna, ancho por perno = ancho de placa/columnas) y en el ala de la viga (T-stub desde la cara del alma, ancho por perno = paso o largo de placa/filas). La compresión llega al alma con l_b = mín(largo de contacto, L_c + 2t_p), o L_c con la columna soldada directamente (presión lineal sobre la huella, `_line_load`). Con rigidizadores, las verificaciones del alma sin rigidizar pasan a no aplicables y los rigidizadores toman toda la compresión de su lado.
+
+| `id` | Verificación | Norma |
+|---|---|---|
+| `column_on_beam.bolt_tension` | Tracción del perno más cargado (eje neutro elástico más M_x entre columnas de pernos) | §J3.7, Ec. J3-1; Manual Parte 7 |
+| `column_on_beam.bolt_shear` | Corte del perno: V_x y V_y repartidos por igual más la torsión T (elástico) | §J3.7, Ec. J3-1 |
+| `column_on_beam.bolt_combined` | Interacción tracción y corte, F'_nt | §J3.8 |
+| `column_on_beam.bolt_slip` | Deslizamiento con reducción por tracción (si es de deslizamiento crítico) | §J3.9, §J3.10 |
+| `column_on_beam.plate_prying` | Placa base: tracción con efecto palanca, b = distancia de la fila de pernos a la cara de la columna | Manual Parte 9 |
+| `column_on_beam.flange_prying` | Ala de la viga: tracción con efecto palanca, b = distancia del perno a la cara del alma | Manual Parte 9 |
+| `column_on_beam.plate_bearing`, `column_on_beam.plate_tearout` | Aplastamiento y desgarro en los agujeros de la placa | §J3.11 |
+| `column_on_beam.flange_bearing`, `column_on_beam.flange_tearout` | Aplastamiento y desgarro en los agujeros del ala | §J3.11 |
+| `column_on_beam.flange_local_bending` | Flexión local del ala bajo la tracción total de los pernos (o de la soldadura en A-3); mitad cerca del extremo | §J10.1 |
+| `column_on_beam.web_tension` | Fluencia local del alma bajo la tracción, l_b = tramo de filas en tracción | §J10.2 |
+| `column_on_beam.plate_overhang` | Placa en voladizo desde el borde del ala bajo la parte de la columna que queda fuera del ancho del ala: M = σ_c Σ A_o e_o con σ_c = N_c/A + M_x y/I_x + M_y x/I_y (en valor absoluto), frente a F_y Z con Z = b t_p²/4, b = mín(largo de placa, L_c) | §J4.5 |
+| `column_on_beam.column_weld` | Soldadura de filete de la columna a la placa o al ala sobre el contorno (W: caras exteriores e interiores de las alas y ambas caras del alma; HSS: perímetro), método elástico con N, M_x, M_y, V_x, V_y y T. Una CJP no se verifica (iguala al metal base) | §J2.4, Ec. J2-4 |
+| `column_on_beam.column_bearing` | Extremo fresado: aplastamiento 1,8 F_y A_pb con A_pb = área de la columna | §J1.4, §J7(a) |
+| `column_on_beam.web_yielding` | Fluencia local del alma bajo la compresión (Ec. J10-3 si la columna está a menos de d del extremo) | §J10.2 |
+| `column_on_beam.web_crippling` | Aplastamiento local del alma (Ec. J10-5 a menos de d/2 del extremo) | §J10.3 |
+| `column_on_beam.web_sidesway_buckling` | Pandeo lateral del alma (`local.web_sidesway_buckling`) si las alas no están arriostradas en la columna; C_r según el momento de la viga (`BeamForces`) | §J10.4 |
+| `column_on_beam.web_compression_buckling` | A-4: pandeo del alma con compresión en las dos alas, demanda = la menor de las dos | §J10.5 |
+| `column_on_beam.stiffener_compression` | Par de rigidizadores con franja de alma de 25 t_w (12 t_w cerca del extremo) como columna, L_c = 0,75 h; demanda = parte de la compresión del par más cargado según la posición de la resultante | §J10.8, §J4.4 |
+| `column_on_beam.stiffener_bearing` | Extremo ajustado: 1,8 F_y A_pb con A_pb = 2(b_s − recorte) t_s (en A-4, también `column_on_beam.lower.stiffener_bearing`) | §J7(a), §J10.8 |
+| `column_on_beam.stiffener_weld` | Soldadura de los rigidizadores al alma, cuatro líneas sobre la altura libre menos los recortes | §J2.4, §J10.8 |
+| `column_on_beam.stiffener_width` | Ancho mínimo b/3 − t_w/2 (b = ancho de la placa o de la columna, hasta el ancho del ala) | §J10.8; DG13 Ec. 4.3-2 |
+| `column_on_beam.stiffener_thickness` | Espesor mínimo máx(t/2, b_s √F_y/95) con t = espesor de la placa o de la cara de la columna | §J10.8; DG13 Ec. 4.3-3 |
+| `column_on_beam.beam_torsion` | Informativa: torsión T_b = M_x + e N − (d/2) V_y en el centro de corte y flexión lateral de las alas entre restricciones a torsión (`BeamSide.torsion_span`, analogía de flexión de alas de la DG9), f = (T_b/h_o) k/S_f + V_y k/S_y (en valor absoluto) con k = a(L_t − a)/L_t, frente a φF_y. Con torsión o V_y y sin restricción declarada, capacidad nula (error) | §H1, §F6; DG9 |
+| `column_on_beam.plate_min_spacing`, `column_on_beam.plate_max_spacing`, `column_on_beam.plate_min_edge`, `column_on_beam.plate_max_edge` | Detallado de los pernos en la placa | §J3.3 a §J3.5 |
+| `column_on_beam.flange_min_spacing`, `column_on_beam.flange_max_spacing`, `column_on_beam.flange_min_edge`, `column_on_beam.flange_max_edge` | Detallado de los pernos en el ala (el ala es continua: solo el borde lateral) | §J3.3 a §J3.5 |
+| `column_on_beam.beam_flange_gage` | Agujeros fuera del filete del alma: distancia del perno al plano del alma ≥ t_w/2 + (k_des − t_f) + d_h/2 | Manual Parte 1 (k_des); geometría |
+| `column_on_beam.footprint_on_flange` | A-3: la huella de la columna (con la excentricidad) cabe en el ancho del ala | geometría |
+
+En A-4, las verificaciones de la unión inferior llevan el id `column_on_beam.lower.<clave>` con el mismo título. Los pernos deben quedar fuera de la huella de la columna a lo largo de la viga y al menos dos columnas de pernos cruzan la viga. No se verifican: la viga completa (flexión, corte y pandeo lateral-torsional fuera de la zona), la columna como barra, la interacción del alma con el corte y el momento de la viga, y la holgura de llave para apretar los pernos junto al alma.
+
 ## Paredes de HSS (`kernel/hss.py`, `kernel/yield_line.py`, AISC 360-22 Cap. K)
 
 Fuerzas concentradas sobre una pared de HSS rectangular. Q_f según §K1.3 (Ec. K1-3/K1-4, U de la Ec. K1-6 con F_c = F_y en LRFD y 0,6 F_y en ASD). §K2.3 remite las fuerzas en las paredes laterales al Capítulo J (§J10) con t_w = t, d = H − 3t y dos paredes; la fuerza de pernos en tracción sobre la pared se trata por análisis racional (§J3.13) con la línea de fluencia de la Ec. K2-13 de AISC 360-10.
@@ -714,5 +752,6 @@ En la placa base, las verificaciones de la llave usan estas funciones pero se re
 | `local.flange_bending` | Flexión local del ala | §J10.1, Ec. J10-1 |
 | `local.web_yielding` | Fluencia local del alma | §J10.2, Ec. J10-2/J10-3 |
 | `local.web_crippling` | Aplastamiento local del alma | §J10.3, Ec. J10-4/J10-5 |
+| `local.web_sidesway_buckling` | Pandeo lateral del alma bajo una fuerza de compresión, con C_r = 6,62×10⁶ MPa (3,31×10⁶ si M_r alcanza M_y) y h = d − 2k_des; no aplica si (h/t_w)/(l/b_f) > 2,3 con el ala cargada restringida al giro o > 1,7 sin restricción | §J10.4, Ec. J10-6/J10-7 |
 | `local.web_compression_buckling` | Pandeo del alma por compresión | §J10.5, Ec. J10-8 |
 | `local.panel_zone` | Corte en la zona de panel | §J10.6, Ec. J10-9 a J10-12 |

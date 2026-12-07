@@ -53,6 +53,7 @@ FAMILY = {
     "Rigidización de la columna": "rigidizacion_columna",
     "Empalmes": "empalmes",
     "Apoyo de armadura": "apoyo_armadura",
+    "Columna sobre viga": "columna_sobre_viga",
     "Paredes de HSS": "hss",
     "Anclajes": "anclajes",
     "Pernos": "pernos",
@@ -84,6 +85,8 @@ REFERENCE = {
     "empalmes": "sin ejemplo publicado en el proyecto (AISC 360-22 Cap. J y F13)",
     "apoyo_armadura": ("sin ejemplo publicado: núcleo validado con AISC DG24 2.ª ed.; "
                        "grupo de pernos y líneas de fluencia con cálculo manual"),
+    "columna_sobre_viga": ("sin ejemplo publicado: §J10, pernos, palanca y soldaduras con "
+                           "cálculo manual"),
     "hss": "AISC DG24 2.ª ed., ejemplos 3.2, 3.3, 4.1 y 8.3",
     "anclajes": "ACI 318-19 Cap. 17; DG1 4.7-3 a 4.7-6 y 4.7-15",
     "pernos": "AISC 360-22 §J3; Manual Tablas 7-6 a 7-14 y 14-2",
@@ -114,6 +117,7 @@ TEST = {
                               "tests/moment/test_end_plate_dg4.py"),
     "empalmes": "tests/splice/test_splice.py",
     "apoyo_armadura": "tests/truss/test_support.py",
+    "columna_sobre_viga": "tests/column_on_beam/test_support.py",
     "hss": "tests/kernel/test_hss_dg24.py",
     "anclajes": "tests/kernel/test_anchors.py",
     "pernos": "tests/kernel/test_bolts.py",
@@ -168,6 +172,8 @@ _DG16_PARTIAL = ("los ejemplos de la DG16 no la calculan; usa las fórmulas de A
 _WEB_PARTIAL = ("sin ejemplo publicado: fórmulas de AISC 360-22 contrastadas con cálculos "
                 "manuales en tests/moment/test_column_web.py")
 PARTIAL: dict[str, str] = {
+    "local.web_sidesway_buckling": ("sin ejemplo publicado en el proyecto: Ec. J10-6 y "
+                                    "J10-7 contrastadas con cálculo manual"),
     "plate.yield_line": ("sin ejemplo publicado: mecanismo de líneas de fluencia "
                          "contrastado con cálculo manual"),
     **{f"moment.web_connection_{k}": _WEB_PARTIAL for k in (
@@ -356,7 +362,8 @@ def status_of(check_id: str, family: str) -> str:
     if check_id.startswith("hss_splice.") and check_id.removeprefix(
             "hss_splice.") in HSS_VALIDATED:
         return "validado"
-    if check_id in PARTIAL or family in {"empalmes", "apoyo_armadura"}:
+    if check_id in PARTIAL or family in {"empalmes", "apoyo_armadura",
+                                         "columna_sobre_viga"}:
         return "parcial"
     if family in {"pernos", "soldaduras", "elementos", "fuerzas_concentradas"}:
         return "validado"
