@@ -579,8 +579,10 @@ def _butt_plate_checks(cs: WeldedColumnSplice, T: float, C: float, Vf: float, M_
                 "butt_stiffener_weld_member"))
         cr = Calc(method, combo)
         clause = "Design Guide 39 §4.2.5 (stiffener over the deeper flange)"
-        need = cr.step("h_{req}", r"e - t_{f,s}/2 + t_{f,l}/2", e - small.tf / 2 + large.tf / 2,
-                       Kind.LENGTH, clause)
+        # e - t_f,s/2 + t_f,l/2, written as (d_l - d_s)/2 so that the default height
+        # (the same expression) matches it exactly
+        need = cr.step("h_{req}", r"e - t_{f,s}/2 + t_{f,l}/2 = (d_l - d_s)/2",
+                       (large.d - small.d) / 2, Kind.LENGTH, clause)
         out.append(cr.result("splice.butt_stiffener_reach", clause, need, hst, Kind.LENGTH))
     return out
 

@@ -150,6 +150,7 @@ def test_rib_layout_and_detailing():
     assert r["butt_stiffener_thickness"].demand == pytest.approx(
         UPPER.tf * UPPER.material.Fy / ksi(50), rel=1e-6)
     assert r["butt_stiffener_reach"].ratio == pytest.approx(1.0)
+    assert r["butt_stiffener_reach"].status.value != "ng"  # default height reaches exactly
     for key in ("slenderness", "length", "flange_shear", "weld_plate", "weld_member"):
         assert f"butt_stiffener_{key}" in r
     d = by_id(butt_plate_detailing(splice(RIBS)))
