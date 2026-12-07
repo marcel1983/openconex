@@ -22,11 +22,17 @@ __all__ = [
     "web_compression_buckling",
     "web_local_crippling",
     "web_local_yielding",
+    "web_sidesway_buckling",
 ]
 
 J10_090 = Resistance(0.90, 1.67)
 J10_100 = Resistance(1.00, 1.50)
 J10_075 = Resistance(0.75, 2.00)
+J10_085 = Resistance(0.85, 1.76)
+CR_ELASTIC = 6.62e6
+"""C_r of §J10.4 when |M_r| < M_y at the location of the force [MPa] (960,000 ksi)."""
+CR_YIELDED = 3.31e6
+"""C_r of §J10.4 when |M_r| >= M_y [MPa] (480,000 ksi)."""
 
 
 def flange_local_bending(shape: IShape, demand: float, method: Method, near_end: bool = False,
@@ -88,6 +94,47 @@ def web_local_crippling(shape: IShape, lb: float, demand: float, method: Method,
                 l_b=(lb, Kind.LENGTH), d=(d, Kind.LENGTH))
     return c.result("local.web_crippling", clause, demand,
                     c.available(rn, J10_075, Kind.FORCE, clause), Kind.FORCE)
+
+
+def web_sidesway_buckling(shape: IShape, unbraced_length: float, demand: float, method: Method,
+                          flange_restrained: bool = True, yielded: bool = False,
+                          combo: str = "") -> CheckResult:
+    """Web sidesway buckling under a single compressive force (§J10.4, Eq. J10-6, J10-7).
+
+    Applies when the relative lateral movement between the loaded compression flange
+    and the tension flange is not restrained at the point of the force.
+    ``unbraced_length`` is l, the largest laterally unbraced length along either flange
+    at the point of load; ``flange_restrained`` says whether the loaded flange is
+    restrained against rotation; ``yielded`` takes C_r for |M_r| >= M_y. h is taken as
+    d - 2 k_des. The limit state does not apply when (h/t_w)/(l/b_f) exceeds 2.3
+    (restrained) or 1.7 (not restrained): the result is then not applicable.
+    """
+    c = Calc(method, combo)
+    tw, tf, bf = shape.tw, shape.tf, shape.bf
+    h = c.step("h", "d - 2k_{des}", shape.d - 2 * shape.k_des, Kind.LENGTH, f"{SPEC} §J10.4")
+    ratio = c.step(r"\frac{h/t_w}{l/b_f}", "", (h / tw) / (unbraced_length / bf),
+                   clause=f"{SPEC} §J10.4", l=(unbraced_length, Kind.LENGTH))
+    cr = CR_YIELDED if yielded else CR_ELASTIC
+    c.step("C_r", r"|M_r| \ge M_y" if yielded else r"|M_r| < M_y", cr, Kind.STRESS,
+           f"{SPEC} §J10.4")
+    base = cr * tw**3 * tf / h**2
+    if flange_restrained:
+        clause = f"{SPEC} §J10.4, Eq. J10-6"
+        limit = 2.3
+        rn = base * (1 + 0.4 * ratio**3)
+        expr = r"\frac{C_r t_w^3 t_f}{h^2}\left[1 + 0.4\left(\frac{h/t_w}{l/b_f}\right)^3\right]"
+    else:
+        clause = f"{SPEC} §J10.4, Eq. J10-7"
+        limit = 1.7
+        rn = base * 0.4 * ratio**3
+        expr = r"\frac{C_r t_w^3 t_f}{h^2}\left[0.4\left(\frac{h/t_w}{l/b_f}\right)^3\right]"
+    if ratio > limit:
+        c.step(r"\frac{h/t_w}{l/b_f}", rf"> {limit}", ratio, clause=clause)
+        return c.result("local.web_sidesway_buckling", clause, demand, 0.0, Kind.FORCE,
+                        applicable=False)
+    rn = c.step("R_n", expr, rn, Kind.FORCE, clause)
+    return c.result("local.web_sidesway_buckling", clause, demand,
+                    c.available(rn, J10_085, Kind.FORCE, clause), Kind.FORCE)
 
 
 def web_compression_buckling(shape: IShape, demand: float, method: Method,
