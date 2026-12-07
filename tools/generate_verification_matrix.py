@@ -211,6 +211,25 @@ HSS_REFERENCE = "AISC DG24 2.ª ed., ejemplos 7.2, 7.3 y 7.4"
 _HSS_PARTIAL = ("sin ejemplo publicado del empalme completo con momento: bridas con "
                 "momento, dos lados, soldadura directa, placa intermedia y placa en cruz "
                 "por comportamiento y cálculo manual")
+STIFFENER_TEST = "tests/kernel/test_stiffener_dg39.py"
+STIFFENER_REFERENCE = "AISC DG39, ejemplo 5.3-2 (rigidizador 4ES)"
+STIFFENER_RULES = ("thickness", "length", "slenderness", "weld_plate", "weld_flange",
+                   "weld_member")
+HSS_STIFFENER_TEST = "tests/splice/test_hss_stiffeners.py"
+_PANEL_PARTIAL = ("interpretación del programa: no hay ejemplo publicado de brida HSS "
+                  "rigidizada; mecanismos de líneas de fluencia con cálculo manual y "
+                  "comparación con CalculiX en OpenFEMConex")
+
+
+def _stiffener_rule(check_id: str) -> bool:
+    """Stiffener rules validated with Design Guide 39 Example 5.3-2."""
+    if check_id.startswith("moment.end_plate_stiffener_"):
+        return True
+    key = check_id.removeprefix("hss_splice.stiffener_")
+    return check_id.startswith("hss_splice.stiffener_") and key.rsplit("_", 1)[0] in \
+        STIFFENER_RULES
+
+
 HSS_VALIDATED = (
     "round_plate_a", "round_plate_b", "bolts_tension", "weld_a_develops_wall",
     "weld_b_develops_wall", "prying_a", "prying_b", "prying_limit_a", "prying_limit_b",
@@ -362,6 +381,8 @@ def status_of(check_id: str, family: str) -> str:
     if check_id.startswith("hss_splice.") and check_id.removeprefix(
             "hss_splice.") in HSS_VALIDATED:
         return "validado"
+    if _stiffener_rule(check_id):
+        return "validado"
     if check_id in PARTIAL or family in {"empalmes", "apoyo_armadura",
                                          "columna_sobre_viga"}:
         return "parcial"
@@ -402,7 +423,10 @@ def main() -> int:
         status = status_of(check_id, family)
         angle = check_id.startswith("angle_splice.")
         hss = check_id.startswith("hss_splice.")
+        rule = _stiffener_rule(check_id)
+        ribs = check_id.startswith(("hss_splice.stiffener", "hss_splice.stiffened"))
         note = DIFFERENCE.get(check_id) or PARTIAL.get(check_id) or (
+            _PANEL_PARTIAL if check_id.startswith("hss_splice.stiffened_panel") else None) or (
             None if status == "validado" else _ANGLE_PARTIAL if angle else _HSS_PARTIAL
             if hss else _SPLICE_PARTIAL if family == "empalmes" else None)
         if note:
@@ -416,8 +440,10 @@ def main() -> int:
             "familia": family,
             "clausula": clause,
             "formula": description,
-            "referencia_publicada": HSS_REFERENCE if hss else REFERENCE.get(family, "—"),
-            "test": ANGLE_TEST if angle else HSS_TEST if hss else TEST_OVERRIDE.get(
+            "referencia_publicada": STIFFENER_REFERENCE if rule else HSS_REFERENCE if hss
+            else REFERENCE.get(family, "—"),
+            "test": STIFFENER_TEST if rule else HSS_STIFFENER_TEST if ribs else ANGLE_TEST
+            if angle else HSS_TEST if hss else TEST_OVERRIDE.get(
                 check_id, TEST.get(family, "—")),
             "calculo_independiente": INDEPENDENT.get(check_id) or (
                 ANGLE_TEST if angle and check_id.removeprefix("angle_splice.")
