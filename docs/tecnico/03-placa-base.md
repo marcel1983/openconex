@@ -111,7 +111,7 @@ Para cada componente que toma la llave (ver paso 0), con V y M_sl = V e:
   - fluencia y rotura por corte con A = b_sl t_sl;
   - fluencia y rotura por flexión con Z = b_sl t_sl²/4.
 - **Soldaduras de filete en las dos caras:** a = t_sl + 2w/3, r = √[(V/2b)² + (M/(a b))²], θ = 90° (DG1 Ejemplo 4.7-5).
-- **Flexión local de la placa base:** M_pl = máx[T f, (q_max Y)(N/2 − Y/2)], con ancho efectivo b_sl y Z = b_sl t_bp²/4 (DG1 Ejemplo 4.7-5; AISC 360-22 §J4.5).
+- **Flexión local de la placa base:** el momento concentrado de la llave, M_sl = V e, entra a la placa en la llave y lo equilibran los anclajes en tracción y un bloque de aplastamiento en el borde opuesto, como en DG1 Ejemplo 4.7-5: P = 0, momento grande, Y = (f + N/2) − √[(f + N/2)² − 2M_sl/q_max], T = q_max Y y M_pl = máx[T f, q_max Y (N/2 − Y/2)] (las dos partes suman M_sl, así que M_pl ≤ V e). Se compara con Z = b_sl t_bp²/4, ancho efectivo b_sl (AISC 360-22 §J4.5). En la dirección débil N y B se intercambian y f = separación de anclajes/2. La carga axial y el momento de la columna no entran: llegan a la placa por la columna, cuyo perfil rigidiza la placa sobre la llave, y los voladizos de la placa fuera de la columna ya se verifican con el espesor de los pasos 1 a 3. Antes se tomaba q_max Y del bloque de la columna, una fuerza de aplastamiento muy superior a P, y el momento salía 10 a 20 veces mayor; con levantamiento la verificación no se hacía.
 - **Empotramiento de los anclajes:** h_ef ≥ 2,5 h_sl.
 
 Las verificaciones de concreto son solo LRFD.
@@ -171,7 +171,7 @@ Código: `connections/base_plate/pedestal.py`. Solo combinaciones LRFD. La secci
 
 Para la placa base expuesta se comprueba la huella cuadrada de la arandela de placa (Manual AISC Tabla 14-2) frente a:
 
-- el contorno de la columna; en perfiles I se usa el rectángulo envolvente y en HSS circular el diámetro exterior;
+- el acero de la columna; en perfiles I, las dos alas y el alma, esta ensanchada a cada lado con el filete alma-ala (k_des − t_f), de modo que los anclajes entre las alas junto al alma son válidos si su arandela libra esas caras (como en DG1 Ejemplo 4.7-5); en HSS, que son cerrados, el rectángulo exterior o el diámetro exterior;
 - los bordes de la placa: la distancia del eje al borde debe ser al menos la mayor entre la Tabla J3.4 de AISC 360-22 y media arandela, de modo que la arandela quede dentro de la placa;
 - la planta de la llave de corte, según su dirección (`strong`, `weak` o `both`);
 - las barras longitudinales del pedestal definidas en `pedestal_rebars`, con separación libre entre el eje del anclaje y el de la barra.

@@ -57,11 +57,23 @@ def _distance_to_rect(px: float, py: float, x0: float, y0: float, x1: float, y1:
 
 
 def _column_clearance(bp: BasePlate, x: float, y: float) -> float:
-    """Distance from the rod center to the column footprint (0 if inside)."""
+    """Distance from the rod center to the column steel (0 if on it).
+
+    A tube is closed, so a rod inside it is on the column. An I-shape is the two flanges
+    and the web: rods between the flanges beside the web are a usual detail (DG1
+    Example 4.7-5), so the distance is to the nearest flange or to the web, widened by
+    the web-to-flange fillet (k_des - t_f) on each side.
+    """
     col = bp.column
-    if isinstance(col, HSSShape) and col.kind is HSSKind.ROUND:
-        return max(math.hypot(x, y) - col.d / 2, 0.0)
-    return _distance_to_rect(x, y, -col.d / 2, -col.bf / 2, col.d / 2, col.bf / 2)
+    if isinstance(col, HSSShape):
+        if col.kind is HSSKind.ROUND:
+            return max(math.hypot(x, y) - col.d / 2, 0.0)
+        return _distance_to_rect(x, y, -col.d / 2, -col.bf / 2, col.d / 2, col.bf / 2)
+    inner = col.d / 2 - col.tf
+    web = col.tw / 2 + max(col.k_des - col.tf, 0.0)
+    return min(_distance_to_rect(x, y, inner, -col.bf / 2, col.d / 2, col.bf / 2),
+               _distance_to_rect(x, y, -col.d / 2, -col.bf / 2, -inner, col.bf / 2),
+               _distance_to_rect(x, y, -inner, -web, inner, web))
 
 
 def _lug_rectangles(bp: BasePlate) -> list[tuple[float, float, float, float]]:

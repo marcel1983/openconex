@@ -515,23 +515,36 @@ def _renamed(check: CheckResult, key: str, steps: tuple = ()) -> CheckResult:
                                     "steps": (*steps, *check.steps)})
 
 
-def _local_plate_moment(bend: bpl.BendingResult | None, tension: float, N: float,
-                        f: float) -> float | None:
-    """Maximum plate moment at the lug, DG1 Example 4.7-5."""
-    if bend is None or bend.case not in ("low_moment", "large_moment"):
-        return None
-    terms = []
-    if tension > 0:
-        terms.append(tension * f)
-    if bend.Y > 0 and bend.q_max > 0:
-        terms.append(bend.q_max * bend.Y * (N / 2 - bend.Y / 2))
-    return max(terms) if terms else 0.0
+def _lug_plate_moment(c: Calc, M_sl: float, N: float, B: float, f: float, bp: BasePlate,
+                      method: Method, axis: str) -> float:
+    """Plate moment at the lug from the lug moment alone, DG1 Example 4.7-5.
+
+    The concentrated moment M_sl = V e enters the plate at the lug and is resisted by the
+    tension rods and a bearing block at the opposite edge, as in the Guide (P = 0, large
+    moment). The plate moment on either side of the lug is T f or q Y (N/2 - Y/2), and
+    the two add up to M_sl. The column axial load and moment are left out: they reach the
+    plate through the column, and the plate cantilevers beyond it are checked by the
+    plate thickness checks; inside the column footprint the column itself
+    stiffens the plate. Using q_max Y with the whole bearing block of the column loads
+    gave a bearing force far above P and plate moments 10 to 20 times too large.
+    """
+    clause = f"{DG1} Example 4.7-5"
+    c.step(f"M_{{sl,{axis}}}", "V e", M_sl, Kind.MOMENT, clause)
+    bend = bpl.rectangular_bending(0.0, M_sl, N, B, f, bp.fc, bp.A2_over_A1, method)
+    if bend.case == "not_possible" or not bend.Y > 0:
+        return c.step(f"M_{{pl,{axis}}}", r"M_{sl}", M_sl, Kind.MOMENT, clause)
+    c.step(f"q_{{max,{axis}}}", r"f_{p(max)} B", bend.q_max, Kind.FORCE_PER_LENGTH, clause)
+    Y = c.step(f"Y_{{sl,{axis}}}", r"\left(f + \frac{N}{2}\right) - "
+               r"\sqrt{\left(f + \frac{N}{2}\right)^2 - \frac{2 M_{sl}}{q_{max}}}",
+               bend.Y, Kind.LENGTH, clause)
+    T = c.step(f"T_{{sl,{axis}}}", r"q_{max} Y", bend.T, Kind.FORCE, clause)
+    return c.step(f"M_{{pl,{axis}}}",
+                  r"\max\left[T f,\ q_{max} Y \left(\frac{N}{2} - \frac{Y}{2}\right)\right]",
+                  max(T * f, bend.q_max * Y * (N / 2 - Y / 2)), Kind.MOMENT, clause)
 
 
 def _shear_lug_checks(bp: BasePlate, P_: float, shears: tuple[float, float], method: Method,
-                      combo: str, bend: bpl.BendingResult | None = None, T: float = 0.0,
-                      bend_weak: bpl.BendingResult | None = None,
-                      T_weak: float = 0.0) -> list[CheckResult]:
+                      combo: str) -> list[CheckResult]:
     lug = required(bp.shear_lug, "shear lug")
     steel = bp.materials[lug.grade]
     out: list[CheckResult] = []
@@ -551,15 +564,17 @@ def _shear_lug_checks(bp: BasePlate, P_: float, shears: tuple[float, float], met
             out.append(_renamed(check, _LUG_IDS[check.id], tuple(c.steps)))
         out.append(_renamed(transfer.lug_weld(lug.width, lug.thickness, lug.weld, lug.FEXX, V, M,
                                               method, combo), "lug_weld", tuple(c.steps)))
-    local = []
+    c = Calc(method, combo)
+    e = lug.grout + lug.embedment / 2
+    moments = []
     if shears[0] > 0:
-        local.append(_local_plate_moment(bend, T, bp.N, bp.f))
+        moments.append(_lug_plate_moment(c, shears[0] * e, bp.N, bp.B, bp.f, bp, method, "x"))
     if shears[1] > 0:
-        local.append(_local_plate_moment(bend_weak, T_weak, bp.B, bp.rod_spacing / 2))
-    moments = [m for m in local if m is not None]
+        moments.append(_lug_plate_moment(c, shears[1] * e, bp.B, bp.N, bp.rod_spacing / 2, bp,
+                                         method, "y"))
     if moments:
-        out.append(transfer.lug_plate_bending(
-            lug.width, bp.tp, bp.Fy, max(moments), method, combo))
+        check = transfer.lug_plate_bending(lug.width, bp.tp, bp.Fy, max(moments), method, combo)
+        out.append(check.model_copy(update={"steps": (*c.steps, *check.steps)}))
     if bp.hef:
         c = Calc(method, combo)
         need = c.step(r"2.5 h_{sl}", "", 2.5 * lug.embedment, Kind.LENGTH,
@@ -1162,9 +1177,7 @@ def check_base_plate(bp: BasePlate, forces: Forces, method: Method,
     if d.M2 and bend_weak is not None:
         results.append(_biaxial_interaction(bp, d.P, d.M, d.M2, method, combo))
     if bp.shear_lug and any(d.lug_shear):
-        results += _shear_lug_checks(
-            bp, d.P, d.lug_shear, method, combo, bend=bend, T=T,
-            bend_weak=bend_weak, T_weak=T_weak)
+        results += _shear_lug_checks(bp, d.P, d.lug_shear, method, combo)
     return results + _weld_and_pedestal(bp, forces, d, method, combo)
 
 

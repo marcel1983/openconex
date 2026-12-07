@@ -99,6 +99,33 @@ def test_dg1_4_7_5_local_plate_bending(method, V, moment):
     assert check.status.value == "ok"
 
 
+@pytest.mark.parametrize("forces", [
+    Forces(P=kip(300), V2=kip(25)),                      # compression only
+    Forces(P=kip(150), M3=kip_in(600), V2=kip(25)),      # low moment
+    Forces(P=kip(50), M3=kip_in(900), V2=kip(25)),       # large moment
+    Forces(P=kip(-20), V2=kip(25)),                      # uplift
+])
+def test_local_plate_bending_takes_only_the_lug_moment(forces):
+    """The plate moment at the lug comes from V e alone, as in DG1 Example 4.7-5.
+
+    The column load reaches the plate through the column; taking q_max Y of its bearing
+    block gave 10 to 20 times the moment (and skipped the check with uplift).
+    """
+    bp = dataclasses.replace(PLATE, tp=inch(1))
+    check = by_id(check_base_plate(bp, forces, Method.LRFD))["base_plate.lug_plate_bending"]
+    assert check.demand == pytest.approx(kip_in(47.8), rel=0.01)
+    assert check.demand < kip(25) * inch(3)  # never above the lug moment V e
+
+
+def test_local_plate_bending_in_the_weak_direction():
+    lug = dataclasses.replace(LUG, direction="weak")
+    bp = dataclasses.replace(PLATE, tp=inch(1), shear_lug=lug)
+    check = by_id(check_base_plate(bp, Forces(P=kip(100), V3=kip(25)),
+                                   Method.LRFD))["base_plate.lug_plate_bending"]
+    # square plate and square rod pattern: the same moment as the strong direction
+    assert check.demand == pytest.approx(kip_in(47.8), rel=0.01)
+
+
 def test_psi_brg_from_axial_load():
     comp = by_id(check_base_plate(PLATE, Forces(P=kip(100), V2=kip(25)), Method.LRFD))
     plain = by_id(check_base_plate(PLATE, Forces(V2=kip(25)), Method.LRFD))

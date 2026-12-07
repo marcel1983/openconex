@@ -27,7 +27,7 @@ Objetivo: completar la placa base para la versión 1.0 sin reescribir las ecuaci
 | Base empotrada | `seismic.embedded_base_moment`, `seismic.face_plate_design` | 5.3-1 | Tipo I completo (soldadura, placa embebida, levantamiento) y Tipo II conservador (M_VB = 0) |
 | Pedestal como columna | `pedestal.pedestal_checks` | ACI E702.2; StructurePoint | Rectangular y circular, LRFD |
 | Llave de corte en DXF/3D | - | 4.7-5 | Integrada en DXF y 3D |
-| Flexión local de placa por llave | `transfer.lug_plate_bending` | 4.7-5 | Integrada con ancho efectivo b_sl |
+| Flexión local de placa por llave | `transfer.lug_plate_bending` | 4.7-5 | Integrada con ancho efectivo b_sl; solo el momento de la llave V e |
 | HSS con momento | `plate.rectangular_bending` | STI Ejemplo 2 | Validado en HSS rectangular/cuadrado; circular rechazado |
 | Optimización N/B/tp | `plate.optimize_plan`, `check.optimize_base_plate` | — | Integrada en `baseplate --optimize` |
 | Optimización global | `optimize.optimize_global` | — | `baseplate --optimize global` y GUI, con traza |

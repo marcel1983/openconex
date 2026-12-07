@@ -11,7 +11,7 @@ Cada parte del cálculo se compara con ejemplos resueltos o tablas publicadas. L
 | 4.7-1, 4.7-2 | compresión axial, sin y con confinamiento del concreto |
 | 4.7-3 | tracción axial (levantamiento neto) |
 | 4.7-4 | corte resistido por anclajes, limitado por el borde (también `tests/base_plate/test_pedestal_concrete.py`, con la verificación completa: φV_cbg = 18,4 kip) |
-| 4.7-5 | llave de corte (también `tests/base_plate/test_shear_lug.py`, con la verificación completa) |
+| 4.7-5 | llave de corte (también `tests/base_plate/test_shear_lug.py`, con la verificación completa; la flexión local de la placa da 47,8 kip-in con φM_n = 90,0 kip-in, y el mismo momento con compresión, momento de columna o levantamiento, porque solo depende de V e; los cuatro anclajes entre las alas del W14×90 pasan la separación a la columna) |
 | 4.7-6 | anclajes con tracción, corte y flexión de la barra |
 | 4.7-7, 4.7-8 | bases de arriostramiento: tracción y corte; compresión, corte y fricción |
 | 4.7-9 | flexión pura con placa extendida |
