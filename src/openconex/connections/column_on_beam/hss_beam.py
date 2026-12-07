@@ -643,7 +643,7 @@ def hss_beam_detailing_checks(conn: ColumnOnHSSBeam) -> list[CheckResult]:
     col = conn.column
     if conn.plate is None and not col.is_w and not col.is_round:
         items += [(r"0.5 B_b/H_b", 0.5 * Bb / Hb), (r"H_b/(2 B_b)", Hb / (2 * Bb)),
-                  ("B_b/(35 t_b)", max(col.shape.bf, col.shape.d) / col.shape.t / 35)]
+                  ("B_b/(35 t_b)", max(col.shape.bf, col.shape.d) / col.face_thickness / 35)]
     for sym, v in items:
         c.step(sym, "", v, clause=clause)
     out.append(c.result(f"{PREFIX}.hss_applicability", clause, max(v for _, v in items), 1.0,
