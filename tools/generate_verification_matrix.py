@@ -232,6 +232,13 @@ def _stiffener_rule(check_id: str) -> bool:
         STIFFENER_RULES
 
 
+SIDE_TEST = "tests/splice/test_hss_side_plates.py"
+SIDE_REFERENCE = ("AISC Manual 16.ª ed., Tabla 7-1 (corte del perno); ecuaciones de "
+                  "§J3.11, §J4, §J5.2 y §D3")
+_SIDE_PARTIAL = ("sin ejemplo publicado del empalme HSS con cubreplacas laterales: "
+                 "cálculo manual de las ecuaciones y equilibrio del reparto")
+
+
 HSS_VALIDATED = (
     "round_plate_a", "round_plate_b", "bolts_tension", "weld_a_develops_wall",
     "weld_b_develops_wall", "prying_a", "prying_b", "prying_limit_a", "prying_limit_b",
@@ -425,11 +432,13 @@ def main() -> int:
         status = status_of(check_id, family)
         angle = check_id.startswith("angle_splice.")
         hss = check_id.startswith("hss_splice.")
+        side = check_id.startswith("hss_splice.side_")
         rule = _stiffener_rule(check_id)
         ribs = check_id.startswith(("hss_splice.stiffener", "hss_splice.stiffened"))
         note = DIFFERENCE.get(check_id) or PARTIAL.get(check_id) or (
             _PANEL_PARTIAL if check_id.startswith("hss_splice.stiffened_panel") else None) or (
-            None if status == "validado" else _ANGLE_PARTIAL if angle else _HSS_PARTIAL
+            None if status == "validado" else _ANGLE_PARTIAL if angle else _SIDE_PARTIAL
+            if side else _HSS_PARTIAL
             if hss else _SPLICE_PARTIAL if family == "empalmes" else None)
         if note:
             description = f"{description} ({note})"
@@ -442,17 +451,18 @@ def main() -> int:
             "familia": family,
             "clausula": clause,
             "formula": description,
-            "referencia_publicada": STIFFENER_REFERENCE if rule else HSS_REFERENCE if hss
+            "referencia_publicada": STIFFENER_REFERENCE if rule else SIDE_REFERENCE if side
+            else HSS_REFERENCE if hss
             else REFERENCE.get(family, "—"),
             "test": BUTT_TEST if check_id.startswith("splice.butt_") else STIFFENER_TEST
-            if rule else HSS_STIFFENER_TEST if ribs else ANGLE_TEST
+            if rule else HSS_STIFFENER_TEST if ribs else SIDE_TEST if side else ANGLE_TEST
             if angle else HSS_TEST if hss else TEST_OVERRIDE.get(
                 check_id, TEST.get(family, "—")),
             "calculo_independiente": INDEPENDENT.get(check_id) or (
                 BUTT_TEST if check_id.startswith("splice.butt_") else None) or (
                 ANGLE_TEST if angle and check_id.removeprefix("angle_splice.")
                 in ANGLE_INDEPENDENT else None) or (
-                HSS_TEST if hss else None) or (
+                SIDE_TEST if side else HSS_TEST if hss else None) or (
                 SPLICE_CALC if check_id.removeprefix("splice.") in SPLICE_INDEPENDENT
                 and check_id.startswith("splice.") else "pendiente"),
             "software_externo": "pendiente",
