@@ -159,6 +159,14 @@ class ColumnOnHSSBeam:
     def plate_thickness(self) -> float:
         return self.plate.thickness if self.plate is not None else 0.0
 
+    # the attributes of a support on a W beam that do not exist here (callers that
+    # handle both, such as the OpenFEMConex model and scene, read them)
+    bolts = None
+    stiffeners = None
+    through = False
+    lower_column = None
+    eccentricity = 0.0
+
     @property
     def round_branch(self) -> bool:
         return self.plate is None and self.column.is_round
