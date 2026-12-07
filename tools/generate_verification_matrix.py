@@ -127,6 +127,8 @@ TEST = {
 }
 
 # Specific overrides for tests that live in another file.
+BUTT_TEST = "tests/splice/test_butt_plate.py"
+
 TEST_OVERRIDE = {
     "base_plate.biaxial": "tests/base_plate/test_biaxial.py",
     "base_plate.embedded_moment": "tests/base_plate/test_embedded_base.py",
@@ -442,10 +444,12 @@ def main() -> int:
             "formula": description,
             "referencia_publicada": STIFFENER_REFERENCE if rule else HSS_REFERENCE if hss
             else REFERENCE.get(family, "—"),
-            "test": STIFFENER_TEST if rule else HSS_STIFFENER_TEST if ribs else ANGLE_TEST
+            "test": BUTT_TEST if check_id.startswith("splice.butt_") else STIFFENER_TEST
+            if rule else HSS_STIFFENER_TEST if ribs else ANGLE_TEST
             if angle else HSS_TEST if hss else TEST_OVERRIDE.get(
                 check_id, TEST.get(family, "—")),
             "calculo_independiente": INDEPENDENT.get(check_id) or (
+                BUTT_TEST if check_id.startswith("splice.butt_") else None) or (
                 ANGLE_TEST if angle and check_id.removeprefix("angle_splice.")
                 in ANGLE_INDEPENDENT else None) or (
                 HSS_TEST if hss else None) or (
