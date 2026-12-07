@@ -70,7 +70,7 @@ def test_plastification_beta_075():
     mop = FY * T**2 * (0.5 * 6 * (1 + beta) / (1 - beta)
                        + math.sqrt(2 * 8 * 6 * (1 + beta) / (1 - beta)))
     assert r["chord_plastification_op"].capacity == pytest.approx(mop * KIPIN, rel=1e-3)
-    dist = 2 * FY * T * (6 * T + math.sqrt(8 * 12 * T * 20))
+    dist = 0.95 * 2 * FY * T * (6 * T + math.sqrt(8 * 12 * T * 20))  # φ = 0.95 (Eq. K4-7)
     assert r["chord_distortion"].capacity == pytest.approx(dist * KIPIN, rel=1e-3)
     for key in ("chord_punching", "chord_sidewall_yielding", "branch_yielding",
                 "chord_sidewall_ip", "branch_yielding_op"):

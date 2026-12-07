@@ -25,14 +25,19 @@ Load path and checks:
    plate as a cantilever from the tube wall (§J4.5).
 3. Face of the tube: the column is a branch of a T-connection with the footprint
    B_b × H_b (column; through a plate, the column footprint spread 1:1 through the
-   plate thickness, up to the plate and the tube). Limit states of AISC 360-22
-   Table K3.2 for N (normal to the face) and Table K4.2 for the moments: M_y bends the
-   branch in the plane of the beam (in-plane) and M_x about the beam axis (out-of-plane).
+   plate thickness, up to the plate and the tube). 360-22 no longer lists the T-connection
+   of rectangular HSS under axial force in Table K3.2 (User Note of Table K3.1A: Chapter J
+   and Manual Part 9) and keeps only Eqs. K4-6 to K4-8 in Table K4.2. Face plastification,
+   punching and uneven load of the branch use the equations of 360-16 Tables K3.2 and
+   K4.2, which are the yield-line, punching and effective-section models of 360-22
+   Commentary Table C-K1.1; sidewalls under N use §J10.2/§J10.3 (Commentary §J10: two
+   walls, k = 1.5t, d = H - 3t). M_y bends the branch in the plane of the beam (in-plane)
+   and M_x about the beam axis (out-of-plane).
    For 0.85 < β < 1 the plastification strength is interpolated linearly between
    β = 0.85 and the sidewall strength at β = 1 (CIDECT Design Guide 3, 2nd ed.). A W
    column is an equivalent rectangular branch of the same footprint; a round column is
    a square one of side D with the face strengths multiplied by π/4 (CIDECT DG3, CHS
-   branches on RHS chords). Interaction P_r/P_c + M_ip/M_c,ip + M_op/M_c,op ≤ 1.0.
+   branches on RHS chords). Interaction P_r/P_c + M_ip/M_c,ip + M_op/M_c,op ≤ 1.0 (Eq. K4-9).
    Q_f from the beam stress at the joint (§K1.3), always with the face in compression.
 4. Beam at the joint: cross-section strength (§H1.1, §H3.2) with the beam moment and
    axial force given in :class:`~openconex.connections.column_on_beam.support.BeamForces`,
@@ -73,10 +78,19 @@ __all__ = [
     "hss_beam_detailing_checks",
 ]
 
-K3 = f"{SPEC} §K3, Table K3.2 (T-connection)"
-K4 = f"{SPEC} §K4, Table K4.2 (T-connection)"
-K5 = f"{SPEC} §K5 (effective weld length)"
 CIDECT = "CIDECT Design Guide 3, 2nd ed."
+# 360-22 dropped the axial T/Y limit states of rectangular HSS from Table K3.2 and kept
+# only Eqs. K4-6 to K4-8 in Table K4.2 (User Note of Table K3.1A: Chapter J and Manual
+# Part 9).  The yield-line, punching and uneven-load equations used here are those of
+# 360-16 Tables K3.2/K4.2, which are the models of 360-22 Commentary Table C-K1.1.
+COMM = f"{SPEC} Commentary Table C-K1.1"
+K3 = f"{COMM}; AISC 360-16 Table K3.2 (T-connection)"
+K4 = f"{COMM}; AISC 360-16 Table K4.2 (T-connection)"
+K5 = f"{SPEC} §K5, Eq. K5-5 (effective weld length)"
+K4_6 = f"{SPEC} §K4, Table K4.2, Eq. K4-6"
+K4_7 = f"{SPEC} §K4, Table K4.2, Eq. K4-7"
+K4_8 = f"{SPEC} §K4, Table K4.2, Eq. K4-8"
+J10 = f"{SPEC} §J10, Commentary §K1.2"
 R100 = Resistance(1.00, 1.50)
 R095 = Resistance(0.95, 1.58)
 R075 = Resistance(0.75, 2.00)
@@ -279,8 +293,8 @@ def _sidewall_axial(t: float, Fy: float, Hb: float) -> float:
 
 def _axial_checks(conn: ColumnOnHSSBeam, face: _Face, f: ColumnBaseForces, method: Method,
                   combo: str) -> tuple[list[CheckResult], float]:
-    """Limit states of Table K3.2 under N (normal to the face). Returns the checks and
-    the governing available strength P_c."""
+    """Limit states of the T-connection under N (normal to the face): 360-16 Table K3.2,
+    Commentary C-K1.1 and §J10. Returns the checks and the governing strength P_c."""
     b = conn.beam
     B, t, Fy = b.B, b.t, b.Fy
     P = abs(f.N)
@@ -335,12 +349,12 @@ def _axial_checks(conn: ColumnOnHSSBeam, face: _Face, f: ColumnBaseForces, metho
     # sidewalls (β > 0.85: the branch walls reach the sidewalls)
     side = beta > 0.85
     sy = hss.sidewall_local_yielding(t, Fy, face.Hb, P, method, near_end=near, combo=combo)
-    sy = sy.model_copy(update={"applicable": side, "clause": f"{K3}; {sy.clause}"})
+    sy = sy.model_copy(update={"applicable": side, "clause": f"{J10}; {sy.clause}"})
     out.append(_tag(sy, "chord_sidewall_yielding"))
     if side:
         caps.append(sy.capacity)
     cr = hss.sidewall_crippling(t, b.H, Fy, face.Hb, Qf, P, method, combo)
-    cr = cr.model_copy(update={"applicable": side and comp, "clause": f"{K3}; {cr.clause}"})
+    cr = cr.model_copy(update={"applicable": side and comp, "clause": f"{J10}; {cr.clause}"})
     out.append(_tag(cr, "chord_sidewall_crippling"))
     if side and comp:
         caps.append(cr.capacity)
@@ -368,7 +382,8 @@ def _axial_checks(conn: ColumnOnHSSBeam, face: _Face, f: ColumnBaseForces, metho
 
 def _moment_checks(conn: ColumnOnHSSBeam, face: _Face, f: ColumnBaseForces, method: Method,
                    combo: str) -> tuple[list[CheckResult], float, float]:
-    """Limit states of Table K4.2: in-plane (M_y) and out-of-plane (M_x)."""
+    """Limit states of Table K4.2, in-plane (M_y) and out-of-plane (M_x): 360-22
+    Eqs. K4-6 to K4-8, the rest from 360-16 (Commentary C-K1.1)."""
     b = conn.beam
     B, H, t, Fy = b.B, b.H, b.t, b.Fy
     beta, eta, Qf, k, Hb, Bb = face.beta, face.eta, face.Qf, face.factor, face.Hb, face.Bb
@@ -395,8 +410,8 @@ def _moment_checks(conn: ColumnOnHSSBeam, face: _Face, f: ColumnBaseForces, meth
     add("chord_plastification_ip", c, rn, R100, Mip, not big, ip)
     c = Calc(method, combo)
     rn = c.step("M_n", r"k\,0.5 F_y t (H_b + 5t)^2", k * 0.5 * Fy * t * (Hb + 5 * t) ** 2,
-                Kind.MOMENT, K4, H_b=(Hb, Kind.LENGTH))
-    add("chord_sidewall_ip", c, rn, R100, Mip, big, ip)
+                Kind.MOMENT, K4_8, H_b=(Hb, Kind.LENGTH))
+    add("chord_sidewall_ip", c, rn, R100, Mip, big, ip, K4_8)
     c = Calc(method, combo)
     rn = c.step("M_n", r"k\,F_y t^2 \left[\frac{0.5 H_b (1+\beta)}{1-\beta} + "
                 r"\sqrt{\frac{2 B B_b (1+\beta)}{1-\beta}}\right] Q_f",
@@ -406,13 +421,13 @@ def _moment_checks(conn: ColumnOnHSSBeam, face: _Face, f: ColumnBaseForces, meth
     add("chord_plastification_op", c, rn, R100, Mop, not big, op)
     c = Calc(method, combo)
     rn = c.step("M_n", r"k\,F_y t (B - t)(H_b + 5t)", k * Fy * t * (B - t) * (Hb + 5 * t),
-                Kind.MOMENT, K4)
-    add("chord_sidewall_op", c, rn, R100, Mop, big, op)
+                Kind.MOMENT, K4_6)
+    add("chord_sidewall_op", c, rn, R100, Mop, big, op, K4_6)
     c = Calc(method, combo)
     rn = c.step("M_n", r"2 F_y t \left[H_b t + \sqrt{B H t (B + H)}\right]",
-                2 * Fy * t * (Hb * t + math.sqrt(B * H * t * (B + H))), Kind.MOMENT, K4,
+                2 * Fy * t * (Hb * t + math.sqrt(B * H * t * (B + H))), Kind.MOMENT, K4_7,
                 H=(H, Kind.LENGTH))
-    add("chord_distortion", c, rn, R100, Mop, True, op)
+    add("chord_distortion", c, rn, R095, Mop, True, op, K4_7)
     if conn.plate is None:
         col = conn.true_column or conn.column
         tb, Fyb = col.face_thickness, col.Fy
@@ -433,7 +448,7 @@ def _moment_checks(conn: ColumnOnHSSBeam, face: _Face, f: ColumnBaseForces, meth
 def _interaction(Pr: float, Pc: float, Mi: float, Mci: float, Mo: float, Mco: float,
                  method: Method, combo: str) -> CheckResult:
     c = Calc(method, combo)
-    clause = f"{SPEC} §K4, Eq. K4-1 (rectangular HSS)"
+    clause = f"{SPEC} §K4, Eq. K4-9 (rectangular HSS)"
     v = c.step(r"\Sigma", r"\frac{P_r}{P_c} + \frac{M_{r,ip}}{M_{c,ip}} + "
                r"\frac{M_{r,op}}{M_{c,op}}", Pr / Pc + Mi / Mci + Mo / Mco, clause=clause,
                P_r=(Pr, Kind.FORCE), P_c=(Pc, Kind.FORCE), M_rip=(Mi, Kind.MOMENT),
@@ -627,17 +642,18 @@ def check_column_on_hss_beam(conn: ColumnOnHSSBeam, forces: ColumnBaseForces, me
 
 
 def hss_beam_detailing_checks(conn: ColumnOnHSSBeam) -> list[CheckResult]:
-    """Limits of applicability of Table K3.2A (T-connection) and the end distance of
+    """Limits of applicability of Tables K3.2A and K4.2A (T-connection) and the end distance of
     §K1 (Eq. K1-7); the column on the face (direct weld)."""
     b = conn.beam
     Bb, Hb = conn.footprint()
     beta = Bb / b.B
     out: list[CheckResult] = []
     c = Calc(Method.LRFD)
-    clause = f"{SPEC} §K3, Table K3.2A"
+    clause = f"{SPEC} §K1.3, Tables K3.2A and K4.2A"
     ksi52 = to_internal(52.0, "ksi", Kind.STRESS)
     items = [("B/t", b.B / b.t / 35), ("H/t", b.H / b.t / 35), (r"0.25/\beta", 0.25 / beta),
-             (r"F_y/52\,ksi", b.Fy / ksi52)]
+             (r"F_y/52\,ksi", b.Fy / ksi52), ("H/(2B)", b.H / (2 * b.B)),
+             ("B/(2H)", b.B / (2 * b.H))]
     if not b.shape.grade.startswith("ASTM A500"):  # A500 Gr. C is accepted by the table
         items.append((r"F_y/(0.8F_u)", b.Fy / (0.8 * b.shape.material.Fu)))
     col = conn.column

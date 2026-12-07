@@ -315,7 +315,7 @@ branch_yielding_op = "Column: local yielding due to uneven M_x"
 chord_interaction = "HSS beam: interaction of N, M_y and M_x on the face"
 hss_beam_section = "HSS beam: cross-section at the joint (flexure, shear and torsion)"
 plate_weld = "Bearing plate: weld to the tube"
-hss_applicability = "HSS beam: limits of applicability of Table K3.2A"
+hss_applicability = "HSS beam: limits of applicability of Tables K3.2A and K4.2A"
 hss_end_distance = "HSS beam: minimum distance to the end of the tube"
 footprint_on_face = "Welded column: footprint within the tube width"
 
