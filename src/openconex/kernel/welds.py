@@ -104,7 +104,8 @@ def _min_fillet_size(t: float) -> float:
     """Table J2.4, by the thickness of the thinner part joined [mm]."""
     t_in = t / 25.4
     for limit, size in ((0.25, 1 / 8), (0.5, 3 / 16), (0.75, 1 / 4)):
-        if t_in <= limit:
+        # tolerance: a thickness typed in another unit system lands a few ulps off
+        if t_in <= limit + 1e-9:
             return size * 25.4
     return 5 / 16 * 25.4
 

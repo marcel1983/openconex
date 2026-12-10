@@ -1,0 +1,59 @@
+name: Tag release
+
+# When a change to __version__ reaches main (the "release: X.Y.Z" PR), create the
+# tag vX.Y.Z on that commit and run the release workflow for it. Nothing happens
+# if the tag already exists, so pushing the tag by hand still works.
+on:
+  push:
+    branches: [main]
+    paths: ["src/openconex/__init__.py"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tag-release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: create tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Tag the version on main
+        id: tag
+        run: |
+          VERSION="$(python -c 'import sys; sys.path.insert(0, "tools"); import check_release_version as c; print(c.package_version())')"
+          TAG="v${VERSION}"
+          python tools/check_release_version.py "$TAG"
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null; then
+            echo "Tag ${TAG} already exists: nothing to release."
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/${TAG}"
+          echo "Created ${TAG} on ${GITHUB_SHA}."
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+  release:
+    name: release
+    needs: tag
+    if: ${{ needs.tag.outputs.tag != '' }}
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.tag.outputs.tag }}
+      publish: true
+      pypi: ${{ vars.PYPI_PUBLISH == 'true' && 'pypi' || 'none' }}
+    permissions:
+      contents: write
+      id-token: write
+    secrets: inherit

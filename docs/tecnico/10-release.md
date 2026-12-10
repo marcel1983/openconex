@@ -1,6 +1,6 @@
 # 10. Publicar una release
 
-OpenConex se publica en GitHub Releases con tres paquetes portables, tres instaladores nativos (`.msi`, `.dmg`, `.AppImage`), el wheel y el sdist; el wheel y el sdist también pueden subirse a PyPI. Todo lo hace `.github/workflows/release.yml` al empujar una etiqueta `v*`. La configuración que necesita credenciales (PyPI, certificados de firma) se hace una sola vez y se describe en la [sección 5](#5-configuración-única-credenciales).
+OpenConex se publica en GitHub Releases con tres paquetes portables, tres instaladores nativos (`.msi`, `.dmg`, `.AppImage`), el wheel y el sdist; el wheel y el sdist también pueden subirse a PyPI. Todo lo hace `.github/workflows/release.yml`, que corre al empujar una etiqueta `v*` o, sin crear la etiqueta a mano, cuando el cambio de `__version__` llega a `main` (`.github/workflows/tag-release.yml`). La configuración que necesita credenciales (PyPI, certificados de firma) se hace una sola vez y se describe en la [sección 5](#5-configuración-única-credenciales).
 
 ## 1. Preparar la versión
 
@@ -21,8 +21,15 @@ python tools/check_release_version.py v0.5.21   # la etiqueta que se va a crear
 
 ## 2. Etiqueta y workflow
 
-1. Fusionar el PR en `main` y esperar a que el CI esté en verde.
-2. Crear y empujar la etiqueta, que debe coincidir con `__version__` (con una `v` delante):
+Basta con fusionar en `main` el PR `release: X.Y.Z`. Al llegar a `main` un cambio de `src/openconex/__init__.py`, `.github/workflows/tag-release.yml`:
+
+1. lee `__version__` y lo valida con `tools/check_release_version.py`;
+2. si la etiqueta `vX.Y.Z` ya existe, termina sin hacer nada (así un cambio de `__init__.py` que no sube la versión no publica nada);
+3. si no existe, crea la etiqueta en ese commit de `main`, la empuja y llama a `release.yml` con ella (`workflow_call`), con `publish` activado y `pypi` según la variable `PYPI_PUBLISH`.
+
+Una etiqueta creada con el `GITHUB_TOKEN` del workflow no dispara otros workflows (regla de GitHub): por eso `tag-release.yml` llama a `release.yml` directamente en lugar de esperar al evento de la etiqueta, y no hay dos ejecuciones para la misma versión. Si una regla del repositorio protege las etiquetas `v*`, hay que permitir que GitHub Actions las cree.
+
+La etiqueta también puede crearse y empujarse a mano, como antes; debe coincidir con `__version__` (con una `v` delante). En ese caso `tag-release.yml` encuentra la etiqueta y no hace nada:
 
 ```bash
 git tag v0.5.21
@@ -131,7 +138,7 @@ No hace falta token: PyPI confía en el workflow por OIDC. El nombre `openconex`
 pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ openconex
 ```
 
-5. Cuando funcione, crear la variable del repositorio `PYPI_PUBLISH` = `true` para que cada etiqueta suba también a PyPI. Una versión subida a PyPI no se puede reemplazar: si sale mal, se publica la siguiente.
+5. Cuando funcione, crear la variable del repositorio `PYPI_PUBLISH` = `true` para que cada etiqueta suba también a PyPI. Para que también suban las versiones etiquetadas por `tag-release.yml`, agregar en PyPI un segundo *trusted publisher* igual al anterior pero con *Workflow name* `tag-release.yml` (PyPI identifica el workflow que inicia la ejecución, no el reutilizable), y permitir `main` en *Deployment branches and tags* del entorno `pypi`, porque esas ejecuciones corren sobre `main` y no sobre la etiqueta. Una versión subida a PyPI no se puede reemplazar: si sale mal, se publica la siguiente.
 
 ### Windows (Authenticode)
 

@@ -493,7 +493,7 @@ Cada caso lleva solo `V` (reacción vertical) y `P` (fuerza axial, **tracción n
 
 ## Conexión de momento (`moment_connection`)
 
-Conexión de momento totalmente restringida de una viga al ala de una columna (Manual AISC Partes 9 a 12, ejemplos II.B-1 a II.B-3) o placa de extremo de momento enrasada o extendida (AISC Design Guide 16). Se calcula con `openconex moment` o en la ventana de conexiones de momento de la interfaz. Cada caso de carga lleva `V` (corte del extremo de la viga) y `M` (momento del extremo de la viga); la placa de extremo admite además `P` (axial de la viga, positiva en compresión).
+Conexión de momento totalmente restringida de una viga al ala de una columna (Manual AISC Partes 9 a 12, ejemplos II.B-1 a II.B-3) o placa de extremo de momento enrasada o extendida (AISC Design Guide 16). Se calcula con `openconex moment` o en la ventana de conexiones de momento de la interfaz. Cada caso de carga lleva `V` (corte del extremo de la viga), `M` (momento del extremo de la viga) y, opcional, `P` (axial de la viga, positiva en compresión). La placa de extremo reparte `P` entre las filas de pernos; los demás tipos suman |P|/2 a la fuerza de cada ala (Manual Parte 12), salvo en la zona de panel.
 
 | Campo | Por defecto | Significado |
 |---|---|---|
@@ -522,6 +522,7 @@ Conexión de momento totalmente restringida de una viga al ala de una columna (M
 | `plate_extension` | `3/4 in` | Alma de la columna: prolongación de las placas más allá de las puntas de las alas. |
 | `panel_zone` | `false` | Verifica la zona de panel de la columna (§J10.6) con `column_V` y `column_P` de los casos. La demanda es la fuerza de ala (de las dos vigas con `two_sided`) menos el corte de piso. |
 | `seismic` | — | Opción sísmica precalificada (AISC 358-22): ver [más abajo](#opción-sísmica-precalificada-seismic). |
+| `access_hole` | — | `welded_flange`: agujero de acceso del alma de la viga en las soldaduras CJP de ala (`length` desde el pie de la preparación, `height`, `radius`, por defecto `3/8 in`); se verifica contra AISC 360-22 §J1.6. En WUF-W, AISC 358 §8.7 exige además la geometría de AWS D1.8 §6.11.1.2, que el programa no verifica. |
 | `panel_zone_inelastic` | `false` | El análisis de estabilidad considera la deformación de la zona de panel (Ec. J10-11 y J10-12). |
 | `doubler_plate` | — | Espesor total de las dobles placas del alma en la zona de panel (acero `grade`): suma 0,60 F_y d_c t_d a la resistencia. |
 | `continuity_plate` | — | Espesor de los rigidizadores transversales (placas de continuidad) de la columna, un par a la altura de cada ala de la viga, del acero `grade`. Con ellos las verificaciones locales de la columna pasan a no aplicables y se verifican los rigidizadores (AISC DG13); en placas de extremo, el ala de la columna se verifica rigidizada (DG4). |

@@ -275,7 +275,7 @@ Con `stiffener: angles` el rigidizador es un par de ángulos espalda con espalda
 
 ## Conexiones de momento (`connections/moment/fr_moment.py`)
 
-Conexiones de momento totalmente restringidas al ala de una columna (F6, Manual AISC Partes 9 a 12): placas de ala apernadas (II.B-1), placas de ala soldadas (II.B-2) y alas soldadas directamente con soldadura de penetración completa (II.B-3). La fuerza de ala es P_f = M/d_m (Manual Ec. 11-1); con alas soldadas, d_m = d − t_f. Integradas en el proyecto (`moment_connection`), el comando `openconex moment`, la memoria, el plano, el 3D y la interfaz.
+Conexiones de momento totalmente restringidas al ala de una columna (F6, Manual AISC Partes 9 a 12): placas de ala apernadas (II.B-1), placas de ala soldadas (II.B-2) y alas soldadas directamente con soldadura de penetración completa (II.B-3). La fuerza de ala es P_f = M/d_m (Manual Ec. 11-1); con alas soldadas, d_m = d − t_f. Con axial P en la viga se suma |P|/2 a la fuerza de las dos alas (Manual Parte 12, el signo desfavorable en cada una), salvo en la zona de panel, que toma solo el par del momento. Las verificaciones de detalle (agujeros de acceso y tamaños de filete, `detailing_checks`) no dependen de las cargas y se calculan una vez, sin combinación. Integradas en el proyecto (`moment_connection`), el comando `openconex moment`, la memoria, el plano, el 3D y la interfaz.
 
 | `id` | Verificación | Norma |
 |---|---|---|
@@ -304,6 +304,19 @@ Conexiones de momento totalmente restringidas al ala de una columna (F6, Manual 
 | `moment.column_web_crippling` | Aplastamiento local del alma de la columna | §J10.3 |
 | `moment.column_web_compression_buckling` | Pandeo del alma de la columna, con vigas a ambos lados (en placas de extremo, siempre en el ala de compresión, DG4 Ec. 3.26) | §J10.5 |
 | `moment.column_panel_zone` | Corte de la zona de panel, con el corte de la columna dado | §J10.6 |
+| `moment.access_hole_length` | Agujero de acceso (alas CJP): largo desde el pie de la preparación ≥ máx(1,5 t_w, 1 1/2 in) | §J1.6(b) |
+| `moment.access_hole_height` | Altura del agujero de acceso ≥ máx(t_w, 3/4 in), sin exigir más de 2 in | §J1.6(c) |
+| `moment.access_hole_radius` | Radio mínimo de los arcos del agujero de acceso, 3/8 in | §J1.6(f) |
+| `moment.web_weld_min_size` | Tamaño mínimo del filete de la placa del alma a la columna, por la parte más delgada | §J2.2b, Tabla J2.4 |
+| `moment.flange_plate_weld_min_size` | Placas de ala apernadas: tamaño mínimo del filete a la columna | §J2.2b, Tabla J2.4 |
+| `moment.top_plate_weld_to_beam_min_size` | Placa superior soldada: tamaño mínimo de los filetes longitudinales al ala de la viga | §J2.2b, Tabla J2.4 |
+| `moment.top_plate_weld_to_beam_max_size` | Placa superior soldada: tamaño máximo a lo largo del borde de la pieza más angosta (placa o ala), t o t − 1/16 in | §J2.2b(b) |
+| `moment.top_plate_weld_to_beam_min_length` | Placa superior soldada: largo de cada filete longitudinal ≥ 4w | §J2.2b(c) |
+| `moment.top_plate_weld_to_column_min_size` | Placa superior soldada: tamaño mínimo del filete a la columna | §J2.2b, Tabla J2.4 |
+| `moment.bottom_plate_weld_to_beam_min_size` | Placa inferior soldada: tamaño mínimo de los filetes longitudinales al ala de la viga | §J2.2b, Tabla J2.4 |
+| `moment.bottom_plate_weld_to_beam_max_size` | Placa inferior soldada: tamaño máximo a lo largo del borde de la pieza más angosta (placa o ala), t o t − 1/16 in | §J2.2b(b) |
+| `moment.bottom_plate_weld_to_beam_min_length` | Placa inferior soldada: largo de cada filete longitudinal ≥ 4w | §J2.2b(c) |
+| `moment.bottom_plate_weld_to_column_min_size` | Placa inferior soldada: tamaño mínimo del filete a la columna | §J2.2b, Tabla J2.4 |
 
 ### Conexiones al alma de la columna (`support: web`)
 

@@ -187,7 +187,7 @@ Todo lo del plan anterior: compresión, momento en uno y dos ejes, tracción, co
 | Conexión | Notas |
 |---|---|
 | Placas de ala apernadas (*flange-plated*) | |
-| Alas soldadas directamente (CJP) | |
+| Alas soldadas directamente (CJP) | Geometría del agujero de acceso (§J1.6), axial de la viga en la fuerza de ala (Manual Parte 12) y tamaños de filete (§J2.2b) desde 2026-12, para las conexiones soldadas de OpenFEMConex |
 | Placa de extremo extendida y al ras, 4E, 4ES, 8ES (DG4/DG16) | Rigidizadores de la placa, acción de palanca |
 | Verificación de la columna | Flexión local del ala, alma, zona de panel, rigidizadores, placas de refuerzo (DG13) |
 | Sísmicas precalificadas (AISC 358-22, opción) | RBS, BUEEP/BSEEP, BFP, WUF-W |
