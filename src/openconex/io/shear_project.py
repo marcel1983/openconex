@@ -363,7 +363,7 @@ def shear_model(project: Project) -> ShearConnection:
                       "bolt_spacing": q(sc.spacing), "bolt_top": q(sc.lev),
                       "angle_leg": q(sc.vertical_leg), "angle_gage": q(sc.gage),
                       "stiffener_Fu": plate.Fu}
-        extra = {}
+        extra: dict[str, Any] = {}
         for name, unit in (("seat_plate_width", L), ("seat_plate_thickness", T),
                            ("seat_plate_weld", T), ("top_angle_leg", L),
                            ("top_angle_thickness", T), ("top_angle_length", L),
