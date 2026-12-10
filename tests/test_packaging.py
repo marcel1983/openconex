@@ -254,3 +254,20 @@ def test_portable_build_uses_exact_versions():
     names = {re.sub(r"[-_.]+", "-", re.split(r"[<>=!~\[ ;]", dep)[0]).lower()
              for dep in required}
     assert not names - pins.keys(), f"not pinned: {sorted(names - pins.keys())}"
+
+
+def test_version_bump_on_main_tags_and_releases():
+    """A change to __version__ on main creates the tag and calls release.yml with it
+    (a tag pushed with GITHUB_TOKEN would not start release.yml by itself)."""
+    tagger = (ROOT / ".github" / "workflows" / "tag-release.yml").read_text(encoding="utf-8")
+    assert "branches: [main]" in tagger
+    assert 'paths: ["src/openconex/__init__.py"]' in tagger
+    assert "python tools/check_release_version.py" in tagger
+    assert "git ls-remote --exit-code --tags origin" in tagger  # an existing tag is kept
+    assert "uses: ./.github/workflows/release.yml" in tagger
+    assert "tag: ${{ needs.tag.outputs.tag }}" in tagger
+    release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    assert "workflow_call:" in release
+    # the tag comes from the call before the ref, which is main for a call from a push
+    assert release.index('TAG="${{ inputs.tag }}"') < release.index('TAG="${{ github.ref_name }}"')
+    assert "github.ref_type == 'tag'" in release
