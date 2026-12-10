@@ -444,10 +444,12 @@ Conexión del extremo de una viga a una columna o a una viga principal (Manual A
 | `weld_offset` | - | Placa doblada: distancia de la soldadura vertical a la línea de carga. |
 | `leg` | — | Asiento: ala horizontal. |
 | `vertical_leg` | — | Asiento soldado: ala vertical. |
-| `bolts` | `4` | Asiento apernado: pernos del ala vertical. |
+| `bolts` | `4` | Asiento apernado: pernos del ala vertical. Con `spacing` (paso de las filas de dos pernos), las filas inferiores comprueban el desgarre hacia la fila de arriba. |
 | `bearing_length` | — | Asiento: longitud de apoyo usada en la flexión del ala (por defecto, la mínima requerida). |
 | `width` | — | Asiento rigidizado: ancho W del rigidizador. |
 | `two_sided` | `false` | Asiento rigidizado: asientos a ambos lados del alma del apoyo. |
+| `stiffener` | `plate` | Asiento rigidizado: `plate` (placa soldada al apoyo) o `angles` (par de ángulos apernados, Manual Tabla 10-7). Con `angles`, `width` y `thickness` son el ala saliente y el espesor de cada ángulo, `length` su largo, `rows` los pernos de cada ángulo, `spacing` su paso, `lev` el extremo superior de los ángulos al primer perno, `vertical_leg` el ala contra el apoyo y `gage` la distancia del talón a la fila de pernos. |
+| `beam_bolts` | W/2 | Asiento rigidizado en el alma de una columna: distancia de la cara del alma a los pernos de la viga en el asiento (criterio de punzonado del Manual). |
 | `seat_plate_width` | W + 1 in | Asiento rigidizado: ancho de la placa de asiento. |
 | `seat_plate_thickness` | `3/8 in` | Asiento rigidizado: espesor de la placa de asiento. |
 | `seat_plate_weld` | `5/16 in` | Asiento rigidizado: soldadura de la placa de asiento al rigidizador. |
@@ -467,7 +469,7 @@ Campos que necesita cada tipo:
 | `extended_single_plate` | los de `single_plate`; con `lines: 2`, también `gage` |
 | `end_plate` | `rows`, `spacing`, `length`, `thickness`, `lev`, `leh`, `weld` |
 | `seated` | `length`, `thickness`, `leg`; con `support_weld`, también `vertical_leg` |
-| `stiffened_seat` | `width`, `length`, `thickness`, `weld` |
+| `stiffened_seat` | `width`, `length`, `thickness`; con `stiffener: plate`, también `weld`; con `stiffener: angles`, también `rows`, `spacing`, `lev`, `vertical_leg`, `gage` |
 | `skewed_bent_plate` | `rows`, `spacing`, `length`, `thickness`, `lev`, `leh`, `weld`, `weld_return`, `weld_offset`, y `share_a` o (`row_distance` + `load_offset`) |
 
 ### Destaje de la viga (`cope`)

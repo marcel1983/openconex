@@ -215,3 +215,25 @@ def test_3d_seats_include_the_stability_angle(kind):
     assert {"beam", "support", "top_angle"} <= names
     if kind == "stiffened_seat":
         assert "seat" in names
+
+
+def test_bolted_stiffened_seat_project(tmp_path):
+    """``stiffener: angles`` builds the bolted stiffener; on a column web it adds the bolt
+    tension and the punching criterion, and it draws and reports like the welded seat."""
+    angles = {"type": "stiffened_seat", "stiffener": "angles", "width": "4 in",
+              "length": "14 in", "thickness": "1/2 in", "rows": 4, "spacing": "3 in",
+              "lev": "1 3/4 in", "vertical_leg": "3 1/2 in", "gage": "2 in",
+              "support": "W14X90", "support_element": "web"}
+    project = Project.model_validate(_data(connection=angles))
+    model = project.shear_model()
+    assert model.element.stiffener == "angles" and model.element.web_support == "W14X90"
+    ids = set(governing(project))
+    assert {"stiffened_seat.angle_bearing", "stiffened_seat.bolts",
+            "stiffened_seat.bolt_tension", "stiffened_seat.column_web_punching"} <= ids
+    assert "stiffened_seat.weld" not in ids
+    from openconex.drawing.shear import write_shear_dxf
+    assert write_shear_dxf(model, tmp_path / "x.dxf", project.info.unit_system()).exists()
+    assert build_report(project).summary
+    missing = {k: v for k, v in angles.items() if k != "gage"}
+    with pytest.raises(ValidationError, match="gage"):
+        Project.model_validate(_data(connection=missing))

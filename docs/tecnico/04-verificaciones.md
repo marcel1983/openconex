@@ -227,7 +227,7 @@ La viga apoya en el ala horizontal de un ángulo apernado al apoyo (Manual AISC 
 | `seated.bearing_length` | l_b,min = máx(fluencia local del alma, aplastamiento local del alma, k_des) ≤ ala − holgura | Manual Ec. 10-1 a 10-3; §J10.2, §J10.3 |
 | `seated.shear_yielding` | Fluencia por corte del ala, 0,60 F_y L t | §J4.2(a) |
 | `seated.flexural_yielding` | R_n = (F_y L t²/4)/e_c, e_c = holgura + l_b/2 − t − 3/8 in | Manual Parte 10 |
-| `seated.bolts` | n · mín(corte del perno, aplastamiento en el ángulo y en el apoyo) | §J3.7, §J3.11 |
+| `seated.bolts` | n · mín(corte del perno, aplastamiento en el ángulo y en el apoyo); con `spacing`, las filas inferiores también con el desgarre hacia la fila de arriba, 1,2 (s − d_h) t F_u (el ángulo baja y sus agujeros apoyan hacia el talón, así que la fila superior no tiene borde libre) | §J3.7, §J3.11 |
 | `seated.weld` | Con `support_weld` > 0 (asiento soldado): R_n = 2 r_w l_v²/√(l_v² + 20,25 e²), e = holgura + (ala − holgura)/2. Reemplaza `seated.bolts` | Manual Tabla 10-6 |
 | `seated.top_angle_leg` | Ala del ángulo superior ≥ 4 in | Manual Parte 10, detalle estándar |
 | `seated.top_angle_thickness` | Espesor ≥ 1/4 in | Manual Parte 10, detalle estándar |
@@ -237,7 +237,7 @@ La viga apoya en el ala horizontal de un ángulo apernado al apoyo (Manual AISC 
 
 La Tabla 10-5 entra con `l_b,req` redondeado al siguiente 1/16 in. El programa usa por defecto la `l_b,min` exacta (nunca menor que `k_des`) y permite fijar `bearing_length` para reproducir el valor tabulado. En II.A-12A, `k_des = 1,03 in` se redondea a 1 1/16 in; con el ángulo A36, la flexión da 90,0/59,9 kip frente a 95,5/63,6 kip con la longitud exacta.
 
-## Asiento rigidizado soldado (`connections/shear/stiffened_seat.py`)
+## Asiento rigidizado soldado o apernado (`connections/shear/stiffened_seat.py`)
 
 Placa de asiento sobre un rigidizador vertical de ancho W y largo l, soldados al apoyo (Manual AISC Parte 10). La placa de asiento es el detalle estándar de 3/8 in de espesor, 1 in más ancha que el rigidizador y soldada con filete de 5/16 in; el ángulo superior es el mismo detalle de estabilidad L4×4×1/4 del asiento no rigidizado.
 
@@ -253,6 +253,17 @@ Placa de asiento sobre un rigidizador vertical de ancho W y largo l, soldados al
 | `stiffened_seat.seat_plate_weld` | Soldadura ≥ 5/16 in | Manual Parte 10, detalle de II.A-14 |
 | `stiffened_seat.seat_plate_weld_length` | Largo de soldadura (W) ≥ 0,2 l | Manual Parte 10, detalle de II.A-14 |
 | `seated.top_angle_*` | Mínimos del ángulo superior de estabilidad, iguales que en el asiento no rigidizado | Manual Parte 10, detalle estándar |
+| `stiffened_seat.column_web_punching` | Solo con el asiento a un lado del alma de una columna: el criterio simplificado del Manual (Sputo y Ellifritt, 1991) para que el punzonado del alma no rija. Demanda B (cara del alma a los pernos de la viga en el asiento, por defecto W/2) y capacidad máx(W/2, 2 1/2 in) si la columna está en la lista (W14×43 a 873, W12×40 a 336, W10×33 a 112, W8×24 a 67, W6×20 y 25, W5×16 y 19), el caso no es uno de los que el Manual remite al artículo (W = 8 o 9 in con 3 1/2 in < B ≤ W/2; W = 7 in con 3 in < B ≤ W/2 en W14×43) y el ángulo superior es de 1/4 in; si no, capacidad 0 (pide un análisis detallado) | Manual Parte 10, asientos rigidizados al alma de columna |
+
+Con `stiffener: angles` el rigidizador es un par de ángulos espalda con espalda apernados al apoyo por su ala vertical (Manual Figura 10-11(a) y Tabla 10-7). Se mantienen `stiffened_seat.width`, los mínimos de la placa de asiento y del ángulo superior, y el criterio de punzonado; las verificaciones de soldadura y de espesor del rigidizador soldado se reemplazan por:
+
+| `id` | Verificación | Norma |
+|---|---|---|
+| `stiffened_seat.angle_bearing` | Aplastamiento de las dos alas salientes, φ 1,8 F_y A_pb con A_pb = 2 t (W − 3/4 in) (3/4 in = holgura + tolerancia, como la Tabla 10-7) | §J7; Manual Tabla 10-7 |
+| `stiffened_seat.bolts` | Transferencia de corte en los agujeros (Nota de §J3.7): 2 filas · Σ mín(corte del perno, aplastamiento o desgarre en el ángulo, aplastamiento en el apoyo). El ángulo baja contra los pernos: el perno superior desgarra hacia el extremo superior del ángulo, 1,2 (l_ev − d_h/2) t F_u, y los demás hacia el perno de arriba, 1,2 (s − d_h) t F_u | §J3.7, §J3.11; Manual Tabla 10-7 |
+| `stiffened_seat.bolt_tension` | Solo en un alma de apoyo, donde el Manual sí considera la excentricidad: momento R · 0,8 W normal al plano de los pernos con el eje neutro en el centro del grupo (Caso II), r_t = R e/(n′ d_m) en los pernos de arriba, con la interacción de §J3.8 (F′_nt) y la palanca del ala del ángulo (b = gramil − t, a = ala − gramil, p = paso) | Manual Parte 7 (Caso II), Parte 9 (palanca), Parte 10; §J3.8 |
+| `stiffened_seat.seat_plate_thickness` | Espesor ≥ 3/8 in | Nota de la Tabla 10-7 |
+| `stiffened_seat.seat_plate_width` | Ancho ≥ 2 t + 1 in, para que sobresalga de las alas salientes | Nota de la Tabla 10-7 |
 
 ## Conexión de corte: resultados comunes (`connections/shear/check.py`)
 
