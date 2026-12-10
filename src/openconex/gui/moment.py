@@ -49,6 +49,8 @@ TEMPLATE = {
 }
 WEB_FIELDS = (("spacing", "Separación s"), ("length", "Largo"), ("thickness", "Espesor"),
               ("lev", "l_ev"), ("leh", "l_eh"), ("weld", "Soldadura a la columna"))
+ACCESS_HOLE_FIELDS = (("length", "Largo desde el pie de la preparación"), ("height", "Alto"),
+                      ("radius", "Radio mínimo"))
 PLATE_FIELDS = (("width", "Ancho"), ("thickness", "Espesor"),
                 ("weld_to_column", "Soldadura a la columna"),
                 ("unbraced_length", "Longitud libre (compresión)"),
@@ -167,6 +169,13 @@ class MomentWindow(ConnectionWindow):
         self._web = {key: self._line(form, label) for key, label in WEB_FIELDS}
         layout.addWidget(web)
 
+        self.hole_group = QGroupBox("Agujero de acceso (AISC 360-22 §J1.6)")
+        self.hole_group.setCheckable(True)
+        self.hole_group.setChecked(False)
+        form = QFormLayout(self.hole_group)
+        self._hole = {key: self._line(form, label) for key, label in ACCESS_HOLE_FIELDS}
+        layout.addWidget(self.hole_group)
+
         self._plates = {}
         self._plate_groups = {}
         for key, title in (("top", "Placa de ala superior (o ambas, apernadas)"),
@@ -259,7 +268,7 @@ class MomentWindow(ConnectionWindow):
                  "continuity_plate_weld", "continuity_plate_web_weld", "doubler_plate",
                  "doubler_weld"}
         force = {"pretension", "gravity_shear", "column_axial", "column_shear"}
-        groups = [self._flange, self._web, self._ep, self._stiff,
+        groups = [self._flange, self._web, self._ep, self._stiff, self._hole,
                   *self._plates.values()]
         for group in groups:
             for name, edit in group.items():
@@ -290,6 +299,7 @@ class MomentWindow(ConnectionWindow):
         plates = self._uses_plates(detail)
         self.web_group.setVisible(not end_plate)
         self.end_plate_group.setVisible(end_plate)
+        self.hole_group.setVisible(detail is FlangeDetail.WELDED_FLANGE)
         self.bolts_group.setVisible(bolted)
         self._plate_groups["top"].setVisible(plates)
         self._plate_groups["bottom"].setVisible(plates)
@@ -341,6 +351,10 @@ class MomentWindow(ConnectionWindow):
                 value = None if plate is None else getattr(plate, name)
                 fields[name].setText("" if value in (None, 0, 0.0) else _text(value))
             fields["transverse_weld"].setChecked(bool(plate and plate.transverse_weld))
+        hole = mc.access_hole
+        self.hole_group.setChecked(hole is not None)
+        for key, edit in self._hole.items():
+            edit.setText(_text(getattr(hole, key)) if hole else "")
         sz = mc.seismic
         self.seismic_group.setChecked(sz is not None)
         if sz is not None:
@@ -416,6 +430,9 @@ class MomentWindow(ConnectionWindow):
                          if fields[name].text().strip()}
                 plate["transverse_weld"] = fields["transverse_weld"].isChecked()
                 connection[key] = plate
+        if detail is FlangeDetail.WELDED_FLANGE and self.hole_group.isChecked():
+            connection["access_hole"] = {k: e.text().strip() for k, e in self._hole.items()
+                                         if e.text().strip()}
         if self.seismic_group.isChecked():
             seismic: dict = {"connection": self.seismic_connection.currentData(),
                              "system": self.seismic_system.currentData(),
