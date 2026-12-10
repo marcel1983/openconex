@@ -7,11 +7,13 @@ import dataclasses
 import pytest
 
 from openconex.connections.moment.fr_moment import (
+    AccessHole,
     FlangeDetail,
     FlangePlate,
     MomentConnection,
     WebPlate,
     check_moment_connection,
+    detailing_checks,
 )
 from openconex.core.loads import Method
 from openconex.core.model import BoltSpec
@@ -147,3 +149,76 @@ def test_two_sided_and_panel_zone():
                                             column_shear=kip(20), column_axial=kip(100)))
     assert "column_web_compression_buckling" in results
     assert results["column_panel_zone"].demand == pytest.approx(kip(2 * 161 - 20), rel=0.01)
+
+
+B3 = dataclasses.replace(B1, detail=FlangeDetail.WELDED_FLANGE, top=None, bottom=None,
+                         bolt=None, rows=0)
+
+
+def test_beam_axial_adds_half_to_each_flange_force():
+    """P_f = M/d_m + |P|/2 (Manual Part 12) on every flange detail; the panel zone keeps
+    the moment couple. W18X50: d = 18.0, t_f = 0.570 in."""
+    M, P = 252 * 12, 60.0
+    pf_cjp = M / (18.0 - 0.57) + P / 2
+    for sign in (1, -1):
+        r = by_id(check_moment_connection(B3, kip(42), kip_ft(252), Method.LRFD,
+                                          column_shear=kip(20), column_axial=kip(100),
+                                          P=sign * kip(P)))
+        assert from_internal(r["column_flange_local_bending"].demand, Kind.FORCE, "kip") \
+            == pytest.approx(pf_cjp, rel=2e-3)
+        assert from_internal(r["column_panel_zone"].demand, Kind.FORCE, "kip") \
+            == pytest.approx(M / (18.0 - 0.57) - 20, rel=2e-3)
+    r = by_id(check_moment_connection(B2, kip(42), kip_ft(252), Method.LRFD, P=kip(P)))
+    # II.B-2: plates on d + (1 + 3/4)/2, welds to the beam on d
+    assert from_internal(r["flange_plate_tension_yielding"].demand, Kind.FORCE, "kip") \
+        == pytest.approx(M / (18.0 + 0.875) + P / 2, rel=2e-3)
+    assert from_internal(r["top_plate_weld_to_beam"].demand, Kind.FORCE, "kip") \
+        == pytest.approx(M / 18.0 + P / 2, rel=2e-3)
+    r = by_id(check_moment_connection(B1, kip(42), kip_ft(252), Method.LRFD, P=kip(P)))
+    assert from_internal(r["flange_bolts"].demand, Kind.FORCE, "kip") \
+        == pytest.approx(M / 18.0 + P / 2, rel=2e-3)
+
+
+def test_access_hole_geometry_section_j1_6():
+    """§J1.6: length ≥ max(1.5 t_w, 1 1/2 in.), height ≥ max(t_w, 3/4 in.) but not more
+    than 2 in., radius ≥ 3/8 in. W18X50 web t_w = 0.355 in."""
+    ok = dataclasses.replace(B3, access_hole=AccessHole(inch(1.5), inch(0.75), inch(0.375)))
+    r = by_id(detailing_checks(ok))
+    assert r["access_hole_length"].demand == pytest.approx(inch(1.5))
+    assert r["access_hole_height"].demand == pytest.approx(inch(0.75))
+    assert r["access_hole_radius"].demand == pytest.approx(inch(0.375))
+    assert all(r[k].status.value == "ok" for k in r if k.startswith("access_hole"))
+    short = dataclasses.replace(B3, access_hole=AccessHole(inch(1.25), inch(0.5), inch(0.25)))
+    r = by_id(detailing_checks(short))
+    assert all(r[k].ratio > 1 for k in ("access_hole_length", "access_hole_height",
+                                         "access_hole_radius"))
+    # thick webs: 1.5 t_w governs the length; the height need not exceed 2 in.
+    heavy = dataclasses.replace(ok, beam=aisc_shapes().get("W36X925").to_ishape("ASTM A992"))
+    r = by_id(detailing_checks(heavy))
+    tw = from_internal(heavy.beam.tw, Kind.LENGTH, "in")
+    assert from_internal(r["access_hole_length"].demand, Kind.LENGTH, "in") \
+        == pytest.approx(1.5 * tw, rel=1e-6)
+    assert from_internal(r["access_hole_height"].demand, Kind.LENGTH, "in") \
+        == pytest.approx(min(tw, 2.0), rel=1e-6)
+    # no hole data or other details: not checked
+    assert not any(k.startswith("access_hole") for k in by_id(detailing_checks(B3)))
+    assert not any(k.startswith("access_hole") for k in by_id(detailing_checks(
+        dataclasses.replace(B2, access_hole=ok.access_hole))))
+
+
+def test_fillet_weld_size_limits_ii_b_2():
+    """Table J2.4 and §J2.2b(b) for the welds of II.B-2: top plate 1 in. (narrower than the
+    flange: its edge limits the size, 15/16 in.), bottom plate 3/4 in. wider than the flange
+    (beam flange edge 0.570 - 1/16 in.); flange t_f = 0.570 in. needs 1/4 in."""
+    r = by_id(detailing_checks(B2))
+    assert r["top_plate_weld_to_beam_min_size"].demand == pytest.approx(inch(0.25))
+    assert r["top_plate_weld_to_beam_max_size"].capacity == pytest.approx(inch(15 / 16))
+    assert r["bottom_plate_weld_to_beam_max_size"].capacity == pytest.approx(
+        inch(0.570 - 1 / 16), rel=1e-3)
+    assert r["top_plate_weld_to_beam_min_length"].demand == pytest.approx(inch(4 * 5 / 16))
+    # welds to the W14X99 column flange (t_f = 0.780 in.): thinner part is the plate
+    assert r["top_plate_weld_to_column_min_size"].demand == pytest.approx(inch(5 / 16))
+    assert r["bottom_plate_weld_to_column_min_size"].demand == pytest.approx(inch(0.25))
+    assert r["web_weld_min_size"].demand == pytest.approx(inch(3 / 16))
+    assert all(x.status.value == "ok" for x in r.values())
+    assert "flange_plate_weld_min_size" in by_id(detailing_checks(B1))

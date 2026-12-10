@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from openconex.connections.moment.end_plate import EXTENDED, EndPlate, EndPlateLayout
 from openconex.connections.moment.fr_moment import (
+    AccessHole,
     ColumnFace,
     FlangeDetail,
     FlangePlate,
@@ -33,7 +34,8 @@ from openconex.units import Kind, to_internal
 if TYPE_CHECKING:
     from openconex.io.project import Project, WSectionInput
 
-__all__ = ["EndPlateInput", "FlangePlateInput", "MomentConnectionInput", "SeismicInput",
+__all__ = ["AccessHoleInput", "EndPlateInput", "FlangePlateInput", "MomentConnectionInput",
+           "SeismicInput",
            "WebPlateInput", "moment_model"]
 
 PREQUALIFIED_DETAIL = {
@@ -82,6 +84,15 @@ class FlangePlateInput(_Input):
     weld_length: Quantity | None = None
     """Welded plates: length of each longitudinal weld."""
     transverse_weld: bool = False
+
+
+class AccessHoleInput(_Input):
+    """Weld access hole in the beam web at the CJP flange welds (AISC 360-22 §J1.6)."""
+
+    length: Quantity
+    """From the toe of the weld preparation to the end of the hole."""
+    height: Quantity
+    radius: Quantity = "3/8 in"
 
 
 class EndPlateInput(_Input):
@@ -253,6 +264,8 @@ class MomentConnectionInput(_Input):
     """Fillet weld of the doubler plate to the column flanges; omitted: CJP."""
     seismic: SeismicInput | None = None
     """Prequalified seismic connection (AISC 358-22): capacity-design checks."""
+    access_hole: AccessHoleInput | None = None
+    """``welded_flange``: weld access hole geometry, checked against §J1.6 when given."""
 
     def missing(self) -> list[str]:
         missing: list[str] = self.seismic.missing() if self.seismic is not None else []
@@ -367,7 +380,10 @@ def moment_model(project: Project) -> MomentConnection:
         doubler_weld=q(mc.doubler_weld, T), panel_zone=mc.panel_zone, support=mc.support,
         plate_extension=q(mc.plate_extension),
         panel_zone_inelastic=mc.panel_zone_inelastic, doubler_plate=q(mc.doubler_plate, T),
-        seismic=seismic)
+        seismic=seismic,
+        access_hole=None if mc.access_hole is None else AccessHole(
+            length=q(mc.access_hole.length), height=q(mc.access_hole.height),
+            radius=q(mc.access_hole.radius)))
 
 
 def _properties(section: str | WSectionInput, shape: IShape) -> tuple[float, float, float,

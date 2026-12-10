@@ -34,7 +34,12 @@
     "continuity_plate_weld": "1/4 in",
     "continuity_plate_web_weld": "1/4 in",
     "doubler_plate": "5/8 in",
-    "doubler_weld": "1/4 in"
+    "doubler_weld": "1/4 in",
+    "access_hole": {
+      "length": "2.5 in",
+      "height": "1 in",
+      "radius": "3/8 in"
+    }
   },
   "cases": [
     {
