@@ -3,6 +3,22 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # Called by tag-release.yml after it creates the tag on main: a tag pushed with
+  # GITHUB_TOKEN does not start other workflows, so the release runs as a call.
+  workflow_call:
+    inputs:
+      tag:
+        description: "Tag to build and publish"
+        type: string
+        required: true
+      publish:
+        description: "Create or update the GitHub release"
+        type: boolean
+        default: true
+      pypi:
+        description: "none, testpypi or pypi"
+        type: string
+        default: none
   workflow_dispatch:
     inputs:
       tag:
@@ -32,10 +48,12 @@ jobs:
       - name: Resolve tag
         id: tag
         run: |
-          if [ "${{ github.event_name }}" = "push" ]; then
+          if [ -n "${{ inputs.tag }}" ]; then
+            TAG="${{ inputs.tag }}"
+          elif [ "${{ github.ref_type }}" = "tag" ]; then
             TAG="${{ github.ref_name }}"
           else
-            TAG="${{ inputs.tag }}"
+            TAG=""
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
       - name: Require a tag when publishing manually
@@ -171,7 +189,7 @@ jobs:
   publish:
     name: publish GitHub release
     needs: [version, dist, build]
-    if: ${{ github.event_name == 'push' || inputs.publish }}
+    if: ${{ (github.event_name == 'push' && github.ref_type == 'tag') || inputs.publish }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -213,7 +231,7 @@ jobs:
   pypi:
     name: publish to PyPI
     needs: [version, dist, build]
-    if: ${{ (github.event_name == 'push' && vars.PYPI_PUBLISH == 'true') || inputs.pypi == 'pypi' }}
+    if: ${{ (github.event_name == 'push' && github.ref_type == 'tag' && vars.PYPI_PUBLISH == 'true') || inputs.pypi == 'pypi' }}
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -230,7 +248,7 @@ jobs:
   testpypi:
     name: publish to TestPyPI
     needs: [version, dist]
-    if: ${{ (github.event_name == 'push' && vars.TESTPYPI_PUBLISH == 'true') || inputs.pypi == 'testpypi' }}
+    if: ${{ (github.event_name == 'push' && github.ref_type == 'tag' && vars.TESTPYPI_PUBLISH == 'true') || inputs.pypi == 'testpypi' }}
     runs-on: ubuntu-latest
     environment:
       name: testpypi
