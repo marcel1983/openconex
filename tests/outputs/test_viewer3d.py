@@ -283,3 +283,23 @@ def test_shear_window_3d_follows_the_form(qapp):
             - max(p[2] for t in before.triangles for p in t))
     assert span == pytest.approx(25.4 / 4, abs=1e-6)
     window.close()
+
+
+def test_viewer_section_and_transparency(qapp):
+    viewer = Viewer3D(lambda: [], use_opengl=False)
+    viewer.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+    low = MeshPart("column", (((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),))
+    high = MeshPart("beam", (((0.0, 0.0, 10.0), (1.0, 0.0, 10.0), (0.0, 1.0, 10.0)),))
+    viewer.set_meshes([low, high])
+    radius = viewer._canvas._radius
+    viewer.set_section(True, axis=2, fraction=0.5)
+    assert [m.name for m in viewer._canvas._meshes] == ["column"]
+    assert viewer._canvas._radius == radius  # the camera keeps the framing
+    viewer.set_section(True, axis=2, fraction=0.5, keep_above=True)
+    assert [m.name for m in viewer._canvas._meshes] == ["beam"]
+    viewer.set_section(False)
+    assert len(viewer._canvas._meshes) == 2
+    viewer.view_actions["transparent"].trigger()
+    assert viewer._canvas._transparent
+    assert not viewer._canvas.grab().isNull()
+    viewer.close()

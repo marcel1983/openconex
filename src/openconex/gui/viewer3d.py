@@ -32,11 +32,13 @@ from PySide6.QtGui import QAction, QBrush, QColor, QFont, QPainter, QPen, QPixma
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
+    QComboBox,
     QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
     QPushButton,
+    QSlider,
     QSplitter,
     QVBoxLayout,
     QWidget,
@@ -48,6 +50,8 @@ from openconex.geometry3d.mesh import (
     _explode_meshes,
     _normal,
     _swap_yz_meshes,
+    axis_range,
+    clip_meshes,
     mesh_bounds,
     subdivide_meshes,
     tessellate_parts,
@@ -68,6 +72,9 @@ VIEW_ANGLES = {
 }
 
 AUTO_DELAY_MS = 300
+TRANSPARENT_ALPHA = 90
+"""Alpha (0-255) of the see-through parts."""
+SECTION_AXES = (("X", 0), ("Y", 1), ("Z (vertical)", 2))
 """Pause after the last edit before the 3D model is regenerated [ms]."""
 
 CACHE_SIZE = 8
@@ -127,6 +134,14 @@ class _CameraMixin:
         self._last: QPointF | None = None
         self._mode = ""
         self._show_hint = True
+        self._transparent = False
+        self._lock_framing = False
+        """While a section is shown the camera keeps the framing of the whole model."""
+
+    def set_transparent(self, transparent: bool) -> None:
+        """Draw the parts that are not selected see-through."""
+        self._transparent = bool(transparent)
+        self.update()  # type: ignore[attr-defined]
 
     def set_flip_yaw(self, flip: bool) -> None:
         """Mirror the standard yaw angles (models drawn with the beam toward -y)."""
@@ -144,6 +159,8 @@ class _CameraMixin:
                 self._center, self._radius = (0.0, 0.0, 0.0), 1.0
             return
         center, radius = bounds
+        if self._lock_framing and not first:
+            return
         if first or refit or not _keeps_framing(self._center, self._radius, center, radius):
             self._center, self._radius = center, radius
 
@@ -278,6 +295,8 @@ class _ViewCanvas(_CameraMixin, QWidget):
                 tint = tints.get(factor)
                 if tint is None:
                     tint = color.lighter(factor) if selected else color.darker(factor)
+                    if self._transparent and not selected:
+                        tint.setAlpha(TRANSPARENT_ALPHA)
                     tints[factor] = tint
                 # A tiny part bias keeps coplanar faces from flickering while
                 # the model rotates.
@@ -286,8 +305,12 @@ class _ViewCanvas(_CameraMixin, QWidget):
         for _depth, _part, polygon, tint in triangles:
             painter.setBrush(QBrush(tint))
             # Same-colour outline closes antialiasing seams without drawing
-            # the triangulation as a wireframe.
-            painter.setPen(QPen(tint, 1.0))
+            # the triangulation as a wireframe. See-through triangles skip it:
+            # the overlapping outlines would draw the triangulation.
+            if tint.alpha() < 255:
+                painter.setPen(Qt.PenStyle.NoPen)
+            else:
+                painter.setPen(QPen(tint, 1.0))
             painter.drawPolygon(polygon)
         if self._show_hint:
             painter.setPen(QColor("#455a64"))
@@ -510,6 +533,35 @@ class Viewer3D(QWidget):
             self._explode_button.setToolTip(help_text("viewer.explode"))
             self._explode_button.toggled.connect(self._on_explode_toggled)
             bar.addWidget(self._explode_button)
+        self._transparent = QCheckBox("Transparente")
+        self._transparent.setToolTip(help_text("viewer.transparent"))
+        self._transparent.toggled.connect(self._on_transparent_toggled)
+        bar.addWidget(self._transparent)
+        self._section = QCheckBox("Corte")
+        self._section.setToolTip(help_text("viewer.section"))
+        self._section_axis = QComboBox()
+        for label, axis in SECTION_AXES:
+            self._section_axis.addItem(label, axis)
+        self._section_axis.setCurrentIndex(2)
+        self._section_axis.setToolTip(help_text("viewer.section"))
+        self._section_slider = QSlider(Qt.Orientation.Horizontal)
+        self._section_slider.setRange(0, 100)
+        self._section_slider.setValue(50)
+        self._section_slider.setMaximumWidth(140)
+        self._section_slider.setToolTip(help_text("viewer.section"))
+        self._section_flip = QCheckBox("Invertir")
+        self._section_flip.setToolTip(help_text("viewer.section"))
+        self._section.toggled.connect(self._on_section_changed)
+        self._section_axis.currentIndexChanged.connect(self._on_section_changed)
+        self._section_slider.valueChanged.connect(self._on_section_changed)
+        self._section_flip.toggled.connect(self._on_section_changed)
+        for widget in (self._section, self._section_axis, self._section_slider,
+                       self._section_flip):
+            bar.addWidget(widget)
+        # The plane controls stay in the bar even with the ribbon, while the cut is on.
+        for widget in (self._section_axis, self._section_slider, self._section_flip):
+            widget.setVisible(False)
+        self._controls += [self._transparent, self._section]
         self._auto = QCheckBox("Automático")
         self._auto.setChecked(True)
         self._auto.setToolTip(help_text("viewer.auto"))
@@ -569,6 +621,14 @@ class Viewer3D(QWidget):
             self._explode_button.toggled.connect(explode.setChecked)
         else:
             explode.setEnabled(False)
+        transparent = make("transparent", "Transparente", lambda: None)
+        transparent.setCheckable(True)
+        transparent.toggled.connect(self._transparent.setChecked)
+        self._transparent.toggled.connect(transparent.setChecked)
+        section = make("section", "Corte", lambda: None)
+        section.setCheckable(True)
+        section.toggled.connect(self._section.setChecked)
+        self._section.toggled.connect(section.setChecked)
         auto = make("auto", "Automático", lambda: None)
         auto.setCheckable(True)
         auto.setChecked(self._auto.isChecked())
@@ -620,6 +680,35 @@ class Viewer3D(QWidget):
         spec = self._explode_spec
         return spec() if callable(spec) else spec
 
+    def _on_transparent_toggled(self, checked: bool) -> None:
+        self._canvas.set_transparent(checked)
+
+    def _on_section_changed(self, *_args: object) -> None:
+        enabled = self._section.isChecked()
+        for widget in (self._section_axis, self._section_slider, self._section_flip):
+            widget.setVisible(enabled)
+        self._refresh_canvas()
+
+    def set_section(self, enabled: bool, axis: int = 2, fraction: float = 0.5,
+                    keep_above: bool = False) -> None:
+        """Cut the model with the plane ``axis`` = min + fraction (max - min)."""
+        self._section_axis.setCurrentIndex(self._section_axis.findData(axis))
+        self._section_slider.setValue(round(100 * fraction))
+        self._section_flip.setChecked(keep_above)
+        self._section.setChecked(enabled)
+        self._on_section_changed()
+
+    def _section_meshes(self, meshes: list[MeshPart]) -> list[MeshPart]:
+        if not self._section.isChecked() or not meshes:
+            return meshes
+        axis = int(self._section_axis.currentData())
+        span = axis_range(meshes, axis)
+        if span is None:
+            return meshes
+        low, high = span
+        position = low + (high - low) * self._section_slider.value() / 100
+        return clip_meshes(meshes, axis, position, keep_above=self._section_flip.isChecked())
+
     def _canvas_meshes(self) -> list[MeshPart]:
         if self._model is None:
             return []
@@ -630,9 +719,13 @@ class Viewer3D(QWidget):
                 self._painter_model = subdivide_meshes(self._model)
             meshes = self._painter_model
         meshes = _explode_meshes(meshes, self._current_explode())
-        return y_up_to_z_up(meshes) if self._y_up else meshes
+        meshes = y_up_to_z_up(meshes) if self._y_up else meshes
+        return self._section_meshes(meshes)
 
     def _refresh_canvas(self, message: str = "", refit: bool = False) -> None:
+        # The section keeps the framing of the whole model: the camera does not jump
+        # while the plane moves.
+        self._canvas._lock_framing = self._section.isChecked()
         self._canvas.set_meshes(self._canvas_meshes(), message, refit)
 
     # -- automatic updates --------------------------------------------------------

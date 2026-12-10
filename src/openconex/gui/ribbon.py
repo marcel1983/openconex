@@ -294,5 +294,7 @@ def add_view_page(ribbon: Ribbon, tabs: QTabWidget, viewer) -> RibbonPage:
     group.small(actions["side"], "Lado", "side")
     group = page.group("Opciones")
     group.large(actions["explode"], "Separar", "explode")
+    group.large(actions["section"], "Corte", "section")
+    group.small(actions["transparent"], "Transparente", "transparent")
     group.small(actions["auto"], "Automático", "auto")
     return page
