@@ -43,7 +43,11 @@ from openconex.core.model import BoltSpec, IShape, required
 from openconex.kernel import bolts, elements, local
 from openconex.kernel.bolts import clear_distance
 from openconex.kernel.design import FLEXURE, Calc, Resistance
-from openconex.kernel.welds import fillet_weld_group_concentric, fillet_weld_per_length
+from openconex.kernel.welds import (
+    fillet_size_checks,
+    fillet_weld_group_concentric,
+    fillet_weld_per_length,
+)
 from openconex.units import Kind, from_internal, to_internal
 
 from .column_stiffening import doubler_checks, stiffener_checks
@@ -51,8 +55,9 @@ from .end_plate import EndPlate, end_plate_checks, end_plate_column_checks
 from .panel_zone import panel_zone_check
 from .seismic import Seismic, seismic_checks
 
-__all__ = ["ColumnFace", "EndPlate", "FlangeDetail", "FlangePlate", "MomentConnection", "WebPlate",
-           "check_moment_connection", "check_moment_envelope"]
+__all__ = ["AccessHole", "ColumnFace", "EndPlate", "FlangeDetail", "FlangePlate",
+           "MomentConnection", "WebPlate", "check_moment_connection", "check_moment_envelope",
+           "detailing_checks"]
 
 SPEC = "AISC 360-22"
 MANUAL = "AISC Manual 16th ed."
@@ -102,6 +107,17 @@ class FlangePlate:
     """Welded plates: length of each longitudinal weld along the beam flange."""
     transverse_weld: bool = False
     """Welded plates: weld across the plate end as well (top plate of II.B-2)."""
+
+
+@dataclass(frozen=True)
+class AccessHole:
+    """Weld access hole in the beam web at the CJP flange welds (AISC 360-22 §J1.6)."""
+
+    length: float
+    """From the toe of the weld preparation to the end of the hole."""
+    height: float
+    radius: float
+    """Smallest radius of the arcs of the hole."""
 
 
 @dataclass(frozen=True)
@@ -164,6 +180,8 @@ class MomentConnection:
     """Fillet weld of the doubler plate to the column flanges (bevel = thickness); 0: CJP."""
     seismic: Seismic | None = None
     """Prequalified seismic connection (AISC 358-22): capacity-design checks."""
+    access_hole: AccessHole | None = None
+    """Welded flanges: weld access hole geometry (checked when given)."""
 
 
 def _rename(check: CheckResult, key: str) -> CheckResult:
@@ -229,7 +247,13 @@ def _web_checks(mc: MomentConnection, V: float, method: Method, combo: str) -> l
 
 
 # -- flange connection -----------------------------------------------------------------
-def _flange_force(c: Calc, M: float, dm: float, expression: str) -> float:
+def _flange_force(c: Calc, M: float, dm: float, expression: str, P: float = 0.0) -> float:
+    """Flange force M/d_m (Manual Eq. 11-1) plus half of the beam axial force ``P``, taken
+    on both flanges (Manual Part 12: P_uf = M_u/d_m ± P_u/2, the larger sign)."""
+    if P:
+        return c.step("P_f", f"M/d_m + |P|/2,\\ d_m = {expression}", M / dm + abs(P) / 2,
+                      Kind.FORCE, f"{MANUAL}, Eq. 11-1 and Part 12", d_m=(dm, Kind.LENGTH),
+                      P=(abs(P), Kind.FORCE))
     return c.step("P_f", f"M/d_m,\\ d_m = {expression}", M / dm, Kind.FORCE,
                   f"{MANUAL}, Eq. 11-1", d_m=(dm, Kind.LENGTH))
 
@@ -279,7 +303,7 @@ def _beam_flexural_rupture(mc: MomentConnection, M: float, method: Method,
 
 
 def _bolted(mc: MomentConnection, M: float, method: Method,
-            combo: str) -> tuple[list[CheckResult], float]:
+            combo: str, N: float = 0.0) -> tuple[list[CheckResult], float]:
     beam, plate, b = mc.beam, required(mc.top, "top"), required(mc.bolt, "bolt")
     t, n, hole = plate.thickness, mc.rows, _hole_net(required(mc.bolt, "bolt"))
     deform = mc.deformation_considered
@@ -287,7 +311,7 @@ def _bolted(mc: MomentConnection, M: float, method: Method,
 
     c = Calc(method, combo)
     clause = f"{SPEC} §J3.7, §J3.11"
-    P_bolt = _flange_force(c, M, beam.d, "d")
+    P_bolt = _flange_force(c, M, beam.d, "d", N)
     shear = c.step("r_{n,bolt}", "", bolts.bolt_shear(b, 0.0, method).capacity, Kind.FORCE,
                    f"{SPEC} §J3.7")
     inner = clear_distance(b, mc.spacing, to_edge=False)
@@ -305,7 +329,7 @@ def _bolted(mc: MomentConnection, M: float, method: Method,
     out.append(c.result("moment.flange_bolts", clause, P_bolt, rn, Kind.FORCE))
 
     c = Calc(method, combo)
-    P = _flange_force(c, M, beam.d + t, "d + t_p")
+    P = _flange_force(c, M, beam.d + t, "d + t_p", N)
     out.append(_rename(elements.tension_yielding(plate.width * t, mc.plate_Fy, P, method,
                                                  combo), "flange_plate_tension_yielding"))
     out.append(_rename(elements.tension_rupture((plate.width - 2 * hole) * t, mc.plate_Fu, P,
@@ -340,16 +364,16 @@ def _bolted(mc: MomentConnection, M: float, method: Method,
 
 
 def _welded(mc: MomentConnection, M: float, method: Method,
-            combo: str) -> tuple[list[CheckResult], float]:
+            combo: str, N: float = 0.0) -> tuple[list[CheckResult], float]:
     beam, top, bottom = mc.beam, required(mc.top, "top"), required(mc.bottom, "bottom")
     out = []
     c = Calc(method, combo)
     P = _flange_force(c, M, beam.d + (top.thickness + bottom.thickness) / 2,
-                      "d + (t_{top} + t_{bot})/2")
+                      "d + (t_{top} + t_{bot})/2", N)
     out.append(_rename(elements.tension_yielding(top.width * top.thickness, mc.plate_Fy, P,
                                                  method, combo), "flange_plate_tension_yielding"))
     c = Calc(method, combo)
-    P_weld = _flange_force(c, M, beam.d, "d")
+    P_weld = _flange_force(c, M, beam.d, "d", N)
     weld = fillet_weld_group_concentric(top.weld_to_beam, mc.FEXX, 2 * top.weld_length,
                                         top.width if top.transverse_weld else 0.0, P_weld,
                                         method, combo)
@@ -418,7 +442,7 @@ def _column_checks(mc: MomentConnection, P: float, lb: float, method: Method, co
 
 
 def _column_web_connection(mc: MomentConnection, M: float, method: Method,
-                           combo: str) -> list[CheckResult]:
+                           combo: str, N: float = 0.0) -> list[CheckResult]:
     """Moment connection to the column web (AISC Design Guide 13, Appendix D; Ferrell, 1998).
 
     The flange forces reach the column through connection plates fitted between the column
@@ -430,11 +454,11 @@ def _column_web_connection(mc: MomentConnection, M: float, method: Method,
     col, beam = mc.column, mc.beam
     out: list[CheckResult] = []
     if mc.detail is FlangeDetail.BOLTED_FLANGE_PLATE:
-        flange, P = _bolted(mc, M, method, combo)
+        flange, P = _bolted(mc, M, method, combo, N)
         out += [r for r in flange if r.id != "moment.flange_plate_weld"]
     else:
         c = Calc(method, combo)
-        P = _flange_force(c, M, beam.d - beam.tf, "d - t_f")
+        P = _flange_force(c, M, beam.d - beam.tf, "d - t_f", N)
     clear = col.d - 2 * col.tf
     clause_d = "AISC Design Guide 13, Appendix D"
     top = required(mc.top, "top")
@@ -486,7 +510,9 @@ def check_moment_connection(mc: MomentConnection, V: float, M: float, method: Me
 
     ``column_shear`` (story shear in the column above the connection) enables the
     panel zone check; ``column_axial`` is the column axial force for it. ``P``
-    is the beam axial force (positive in compression), used by end plates only.
+    is the beam axial force (positive in compression). End plates resolve it into
+    the bolt rows; the other details add |P|/2 to the flange force of both flanges
+    (Manual Part 12), except for the panel zone, which takes the moment couple only.
     """
     V, M = abs(V), abs(M)
     if mc.detail is FlangeDetail.END_PLATE:
@@ -495,18 +521,93 @@ def check_moment_connection(mc: MomentConnection, V: float, M: float, method: Me
                                              column_axial)
     out = _web_checks(mc, V, method, combo)
     if mc.support is ColumnFace.WEB:
-        return out + _column_web_connection(mc, M, method, combo)
+        return out + _column_web_connection(mc, M, method, combo, P)
     if mc.detail is FlangeDetail.BOLTED_FLANGE_PLATE:
-        flange, P = _bolted(mc, M, method, combo)
+        flange, Pf = _bolted(mc, M, method, combo, P)
         lb = required(mc.top, "top").thickness
     elif mc.detail is FlangeDetail.WELDED_FLANGE_PLATE:
-        flange, P = _welded(mc, M, method, combo)
+        flange, Pf = _welded(mc, M, method, combo, P)
         lb = required(mc.top, "top").thickness
     else:
         c = Calc(method, combo)
-        P = _flange_force(c, M, mc.beam.d - mc.beam.tf, "d - t_f")
+        Pf = _flange_force(c, M, mc.beam.d - mc.beam.tf, "d - t_f", P)
         flange, lb = [], mc.beam.tf
-    return out + flange + _column_checks(mc, P, lb, method, combo, column_shear, column_axial)
+    panel = Pf - abs(P) / 2 if P else None
+    return out + flange + _column_checks(mc, Pf, lb, method, combo, column_shear,
+                                         column_axial, panel_force=panel)
+
+
+def _min_check(key: str, clause: str, need: float, have: float, c: Calc) -> CheckResult:
+    return c.result(f"moment.{key}", clause, need, have, Kind.LENGTH)
+
+
+def _access_hole_checks(mc: MomentConnection) -> list[CheckResult]:
+    """Geometry of the weld access holes of CJP-welded flanges (AISC 360-22 §J1.6 (b), (c)
+    and (f)); the material with the hole is the beam web."""
+    hole = mc.access_hole
+    if hole is None or mc.detail is not FlangeDetail.WELDED_FLANGE \
+            or mc.support is ColumnFace.WEB:
+        return []
+    clause = f"{SPEC} §J1.6"
+    tw = mc.beam.tw
+    out = []
+    c = Calc(Method.LRFD)
+    need = c.step("l_{min}", r"\max(1.5 t_w,\ 1\tfrac{1}{2}\,in.)",
+                  max(1.5 * tw, 1.5 * INCH), Kind.LENGTH, f"{clause}(b)", t_w=(tw, Kind.THICKNESS))
+    out.append(_min_check("access_hole_length", f"{clause}(b)", need, hole.length, c))
+    c = Calc(Method.LRFD)
+    need = c.step("h_{min}", r"\min[\max(t_w,\ 3/4\,in.),\ 2\,in.]",
+                  min(max(tw, 0.75 * INCH), 2.0 * INCH), Kind.LENGTH, f"{clause}(c)",
+                  t_w=(tw, Kind.THICKNESS))
+    out.append(_min_check("access_hole_height", f"{clause}(c)", need, hole.height, c))
+    c = Calc(Method.LRFD)
+    need = c.step("R_{min}", r"3/8\,in.", 0.375 * INCH, Kind.LENGTH, f"{clause}(f)")
+    out.append(_min_check("access_hole_radius", f"{clause}(f)", need, hole.radius, c))
+    return out
+
+
+def _fillet_limits(key: str, size: float, length: float, thinner: float,
+                   edge: float | None, min_length: bool = False) -> list[CheckResult]:
+    """§J2.2b limits of one fillet weld, renamed ``moment.<key>_min_size`` and so on;
+    the minimum length 4w only for the longitudinal welds of welded flange plates."""
+    if size <= 0:
+        return []
+    names = {"weld.min_size": "min_size", "weld.max_size": "max_size",
+             "weld.min_length": "min_length"}
+    return [_rename(r, f"{key}_{names[r.id]}")
+            for r in fillet_size_checks(size, length, thinner, edge)
+            if min_length or r.id != "weld.min_length"]
+
+
+def detailing_checks(mc: MomentConnection) -> list[CheckResult]:
+    """Checks of the detail that do not depend on the loads, run once: geometry of the
+    weld access holes (§J1.6) and the size limits of the fillet welds (§J2.2b, Table
+    J2.4) of the web plate and of the flange plates. End plates: none here."""
+    if mc.detail is FlangeDetail.END_PLATE:
+        return []
+    out = _access_hole_checks(mc)
+    beam, col = mc.beam, mc.column
+    support_t = col.tw if mc.support is ColumnFace.WEB else col.tf
+    if mc.web is not None:
+        w = mc.web
+        out += _fillet_limits("web_weld", w.weld, w.length, min(w.thickness, support_t), None)
+    if mc.support is ColumnFace.WEB:
+        return out
+    if mc.detail is FlangeDetail.WELDED_FLANGE_PLATE:
+        for name in ("top", "bottom"):
+            plate = required(getattr(mc, name), name)
+            # the longitudinal welds run along the edge of the narrower part
+            edge = plate.thickness if plate.width <= beam.bf else beam.tf
+            out += _fillet_limits(f"{name}_plate_weld_to_beam", plate.weld_to_beam,
+                                  plate.weld_length, min(plate.thickness, beam.tf), edge,
+                                  min_length=True)
+            out += _fillet_limits(f"{name}_plate_weld_to_column", plate.weld_to_column,
+                                  plate.width, min(plate.thickness, support_t), None)
+    elif mc.detail is FlangeDetail.BOLTED_FLANGE_PLATE:
+        plate = required(mc.top, "top")
+        out += _fillet_limits("flange_plate_weld", plate.weld_to_column, plate.width,
+                              min(plate.thickness, support_t), None)
+    return out
 
 
 def check_moment_envelope(mc: MomentConnection, combinations: Iterable[LoadCombination],
@@ -527,6 +628,7 @@ def check_moment_envelope(mc: MomentConnection, combinations: Iterable[LoadCombi
         results += check_moment_connection(mc, forces.V2, forces.M3, combo.method, combo.name,
                                            column_shear=column_shear,
                                            column_axial=column_axial, P=forces.P)
+    results += detailing_checks(mc)
     if mc.seismic is not None:
         results += seismic_checks(mc)
     return results

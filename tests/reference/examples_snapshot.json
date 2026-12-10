@@ -471,7 +471,9 @@
   {"id": "moment.flange_plate_compression", "combo": "ASD-3", "clause": "AISC 360-22 §J4.4; Commentary Table C-A-7.1 (K = 0.65)", "demand": 388596.6403091573, "capacity": 699196.5113807672, "ratio_limit": 1.0, "status": "ok"},
   {"id": "moment.column_flange_local_bending", "combo": "ASD-3", "clause": "AISC 360-22 §J10.1, Eq. J10-1", "demand": 388596.6403091573, "capacity": 506418.0446714987, "ratio_limit": 1.0, "status": "ok"},
   {"id": "moment.column_web_local_yielding", "combo": "ASD-3", "clause": "AISC 360-22 §J10.2, Eq. J10-2", "demand": 388596.6403091573, "capacity": 550133.8082673423, "ratio_limit": 1.0, "status": "ok"},
-  {"id": "moment.column_web_crippling", "combo": "ASD-3", "clause": "AISC 360-22 §J10.3, Eq. J10-4", "demand": 388596.6403091573, "capacity": 688785.7494652636, "ratio_limit": 1.0, "status": "ok"}
+  {"id": "moment.column_web_crippling", "combo": "ASD-3", "clause": "AISC 360-22 §J10.3, Eq. J10-4", "demand": 388596.6403091573, "capacity": 688785.7494652636, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.web_weld_min_size", "combo": "", "clause": "AISC 360-22 §J2.2b, Table J2.4", "demand": 4.762499999999999, "capacity": 6.35, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.flange_plate_weld_min_size", "combo": "", "clause": "AISC 360-22 §J2.2b, Table J2.4", "demand": 6.35, "capacity": 9.524999999999999, "ratio_limit": 1.0, "status": "ok"}
  ],
  "moment_column_web.ocnx": [
   {"id": "moment.web_bolts", "combo": "LRFD-1", "clause": "AISC 360-22 §J3.7, §J3.11", "demand": 49820.0820909176, "capacity": 317291.6693990575, "ratio_limit": 1.0, "status": "ok"},
@@ -543,7 +545,8 @@
   {"id": "moment.web_connection_plate_thickness_bottom", "combo": "ASD-3", "clause": "AISC Design Guide 13, Appendix D (Ferrell, 1998)", "demand": 24.002999999999997, "capacity": 25.4, "ratio_limit": 1.0, "status": "ok"},
   {"id": "moment.web_connection_weld_bottom", "combo": "ASD-3", "clause": "AISC 360-22 §J2.4; AISC Design Guide 13, Appendix D", "demand": 229684.42075355427, "capacity": 547907.3209919346, "ratio_limit": 1.0, "status": "ok"},
   {"id": "moment.web_connection_plate_extension", "combo": "ASD-3", "clause": "AISC Design Guide 13, Appendix D (Driscoll et al., 1983)", "demand": 19.049999999999997, "capacity": 19.049999999999997, "ratio_limit": 1.0, "status": "ok"},
-  {"id": "moment.web_connection_fit", "combo": "ASD-3", "clause": "AISC Design Guide 13, Appendix D", "demand": 190.5, "capacity": 319.532, "ratio_limit": 1.0, "status": "ok"}
+  {"id": "moment.web_connection_fit", "combo": "ASD-3", "clause": "AISC Design Guide 13, Appendix D", "demand": 190.5, "capacity": 319.532, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.web_weld_min_size", "combo": "", "clause": "AISC 360-22 §J2.2b, Table J2.4", "demand": 4.762499999999999, "capacity": 6.35, "ratio_limit": 1.0, "status": "ok"}
  ],
  "moment_end_plate_8es.ocnx": [
   {"id": "moment.end_plate_yielding", "combo": "LRFD-1", "clause": "AISC Design Guide 4, 2nd ed., Table 3.3", "demand": 284721769.14959407, "capacity": 1080409241.8050375, "ratio_limit": 1.0, "status": "ok"},
@@ -887,6 +890,8 @@
   {"id": "moment.continuity_plate_web_shear", "combo": "LRFD-6 -E", "clause": "AISC Design Guide 13, Eq. 4.4-2, 4.4-3", "demand": 0.0, "capacity": 3080615.8796486594, "ratio_limit": 1.0, "status": "ok"},
   {"id": "moment.doubler_plate_buckling", "combo": "LRFD-6 -E", "clause": "AISC Design Guide 13, Eq. 4.4-5", "demand": 5.405340765696171, "capacity": 19.049999999999997, "ratio_limit": 1.0, "status": "ok"},
   {"id": "moment.column_panel_zone", "combo": "LRFD-6 -E", "clause": "AISC 360-22 §J10.6, Eq. J10-11", "demand": 1302603.775870827, "capacity": 5683485.968231539, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.web_weld_min_size", "combo": "", "clause": "AISC 360-22 §J2.2b, Table J2.4", "demand": 4.762499999999999, "capacity": 7.9375, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.flange_plate_weld_min_size", "combo": "", "clause": "AISC 360-22 §J2.2b, Table J2.4", "demand": 7.9375, "capacity": 12.7, "ratio_limit": 1.0, "status": "ok"},
   {"id": "seismic.beam_depth", "combo": "AISC 358", "clause": "AISC 358-22 §7.3.1", "demand": 609.5999999999999, "capacity": 914.4, "ratio_limit": 1.0, "status": "ok"},
   {"id": "seismic.beam_weight", "combo": "AISC 358", "clause": "AISC 358-22 §7.3.1", "demand": 1.109136623227684, "capacity": 2.189085440580955, "ratio_limit": 1.0, "status": "ok"},
   {"id": "seismic.beam_flange_thickness", "combo": "AISC 358", "clause": "AISC 358-22 §7.3.1", "demand": 17.272000000000002, "capacity": 25.4, "ratio_limit": 1.0, "status": "ok"},
@@ -1241,6 +1246,10 @@
   {"id": "moment.column_web_compression_buckling", "combo": "LRFD-6 -E", "clause": "AISC 360-22 §J10.5, Eq. J10-8", "demand": 611486.7956895572, "capacity": 16645777.545494251, "ratio_limit": 1.0, "status": "ok"},
   {"id": "moment.doubler_plate_buckling", "combo": "LRFD-6 -E", "clause": "AISC Design Guide 13, Eq. 4.4-5", "demand": 5.422527858750847, "capacity": 12.7, "ratio_limit": 1.0, "status": "ok"},
   {"id": "moment.column_panel_zone", "combo": "LRFD-6 -E", "clause": "AISC 360-22 §J10.6, Eq. J10-11", "demand": 1396454.234374274, "capacity": 4170672.5383241926, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.access_hole_length", "combo": "", "clause": "AISC 360-22 §J1.6(b)", "demand": 38.099999999999994, "capacity": 63.5, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.access_hole_height", "combo": "", "clause": "AISC 360-22 §J1.6(c)", "demand": 19.049999999999997, "capacity": 25.4, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.access_hole_radius", "combo": "", "clause": "AISC 360-22 §J1.6(f)", "demand": 9.524999999999999, "capacity": 9.524999999999999, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.web_weld_min_size", "combo": "", "clause": "AISC 360-22 §J2.2b, Table J2.4", "demand": 4.762499999999999, "capacity": 7.9375, "ratio_limit": 1.0, "status": "ok"},
   {"id": "seismic.beam_depth", "combo": "AISC 358", "clause": "AISC 358-22 §5.3.1", "demand": 609.5999999999999, "capacity": 1117.6, "ratio_limit": 1.0, "status": "ok"},
   {"id": "seismic.beam_weight", "combo": "AISC 358", "clause": "AISC 358-22 §5.3.1", "demand": 1.109136623227684, "capacity": 5.954312398380198, "ratio_limit": 1.0, "status": "ok"},
   {"id": "seismic.beam_flange_thickness", "combo": "AISC 358", "clause": "AISC 358-22 §5.3.1", "demand": 17.272000000000002, "capacity": 53.974999999999994, "ratio_limit": 1.0, "status": "ok"},
@@ -1339,6 +1348,10 @@
   {"id": "moment.column_web_compression_buckling", "combo": "LRFD-6 -E", "clause": "AISC 360-22 §J10.5, Eq. J10-8", "demand": 614397.3775816321, "capacity": 16645777.545494251, "ratio_limit": 1.0, "status": "ok"},
   {"id": "moment.doubler_plate_buckling", "combo": "LRFD-6 -E", "clause": "AISC Design Guide 13, Eq. 4.4-5", "demand": 5.422527858750847, "capacity": 12.7, "ratio_limit": 1.0, "status": "ok"},
   {"id": "moment.column_panel_zone", "combo": "LRFD-6 -E", "clause": "AISC 360-22 §J10.6, Eq. J10-11", "demand": 1402275.3981584238, "capacity": 4177943.6158418753, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.access_hole_length", "combo": "", "clause": "AISC 360-22 §J1.6(b)", "demand": 38.099999999999994, "capacity": 63.5, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.access_hole_height", "combo": "", "clause": "AISC 360-22 §J1.6(c)", "demand": 19.049999999999997, "capacity": 25.4, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.access_hole_radius", "combo": "", "clause": "AISC 360-22 §J1.6(f)", "demand": 9.524999999999999, "capacity": 9.524999999999999, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.web_weld_min_size", "combo": "", "clause": "AISC 360-22 §J2.2b, Table J2.4", "demand": 4.762499999999999, "capacity": 11.112499999999999, "ratio_limit": 1.0, "status": "ok"},
   {"id": "seismic.beam_depth", "combo": "AISC 358", "clause": "AISC 358-22 §8.3.1", "demand": 609.5999999999999, "capacity": 914.4, "ratio_limit": 1.0, "status": "ok"},
   {"id": "seismic.beam_weight", "combo": "AISC 358", "clause": "AISC 358-22 §8.3.1", "demand": 0.9048219821067947, "capacity": 2.189085440580955, "ratio_limit": 1.0, "status": "ok"},
   {"id": "seismic.beam_flange_thickness", "combo": "AISC 358", "clause": "AISC 358-22 §8.3.1", "demand": 14.985999999999999, "capacity": 25.4, "ratio_limit": 1.0, "status": "ok"},
@@ -1447,7 +1460,16 @@
   {"id": "moment.bottom_plate_weld_to_column", "combo": "ASD-3", "clause": "AISC 360-22 §J2.4, Eq. J2-5; AISC Manual 16th ed., Eq. 8-2", "demand": 386023.15262499073, "capacity": 541838.7272467709, "ratio_limit": 1.0, "status": "ok"},
   {"id": "moment.column_flange_local_bending", "combo": "ASD-3", "clause": "AISC 360-22 §J10.1, Eq. J10-1", "demand": 386023.15262499073, "capacity": 506418.0446714987, "ratio_limit": 1.0, "status": "ok"},
   {"id": "moment.column_web_local_yielding", "combo": "ASD-3", "clause": "AISC 360-22 §J10.2, Eq. J10-2", "demand": 386023.15262499073, "capacity": 568112.0372956868, "ratio_limit": 1.0, "status": "ok"},
-  {"id": "moment.column_web_crippling", "combo": "ASD-3", "clause": "AISC 360-22 §J10.3, Eq. J10-4", "demand": 386023.15262499073, "capacity": 705337.1192146494, "ratio_limit": 1.0, "status": "ok"}
+  {"id": "moment.column_web_crippling", "combo": "ASD-3", "clause": "AISC 360-22 §J10.3, Eq. J10-4", "demand": 386023.15262499073, "capacity": 705337.1192146494, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.web_weld_min_size", "combo": "", "clause": "AISC 360-22 §J2.2b, Table J2.4", "demand": 4.762499999999999, "capacity": 6.35, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.top_plate_weld_to_beam_min_size", "combo": "", "clause": "AISC 360-22 §J2.2b, Table J2.4", "demand": 6.35, "capacity": 7.9375, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.top_plate_weld_to_beam_max_size", "combo": "", "clause": "AISC 360-22 §J2.2b(b)", "demand": 7.9375, "capacity": 23.8125, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.top_plate_weld_to_beam_min_length", "combo": "", "clause": "AISC 360-22 §J2.2b(c)", "demand": 31.75, "capacity": 227.07599999999996, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.top_plate_weld_to_column_min_size", "combo": "", "clause": "AISC 360-22 §J2.2b, Table J2.4", "demand": 7.9375, "capacity": 11.112499999999999, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.bottom_plate_weld_to_beam_min_size", "combo": "", "clause": "AISC 360-22 §J2.2b, Table J2.4", "demand": 6.35, "capacity": 7.9375, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.bottom_plate_weld_to_beam_max_size", "combo": "", "clause": "AISC 360-22 §J2.2b(b)", "demand": 7.9375, "capacity": 12.890499999999998, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.bottom_plate_weld_to_beam_min_length", "combo": "", "clause": "AISC 360-22 §J2.2b(c)", "demand": 31.75, "capacity": 317.5, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.bottom_plate_weld_to_column_min_size", "combo": "", "clause": "AISC 360-22 §J2.2b, Table J2.4", "demand": 6.35, "capacity": 7.9375, "ratio_limit": 1.0, "status": "ok"}
  ],
  "moment_welded_flange_stiffened.ocnx": [
   {"id": "moment.web_bolts", "combo": "C-1", "clause": "AISC 360-22 §J3.7, §J3.11", "demand": 93412.65392047052, "capacity": 306454.34197156545, "ratio_limit": 1.0, "status": "ok"},
@@ -1469,7 +1491,11 @@
   {"id": "moment.continuity_plate_web_shear", "combo": "C-1", "clause": "AISC Design Guide 13, Eq. 4.4-2, 4.4-3", "demand": 220651.98520557885, "capacity": 1022067.8805384053, "ratio_limit": 1.0, "status": "ok"},
   {"id": "moment.doubler_plate_buckling", "combo": "C-1", "clause": "AISC Design Guide 13, Eq. 4.4-5", "demand": 4.5865837320574165, "capacity": 15.875, "ratio_limit": 1.0, "status": "ok"},
   {"id": "moment.column_panel_zone", "combo": "C-1", "clause": "AISC 360-22 §J10.6, Eq. J10-9", "demand": 765614.7358451809, "capacity": 1368922.409209958, "ratio_limit": 1.0, "status": "ok"},
-  {"id": "moment.doubler_plate_weld", "combo": "C-1", "clause": "AISC Design Guide 13, Eq. 4.2-2, 4.4-1, 4.4-7", "demand": 4.420874456922589, "capacity": 6.35, "ratio_limit": 1.0, "status": "ok"}
+  {"id": "moment.doubler_plate_weld", "combo": "C-1", "clause": "AISC Design Guide 13, Eq. 4.2-2, 4.4-1, 4.4-7", "demand": 4.420874456922589, "capacity": 6.35, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.access_hole_length", "combo": "", "clause": "AISC 360-22 §J1.6(b)", "demand": 38.099999999999994, "capacity": 63.5, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.access_hole_height", "combo": "", "clause": "AISC 360-22 §J1.6(c)", "demand": 19.049999999999997, "capacity": 25.4, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.access_hole_radius", "combo": "", "clause": "AISC 360-22 §J1.6(f)", "demand": 9.524999999999999, "capacity": 9.524999999999999, "ratio_limit": 1.0, "status": "ok"},
+  {"id": "moment.web_weld_min_size", "combo": "", "clause": "AISC 360-22 §J2.2b, Table J2.4", "demand": 4.762499999999999, "capacity": 6.35, "ratio_limit": 1.0, "status": "ok"}
  ],
  "shear_double_angle_coped.ocnx": [
   {"id": "double_angle.bolts_beam", "combo": "LRFD-1", "clause": "AISC 360-22 §J3.7, §J3.11; AISC Manual 16th ed., Part 10", "demand": 62275.102613647, "capacity": 386916.04658014164, "ratio_limit": 1.0, "status": "ok"},
