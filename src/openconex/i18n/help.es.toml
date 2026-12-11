@@ -2379,6 +2379,22 @@ how = "Marque Vista 3D → Separar."
 effect = "Solo cambia la vista; no modifica el proyecto ni la exportación."
 
 [[base.ui]]
+key = "viewer.transparent"
+label = "Vista transparente"
+group = "Controles"
+what = "Dibuja translúcidas todas las piezas menos la seleccionada en la lista."
+how = "Marque Vista 3D → Transparente; elija una pieza en la lista para verla opaca."
+effect = "Solo cambia la vista; no modifica el proyecto ni la exportación."
+
+[[base.ui]]
+key = "viewer.section"
+label = "Plano de corte"
+group = "Controles"
+what = "Corta el modelo con un plano perpendicular a X, Y o Z (vertical) para ver el interior de la conexión."
+how = "Marque Vista 3D → Corte, elija el eje y mueva el deslizador; Invertir muestra el otro lado."
+effect = "Solo cambia la vista; no modifica el proyecto, la exportación STEP/STL ni las figuras de la memoria."
+
+[[base.ui]]
 key = "dialog.import_csi.file"
 label = "Archivo CSI"
 group = "Diálogos"
