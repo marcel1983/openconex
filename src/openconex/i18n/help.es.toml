@@ -694,6 +694,26 @@ default = "false"
 types = "AR"
 
 [[shear.fields]]
+key = "stiffener"
+label = "Tipo de rigidizador"
+group = "Asiento"
+what = "Elige el elemento que rigidiza el asiento: una placa soldada al apoyo o un par de ángulos apernados (Manual Tabla 10-7)."
+how = "Escriba plate o angles. Con angles, el ancho y el espesor son los de las alas salientes, filas es el número de pernos de cada ángulo, paso su separación, lev la distancia del extremo superior de los ángulos al primer perno, ala vertical el ala contra el apoyo y gramil la distancia del talón a la fila de pernos."
+effect = "Con angles se verifican el aplastamiento de las alas salientes y los pernos (y su tracción con palanca si el apoyo es un alma) en lugar de las soldaduras."
+default = "plate"
+types = "AR"
+
+[[shear.fields]]
+key = "beam_bolts"
+label = "Pernos de la viga (B)"
+group = "Asiento"
+what = "Distancia de la cara del alma de la columna a los pernos que unen la viga con la placa de asiento."
+how = "Déjelo vacío para tomar W/2."
+effect = "Entra en el criterio simplificado del Manual para el punzonado del alma de la columna: B no debe pasar de máx(W/2, 2 1/2 in)."
+default = "W/2"
+types = "AR"
+
+[[shear.fields]]
 key = "seat_plate_width"
 label = "Ancho de placa de asiento"
 group = "Asiento"

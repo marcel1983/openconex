@@ -14,8 +14,10 @@ Limit states for the beam end reaction R:
   t + 3/8 in. from the back of the angle: R_n = (F_y L t^2/4) / e_c with
   e_c = setback + l_b/2 − t − 3/8 in. (Manual Part 10);
 * shear transfer at the bolts in the vertical leg: n times the least of bolt
-  shear and bearing on the angle and the support (§J3.7, §J3.11; edge distances
-  are taken large enough that tearout does not govern, as in Manual Table 10-5).
+  shear and bearing on the angle and the support (§J3.7, §J3.11). The angle is
+  pushed down, so its holes bear toward the heel: the top row has the outstanding
+  leg above it and no tearout, and with ``bolt_spacing`` the lower rows also check
+  tearout to the row above, 1.2 (s − d_h) t F_u.
 
 With ``support_weld`` > 0 the vertical leg is welded to the support with a
 fillet weld along each end (Design Examples II.A-13, II.A-16) instead of
@@ -94,6 +96,8 @@ class SeatedAngle:
     """Bolts through each leg of the stability angle (welded seats use the weld)."""
     top_angle_weld: float = TOP_ANGLE_WELD
     """Fillet weld of the stability angle to the support (welded seats)."""
+    bolt_spacing: float = 0.0
+    """Vertical spacing of the bolt rows (rows of two); 0 skips the tearout between rows."""
 
 
 def _factor(method: Method, r: Resistance) -> float:
@@ -188,9 +192,18 @@ def check_seated(sa: SeatedAngle, R: float, method: Method,
         bolts.bolt_bearing(b, t, sa.angle_Fu, 0.0, method).capacity,
         bolts.bolt_bearing(b, sa.support_t, sa.support_Fu, 0.0, method).capacity),
         Kind.FORCE, clause)
+    top_row = min(2, sa.bolts)
+    lower = per_bolt
+    if sa.bolt_spacing > 0 and sa.bolts > top_row:
+        tear = bolts.bolt_tearout(b, t, sa.angle_Fu,
+                                  bolts.clear_distance(b, sa.bolt_spacing, to_edge=False),
+                                  0.0, method).capacity
+        lower = c.step(r"r_{n,s}", r"\min(r_n, 1.2 (s - d_h) t F_u)", min(per_bolt, tear),
+                       Kind.FORCE, clause)
     bolt_check = c.result("seated.bolts", clause, R,
-                          c.step("n r_n", "", sa.bolts * per_bolt, Kind.FORCE, clause,
-                                 n=(sa.bolts, Kind.DIMENSIONLESS)), Kind.FORCE)
+                          c.step("n r_n", "", top_row * per_bolt + (sa.bolts - top_row) * lower,
+                                 Kind.FORCE, clause, n=(sa.bolts, Kind.DIMENSIONLESS)),
+                          Kind.FORCE)
     shear = elements.shear_yielding(sa.length * t, sa.Fy, R, method, combo)
     shear = shear.model_copy(update={"id": "seated.shear_yielding",
                                      "text_id": "check.seated.shear_yielding"})
