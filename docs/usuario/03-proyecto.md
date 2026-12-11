@@ -34,6 +34,11 @@ Ejemplos completos en `examples/`:
 | `examples/moment_welded_flange_stiffened.ocnx` | alas soldadas con rigidizadores de altura parcial, doble placa y zona de panel (AISC DG13, Ej. 6-3) |
 | `examples/splice_beam_bolted.ocnx` | empalme de viga W21X62 con cubreplacas apernadas exteriores e interiores |
 | `examples/splice_column_fillers.ocnx` | empalme de columna W14X90 sobre W14X132 con rellenos, extremos fresados y cubreplacas del alma |
+| `examples/splice_beam_welded_cjp.ocnx` | empalme de viga W21X62 soldado con penetración completa y agujeros de acceso |
+| `examples/splice_beam_welded_plates.ocnx` | empalme de viga W21X62 con cubreplacas de ala soldadas y alma apernada |
+| `examples/splice_column_pjp.ocnx` | empalme de columna W14X90 sobre W14X132 soldado con penetración parcial en alas y alma |
+| `examples/splice_column_shop_welded.ocnx` | empalme de columna con cubreplacas soldadas en taller a la inferior y apernadas a la superior |
+| `examples/splice_column_butt_plate.ocnx` | columna W12X65 sobre W14X90 con placa de tope y tres atiezadores por ala |
 | `examples/moment_seismic_rbs.ocnx` | opción sísmica: sección reducida de viga (RBS), pórtico especial (AISC 358-22 Cap. 5) |
 | `examples/moment_seismic_wuf_w.ocnx` | opción sísmica: ala soldada sin refuerzo y alma soldada (WUF-W, AISC 358-22 Cap. 8) |
 | `examples/moment_seismic_bfp.ocnx` | opción sísmica: placas de ala apernadas (BFP, AISC 358-22 Cap. 7) |
@@ -599,19 +604,21 @@ Bloque opcional de `moment_connection` para pórticos especiales (SMF) e interme
 Con `two_sided` se suman los momentos de las dos vigas en la zona de panel y en la relación columna-viga: una con V_h = 2M_pr/L_h + V_gravedad y la otra, que flecta en sentido contrario, con 2M_pr/L_h − V_gravedad. En SMF la zona de panel se verifica para ΣM_f/d* − V_c (`column_shear`, 0 si falta) y φ_v = 1,0 (AISC 341 §E3.6e.1). En IMF no se agrega: se verifica con las combinaciones del proyecto si `panel_zone` es `true`. Los ejemplos `moment_seismic_*.ocnx` muestran las cinco conexiones. Los resultados se validaron contra los ejemplos 4.3.6 (RBS) y 4.3.7 (BFP) del Seismic Design Manual y 6.3-2 (4ES) y 6.3-3 (8ES) de la Design Guide 39; los proyectos están en `tests/reference/aisc358/` y las diferencias, en [limitaciones](08-limitaciones.md).
 ## Empalme (`splice`)
 
-Empalme apernado de viga o de columna con cubreplacas (Manual AISC Partes 7, 9 y 14). Se calcula con `openconex splice` o en la ventana de empalmes de la interfaz. Los casos de carga llevan las fuerzas en la sección del empalme: `P` (axial, positiva en compresión), `V` (corte en el plano del alma), `M` (momento del eje fuerte) y, solo en columnas, `V_weak` (corte paralelo a las alas) y `M_weak` (momento del eje débil, la mitad en cada ala: método elástico en los pernos de ala y tensión de pico en las cubreplacas).
+Empalme de viga o de columna, apernado con cubreplacas (Manual AISC Partes 7, 9 y 14) o soldado (AISC 360-22 Capítulos J y M; ver [uniones soldadas](#uniones-soldadas-joint)). Se calcula con `openconex splice` o en la ventana de empalmes de la interfaz. Los casos de carga llevan las fuerzas en la sección del empalme: `P` (axial, positiva en compresión), `V` (corte en el plano del alma), `M` (momento del eje fuerte) y, solo en columnas, `V_weak` (corte paralelo a las alas) y `M_weak` (momento del eje débil, la mitad en cada ala: método elástico en los pernos de ala y tensión de pico en las cubreplacas).
 
 | Campo | Por defecto | Significado |
 |---|---|---|
 | `type` | (obligatorio) | `beam` (empalme de viga) o `column` (empalme de columna). |
+| `joint` | `bolted` | Cómo se unen los perfiles: `bolted` (cubreplacas apernadas); en vigas `cjp` o `plates`; en columnas `pjp`, `cjp`, `shop_welded` o `butt_plate` (ver abajo). |
 | `beam` | — | Viga: etiqueta W del catálogo o W genérica; obligatoria con `beam`. |
 | `beam_grade` | `ASTM A992` | Acero de la viga del catálogo. |
 | `upper` | — | Columna superior; obligatoria con `column`. |
 | `lower` | — | Columna inferior; obligatoria con `column`. Los rellenos completan la mitad de la diferencia de peralte, del lado de la columna menos peraltada. |
 | `column_grade` | `ASTM A992` | Acero de las columnas del catálogo. |
-| `grade` | `ASTM A572 Gr. 50` | Acero de las cubreplacas. |
-| `flange` | (obligatorio) | Cubreplacas de ala (ver abajo), iguales en las dos alas y a ambos lados del empalme. |
-| `web` | — | Cubreplacas del alma (ver abajo). Obligatorias en vigas; en columnas, solo si hay corte `V`. |
+| `grade` | `ASTM A572 Gr. 50` | Acero de las cubreplacas, de la placa de tope y de sus atiezadores. |
+| `electrode` | `E70XX` | Electrodo de las uniones soldadas. |
+| `flange` | — | Cubreplacas de ala apernadas (ver abajo), iguales en las dos alas y a ambos lados del empalme. Obligatorias con `bolted` y `shop_welded`. |
+| `web` | — | Cubreplacas del alma (ver abajo). Obligatorias en vigas `bolted` y `plates`; en columnas, solo si hay corte `V` y el alma no va soldada. |
 | `gap` | 1/2 in (viga), 0 (columna) | Separación entre los extremos de los perfiles. |
 | `finished_ends` | `true` | Columnas: extremos fresados para apoyo directo; la compresión se transmite por aplastamiento y las cubreplacas solo toman tracción. |
 | `filler_developed` | `false` | Columnas: rellenos extendidos y desarrollados (§J5.2): sin reducción del corte de los pernos ni límite de 3/4 in. |
@@ -620,6 +627,31 @@ Empalme apernado de viga o de columna con cubreplacas (Manual AISC Partes 7, 9 y
 Cubreplacas de ala (`flange`): `bolt` (`diameter`, `grade`, `threads`, `hole`), `rows` (pernos en cada una de las dos líneas, a cada lado), `spacing`, `gage`, `width` y `thickness` (cubreplaca exterior), `lev_member` (del extremo del perfil al primer perno), `lev_plate` (del último perno al extremo de la placa) e, solo en vigas, `inner_width` e `inner_thickness` (dos cubreplacas interiores, una a cada lado del alma, centradas en las líneas de pernos; los pernos pasan a doble corte).
 
 Cubreplacas del alma (`web`): dos placas, una a cada cara del alma, con pernos en doble corte. `bolt`, `rows` (pernos por línea vertical), `spacing` (separación vertical), `columns` (líneas verticales a cada lado, 1 a 4) y `column_spacing` (obligatoria con dos o más), `height` (altura de las placas; los pernos se centran en ella), `thickness` (de cada placa), `lev_member` (del extremo del perfil a la primera línea) y `leh_plate` (de la última línea al extremo de la placa).
+
+### Uniones soldadas (`joint`)
+
+| `joint` | Miembro | Campos que pide | Qué se verifica |
+|---|---|---|---|
+| `bolted` | viga o columna | `flange` (y `web` en vigas) | El empalme apernado descrito arriba. |
+| `cjp` | viga | `access_hole` | Alas y alma con penetración completa: metal base de las alas a tracción y del alma a corte (Tabla J2.5) y tamaño mínimo de los agujeros de acceso (§J1.6). |
+| `plates` | viga | `flange_plate`, `plate_weld`, `web` | Cubreplacas de ala soldadas con filete (Ec. J2-6, §J2.2b), a tracción (U de la Tabla D3.1) y a compresión sobre la separación; metal base a lo largo de las soldaduras; alma apernada. |
+| `pjp` | columna | `flange_throat` (y `web_throat`) | Penetración parcial en las alas y, si se da `web_throat`, en el alma (Tabla J2.5, gargantas mínimas de la Tabla J2.3); aplastamiento con extremos fresados (§J7). |
+| `cjp` | columna | — | Penetración completa en alas y alma: metal base del perfil menor. |
+| `shop_welded` | columna | `flange`, `plate_weld` | Cubreplacas soldadas en taller a la columna inferior (que debe ser la de mayor peralte) y apernadas en obra a la superior, con rellenos (§J5.2). |
+| `butt_plate` | columna | `butt_plate` | Placa de tope entre columnas de distinto peralte: flexión y corte de la placa sobre el desfase de las alas, aplastamiento, filetes de cada columna y, con atiezadores, su detalle según la Design Guide 39. |
+
+| Campo | Por defecto | Significado |
+|---|---|---|
+| `access_hole` | — | Vigas `cjp`: agujeros de acceso de la soldadura, `length` (desde el pie de la preparación) y `height`. |
+| `flange_plate` | — | Vigas `plates`: cubreplaca de cada ala, `width` y `thickness`, soldada a la cara exterior del ala. |
+| `plate_weld` | — | Vigas `plates` y columnas `shop_welded`: filetes de las cubreplacas de ala a cada lado del empalme, `size`, `length` (de cada una de las dos soldaduras longitudinales), `transverse` (`false`; también una soldadura transversal en el extremo de la placa) y `setback` (`0`; del extremo del perfil al inicio de las soldaduras). |
+| `flange_throat` | — | Columnas `pjp`: garganta efectiva E de las soldaduras de ala. |
+| `web_throat` | — | Columnas `pjp`: garganta efectiva de la soldadura del alma; sin ella el alma no se suelda y el corte `V` necesita `web`. |
+| `butt_plate` | — | Columnas `butt_plate`: `thickness`, `width` (a través de las alas), `depth` (a lo largo del alma), `weld_upper` y `weld_lower` (filetes de cada columna en todo su contorno) y, opcional, `stiffeners`. |
+
+Atiezadores de la placa de tope (`butt_plate.stiffeners`), en la columna de menor peralte, soldados a su ala y a la placa: `thickness`, `count` (`2`; por ala, entre 2 y 8, repartidos en el ancho del ala), `plate_weld` y `member_weld` (filetes a cada lado; vacíos: penetración completa), `height` (vacío: hasta la cara exterior del ala del perfil mayor) y `length` (vacío: height/tan 30°). Su acero es `grade`.
+
+Ejemplos: [`splice_beam_welded_cjp.ocnx`](../../examples/splice_beam_welded_cjp.ocnx), [`splice_beam_welded_plates.ocnx`](../../examples/splice_beam_welded_plates.ocnx), [`splice_column_pjp.ocnx`](../../examples/splice_column_pjp.ocnx), [`splice_column_shop_welded.ocnx`](../../examples/splice_column_shop_welded.ocnx) y [`splice_column_butt_plate.ocnx`](../../examples/splice_column_butt_plate.ocnx).
 
 ## Casos de carga (`cases`)
 

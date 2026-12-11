@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 The OpenConex contributors
-"""Solid model of a bolted beam or column splice (optional extra ``3d``).
+"""Solid model of a bolted or welded beam or column splice (optional extra ``3d``).
 
 Built from :func:`openconex.drawing.splice.splice_layout` (x along the member,
 y across the depth, z across the flanges) and rotated so that the vertical is
@@ -9,8 +9,7 @@ z: the beam lies along x with its web vertical and the column stands along z.
 
 from __future__ import annotations
 
-from openconex.connections.splice.splice import BeamSplice, ColumnSplice
-from openconex.drawing.splice import splice_layout
+from openconex.drawing.splice import Splice, splice_layout
 
 from .base_plate import Part, _box, _fuse_all, _require
 from .moment import _cylinder_y
@@ -37,7 +36,7 @@ def _solid(b):
     return _box(b.x0, b.y0, b.z0, b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0)
 
 
-def splice_parts(sp: BeamSplice | ColumnSplice) -> list[Part]:
+def splice_parts(sp: Splice) -> list[Part]:
     """Members, splice plates, fillers and bolts."""
     _require()
     lay = splice_layout(sp)

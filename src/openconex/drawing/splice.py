@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 The OpenConex contributors
-"""Drawing of a bolted beam or column splice (ezdxf, DXF R2013).
+"""Drawing of a bolted or welded beam or column splice (ezdxf, DXF R2013).
 
 Layout axes (:func:`splice_layout`, also used by the 3D model): x along the
 member from the splice centerline, y across the depth from the member axis, z
@@ -14,7 +14,19 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from openconex.connections.splice.splice import BeamSplice, ColumnSplice, web_bolts
+from openconex.connections.splice.splice import (
+    BeamSplice,
+    ColumnSplice,
+    FlangeSplice,
+    WebSplice,
+    web_bolts,
+)
+from openconex.connections.splice.welded import (
+    WeldedBeamSplice,
+    WeldedColumnSplice,
+    butt_ribs,
+)
+from openconex.core.model import IShape
 from openconex.i18n import tr
 from openconex.units import Kind, UnitSystem, to_internal
 
@@ -34,6 +46,8 @@ LAYERS = {
 }
 
 INCH = to_internal(1.0, "in", Kind.LENGTH)
+
+Splice = BeamSplice | ColumnSplice | WeldedBeamSplice | WeldedColumnSplice
 
 
 @dataclass(frozen=True)
@@ -83,7 +97,90 @@ def _i_boxes(name: str, x0: float, x1: float, d: float, bf: float, tf: float,
             Box(f"{name}_web", x0, x1, -d / 2 + tf, d / 2 - tf, -tw / 2, tw / 2, "SP-PERFIL")]
 
 
-def splice_layout(sp: BeamSplice | ColumnSplice) -> SpliceLayout:
+def _web_plates(lay: SpliceLayout, w: WebSplice, gap: float, left: IShape,
+                right: IShape) -> None:
+    """Two bolted web plates, one on each face of the web, and their bolts."""
+    xw = gap / 2 + w.length
+    z0 = max(left.tw, right.tw) / 2
+    for k, sign in (("a", 1), ("b", -1)):
+        za, zb = sorted((sign * z0, sign * (z0 + w.thickness)))
+        lay.plates.append(Box(f"web_plate_{k}", -xw, xw, -w.height / 2, w.height / 2,
+                              za, zb))
+    for x, y in web_bolts(w, gap):
+        for sx in (-1, 1):
+            lay.web_bolts.append((sx * x, y, -z0 - w.thickness, z0 + w.thickness))
+
+
+def _flange_plates(lay: SpliceLayout, x0: float, x1: float, D: float, width: float,
+                   t: float) -> None:
+    lay.plates += [Box("flange_plate_top", x0, x1, D / 2, D / 2 + t, -width / 2, width / 2),
+                   Box("flange_plate_bottom", x0, x1, -D / 2 - t, -D / 2, -width / 2,
+                       width / 2)]
+
+
+def _welded_layout(sp: WeldedBeamSplice | WeldedColumnSplice) -> SpliceLayout:
+    """Members, plates and bolts of a welded splice, in the axes of :func:`splice_layout`."""
+    column = isinstance(sp, WeldedColumnSplice)
+    if isinstance(sp, WeldedColumnSplice):
+        left, right = sp.lower, sp.upper
+        fl: FlangeSplice | None = sp.flange
+        weld = sp.weld
+        gap = sp.gap
+    else:
+        left = right = sp.beam
+        fl = None
+        weld = sp.plate.weld if sp.plate is not None else None
+        gap = sp.gap if sp.joint == "plates" else 0.0
+    w = sp.web
+    butt = sp.butt if isinstance(sp, WeldedColumnSplice) else None
+    half = butt.thickness / 2 if butt is not None else gap / 2
+    reach = weld.setback + weld.length if weld is not None else 0.0
+    ribs = butt_ribs(sp) if isinstance(sp, WeldedColumnSplice) else []
+    span = half + max([reach, fl.length if fl else 0.0, w.length if w else 0.0]
+                      + [r.length for r in ribs])
+    D = max(left.d, right.d)
+    length = max(1.6 * span, 1.2 * D)
+    lay = SpliceLayout(column=column, length=length,
+                       flange_bolt_diameter=fl.bolt.diameter if fl else 0.0,
+                       web_bolt_diameter=w.bolt.diameter if w else 0.0)
+    lay.members += _i_boxes("member_1", -length, -half, left.d, left.bf, left.tf, left.tw)
+    lay.members += _i_boxes("member_2", half, length, right.d, right.bf, right.tf, right.tw)
+    if isinstance(sp, WeldedBeamSplice) and sp.plate is not None:
+        _flange_plates(lay, -half - reach, half + reach, D, sp.plate.width,
+                       sp.plate.thickness)
+    if fl is not None:
+        xp = half + fl.length
+        _flange_plates(lay, -half - reach, xp, D, fl.width, fl.thickness)
+        shallow = right
+        if D - shallow.d > 0:
+            bf = min(fl.width, shallow.bf)
+            for side, y0, y1 in (("top", shallow.d / 2, D / 2),
+                                 ("bottom", -D / 2, -shallow.d / 2)):
+                lay.fillers.append(Box(f"filler_{side}", half, xp, y0, y1, -bf / 2, bf / 2,
+                                       "SP-RELLENO"))
+        r_top = D / 2 + fl.thickness
+        for i in range(fl.rows):
+            x = half + fl.lev_member + i * fl.spacing
+            for z in (-fl.gage / 2, fl.gage / 2):
+                lay.flange_bolts.append((x, z, right.d / 2 - right.tf, r_top))
+                lay.flange_bolts.append((x, z, -r_top, -right.d / 2 + right.tf))
+    if butt is not None:
+        lay.plates.append(Box("butt_plate", -half, half, -butt.depth / 2, butt.depth / 2,
+                              -butt.width / 2, butt.width / 2))
+        ts = butt.stiffeners.thickness if butt.stiffeners is not None else 0.0
+        for i, r in enumerate(ribs):
+            x0, x1 = (half, half + r.length) if r.upper else (-half - r.length, -half)
+            y0, y1 = sorted((r.z, r.z + r.sign * r.height))
+            lay.plates.append(Box(f"stiffener{i + 1}", x0, x1, y0, y1, r.y - ts / 2,
+                                  r.y + ts / 2))
+    if w is not None:
+        _web_plates(lay, w, gap, left, right)
+    return lay
+
+
+def splice_layout(sp: Splice) -> SpliceLayout:
+    if isinstance(sp, (WeldedBeamSplice, WeldedColumnSplice)):
+        return _welded_layout(sp)
     column = isinstance(sp, ColumnSplice)
     fl, w, gap = sp.flange, sp.web, sp.gap
     if column:
@@ -132,19 +229,73 @@ def splice_layout(sp: BeamSplice | ColumnSplice) -> SpliceLayout:
                 lay.flange_bolts.append((x, z, member.d / 2 - member.tf - ti, r_top))
                 lay.flange_bolts.append((x, z, -r_top, -member.d / 2 + member.tf + ti))
     if w is not None:
-        xw = gap / 2 + w.length
-        z0 = max(left.tw, right.tw) / 2
-        for k, sign in (("a", 1), ("b", -1)):
-            za, zb = sorted((sign * z0, sign * (z0 + w.thickness)))
-            lay.plates.append(Box(f"web_plate_{k}", -xw, xw, -w.height / 2, w.height / 2,
-                                  za, zb))
-        for x, y in web_bolts(w, gap):
-            for sx in (-1, 1):
-                lay.web_bolts.append((sx * x, y, -z0 - w.thickness, z0 + w.thickness))
+        _web_plates(lay, w, gap, left, right)
     return lay
 
 
-def _draw(s: _Sheet, sp: BeamSplice | ColumnSplice, lay: SpliceLayout, opt: SpliceDrawing,  # noqa: C901
+def _type_lines(sp: Splice, lay: SpliceLayout, lang: str) -> list[str]:
+    """Splice type and members."""
+    if isinstance(sp, (WeldedBeamSplice, WeldedColumnSplice)):
+        kind = "column" if lay.column else "beam"
+        lines = [tr(f"splice.joint.{kind}_{sp.joint}", lang)]
+    else:
+        lines = [tr(f"splice.type.{'column' if lay.column else 'beam'}", lang)]
+    if isinstance(sp, (ColumnSplice, WeldedColumnSplice)):
+        lines += [f"{tr('input.upper_column', lang)}: {sp.upper.name}",
+                  f"{tr('input.lower_column', lang)}: {sp.lower.name}"]
+    else:
+        lines.append(f"{tr('input.beam', lang)}: {sp.beam.name}")
+    return lines
+
+
+def _description(sp: Splice, lay: SpliceLayout, lang: str, q) -> list[str]:
+    """Text block of the drawing: type, members, plates, bolts and welds."""
+    lines = _type_lines(sp, lay, lang)
+    column = isinstance(sp, (ColumnSplice, WeldedColumnSplice))
+    if column and sp.filler > 0 and (lay.fillers or isinstance(sp, ColumnSplice)):
+        lines.append(f"{tr('input.filler', lang)}: {q(sp.filler)}")
+    top = next((b for b in lay.plates if b.name == "flange_plate_top"), None)
+    fl = sp.flange if isinstance(sp, (BeamSplice, ColumnSplice, WeldedColumnSplice)) \
+        else None
+    if top is not None and fl is None and isinstance(sp, WeldedBeamSplice) and sp.plate:
+        lines.append(f"PL {q(sp.plate.thickness)} × {q(sp.plate.width)} × "
+                     f"{q(top.x1 - top.x0)}")
+    if fl is not None and top is not None:
+        lines.append(f"PL {q(fl.thickness)} × {q(fl.width)} × {q(top.x1 - top.x0)}")
+        if fl.inner:
+            lines.append(f"2 PL {q(fl.inner_thickness)} × {q(fl.inner_width)}")
+        lines.append(f"{tr('input.flange_bolts', lang)}: {len(lay.flange_bolts)} × Ø "
+                     f"{q(fl.bolt.diameter)} {fl.bolt.grade}")
+    weld = (sp.weld if isinstance(sp, WeldedColumnSplice) else
+            sp.plate.weld if isinstance(sp, WeldedBeamSplice) and sp.plate else None)
+    if weld is not None:
+        extra = f" + {tr('input.transverse_weld', lang)}" if weld.transverse else ""
+        lines.append(f"{tr('input.splice_plate_weld', lang)}: {q(weld.size)} × 2 × "
+                     f"{q(weld.length)}{extra}")
+    if isinstance(sp, WeldedBeamSplice) and sp.joint == "cjp" and sp.access_hole:
+        lines.append(f"CJP; {tr('input.splice_access_hole', lang)}: "
+                     f"{q(sp.access_hole.length)} × {q(sp.access_hole.height)}")
+    if isinstance(sp, WeldedColumnSplice):
+        if sp.joint == "cjp":
+            lines.append("CJP")
+        elif sp.joint == "pjp":
+            web = q(sp.web_throat) if sp.web_throat > 0 else tr("input.web_not_welded", lang)
+            lines.append(f"{tr('input.pjp_throat', lang)}: {q(sp.flange_throat)} / {web}")
+        elif sp.butt is not None:
+            bp = sp.butt
+            lines.append(f"PL {q(bp.thickness)} × {q(bp.width)} × {q(bp.depth)}; "
+                         f"{q(bp.weld_upper)} / {q(bp.weld_lower)}")
+            if bp.stiffeners is not None:
+                lines.append(f"{tr('input.butt_stiffeners', lang)}: "
+                             f"{len(butt_ribs(sp))} PL {q(bp.stiffeners.thickness)}")
+    w = sp.web
+    if w is not None:
+        lines.append(f"2 PL {q(w.thickness)} × {q(w.height)} × {q(2 * w.length + sp.gap)}; "
+                     f"{len(lay.web_bolts)} × Ø {q(w.bolt.diameter)}")
+    return lines
+
+
+def _draw(s: _Sheet, sp: Splice, lay: SpliceLayout, opt: SpliceDrawing,  # noqa: C901
           lang: str) -> None:
     u = s.u
     # elevation: (x, y) -> drawing; the column is drawn vertical (x up)
@@ -188,14 +339,15 @@ def _draw(s: _Sheet, sp: BeamSplice | ColumnSplice, lay: SpliceLayout, opt: Spli
             continue
         seen.add((x, y0))
         line(x, y0, x, y1, "SP-PERNO")
-    extent = max(b.y1 for b in lay.plates)
+    extent = max(b.y1 for b in lay.plates + lay.members)
     line(0.0, -extent - 2 * INCH, 0.0, extent + 2 * INCH, "SP-EJES")
-    top = next(b for b in lay.plates if b.name == "flange_plate_top")
-    (a, b_), (c, d) = elev(top.x0, top.y1), elev(top.x1, top.y1)
-    if lay.column:
-        s.vdim(b_, d, a, a - 3 * s.text_h)
-    else:
-        s.hdim(a, c, b_, b_ + 3 * s.text_h)
+    top = next((b for b in lay.plates if b.name in ("flange_plate_top", "butt_plate")), None)
+    if top is not None and top.name == "flange_plate_top":
+        (a, b_), (c, d) = elev(top.x0, top.y1), elev(top.x1, top.y1)
+        if lay.column:
+            s.vdim(b_, d, a, a - 3 * s.text_h)
+        else:
+            s.hdim(a, c, b_, b_ + 3 * s.text_h)
     # plan of the top flange (beam) or of the right flange (column), offset from the elevation
     off = 2.2 * extent + 6 * INCH
     if lay.column:
@@ -212,31 +364,13 @@ def _draw(s: _Sheet, sp: BeamSplice | ColumnSplice, lay: SpliceLayout, opt: Spli
     for b in lay.members:
         if b.name.endswith("_flange_top"):
             prect(b.x0, b.z0, b.x1, b.z1, "SP-PERFIL")
-    prect(top.x0, top.z0, top.x1, top.z1, "SP-PLACA")
+    if top is not None:
+        prect(top.x0, top.z0, top.x1, top.z1, "SP-PLACA")
     rf = u(lay.flange_bolt_diameter) / 2
     for x, z, y0, _ in lay.flange_bolts:
         if y0 > 0:
             s.msp.add_circle(plan(x, z), rf, dxfattribs={"layer": "SP-PERNO"})
-    q = s.label
-    fl = sp.flange
-    if lay.column:
-        lo, hi = sp.lower, sp.upper
-        lines = [tr("splice.type.column", lang),
-                 f"{tr('input.upper_column', lang)}: {hi.name}",
-                 f"{tr('input.lower_column', lang)}: {lo.name}"]
-        if sp.filler > 0:
-            lines.append(f"{tr('input.filler', lang)}: {q(sp.filler)}")
-    else:
-        lines = [tr("splice.type.beam", lang), f"{tr('input.beam', lang)}: {sp.beam.name}"]
-    lines.append(f"PL {q(fl.thickness)} × {q(fl.width)} × {q(top.x1 - top.x0)}")
-    if fl.inner:
-        lines.append(f"2 PL {q(fl.inner_thickness)} × {q(fl.inner_width)}")
-    lines.append(f"{tr('input.flange_bolts', lang)}: {len(lay.flange_bolts)} × Ø "
-                 f"{q(fl.bolt.diameter)} {fl.bolt.grade}")
-    w = sp.web
-    if w is not None:
-        lines.append(f"2 PL {q(w.thickness)} × {q(w.height)} × {q(2 * w.length + sp.gap)}; "
-                     f"{len(lay.web_bolts)} × Ø {q(w.bolt.diameter)}")
+    lines = _description(sp, lay, lang, s.label)
     corners = [elev(b.x0, b.y0) for b in lay.members] + [elev(b.x1, b.y1) for b in lay.members]
     corners += [plan(b.x0, b.z0) for b in lay.members] + [plan(b.x1, b.z1) for b in lay.members]
     x_text = min(x for x, _ in corners)
@@ -261,7 +395,7 @@ def _draw(s: _Sheet, sp: BeamSplice | ColumnSplice, lay: SpliceLayout, opt: Spli
         s.text(title, x_text, y - s.text_h, height=1.2 * s.text_h, layer="SP-TEXTO")
 
 
-def splice_dxf(sp: BeamSplice | ColumnSplice, units: UnitSystem, lang: str = "es",
+def splice_dxf(sp: Splice, units: UnitSystem, lang: str = "es",
                options: SpliceDrawing | None = None):
     s = _Sheet(units, lang)
     for name, (color, ltype) in LAYERS.items():
@@ -274,7 +408,7 @@ def splice_dxf(sp: BeamSplice | ColumnSplice, units: UnitSystem, lang: str = "es
     return s.doc
 
 
-def write_splice_dxf(sp: BeamSplice | ColumnSplice, path: str | Path, units: UnitSystem,
+def write_splice_dxf(sp: Splice, path: str | Path, units: UnitSystem,
                      lang: str = "es", options: SpliceDrawing | None = None) -> Path:
     path = Path(path)
     splice_dxf(sp, units, lang, options).saveas(path)
