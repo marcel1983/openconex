@@ -1,0 +1,62 @@
+{
+  "format_version": 15,
+  "info": {
+    "name": "Ejemplo: empalme de columna W12X65 sobre W14X90 con placa de tope",
+    "number": "OC-0307",
+    "client": "OpenConex",
+    "revision": "0",
+    "date": "2026-12-11",
+    "language": "es",
+    "units": "US"
+  },
+  "splice": {
+    "type": "column",
+    "joint": "butt_plate",
+    "upper": "W12X65",
+    "lower": "W14X90",
+    "grade": "ASTM A36",
+    "butt_plate": {
+      "thickness": "1 1/2 in",
+      "width": "16 in",
+      "depth": "18 in",
+      "weld_upper": "5/16 in",
+      "weld_lower": "5/16 in",
+      "stiffeners": {
+        "thickness": "7/8 in",
+        "plate_weld": "1/2 in",
+        "member_weld": "1/2 in",
+        "count": 3
+      }
+    },
+    "finished_ends": true
+  },
+  "cases": [
+    {
+      "name": "D",
+      "type": "D",
+      "P": "180 kip",
+      "V": "4 kip",
+      "M": "20 kip*ft"
+    },
+    {
+      "name": "L",
+      "type": "L",
+      "P": "120 kip",
+      "V": "6 kip",
+      "M": "30 kip*ft"
+    },
+    {
+      "name": "W",
+      "type": "W",
+      "P": "-60 kip",
+      "V": "15 kip",
+      "M": "140 kip*ft",
+      "V_weak": "10 kip"
+    }
+  ],
+  "combinations": {
+    "methods": [
+      "LRFD"
+    ]
+  }
+}

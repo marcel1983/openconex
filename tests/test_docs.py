@@ -14,7 +14,7 @@ import pytest
 from openconex.cli import build_parser
 from openconex.core.materials import BOLTS, ELECTRODES, STEELS
 from openconex.i18n import catalog
-from openconex.io import project
+from openconex.io import project, splice_project
 
 ROOT = Path(__file__).parents[1]
 DOCS = ROOT / "docs"
@@ -60,7 +60,10 @@ MODELS = [project.ProjectInfo, project.MaterialInput, project.BasePlateInput,
           project.CombinationOptions, project.CustomCombinationInput,
           project.ShearConnectionInput, project.CopeInput, project.BoltInput,
           project.DoublerPlateInput, project.LongitudinalStiffenerInput,
-          project.SpliceInput, project.FlangeSpliceInput, project.WebSpliceInput]
+          project.SpliceInput, project.FlangeSpliceInput, project.WebSpliceInput,
+          splice_project.SpliceAccessHoleInput, splice_project.WeldedPlateInput,
+          splice_project.PlateWeldInput, splice_project.ButtPlateInput,
+          splice_project.ButtStiffenersInput]
 
 
 @pytest.mark.parametrize("model", MODELS, ids=lambda m: m.__name__)
