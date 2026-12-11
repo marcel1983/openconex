@@ -1,6 +1,6 @@
 # Revisión pendiente
 
-Estado al 2026-11-25, sobre `main`, versión 0.5.24. Cada tarea indica qué hay que hacer y los puntos a verificar antes de cerrarla. Prioridad: **A** (corregir pronto), **B** (siguiente iteración), **C** (cuando se pueda).
+Estado al 2026-12-11, sobre `main`, versión 0.5.25. Cada tarea indica qué hay que hacer y los puntos a verificar antes de cerrarla. Prioridad: **A** (corregir pronto), **B** (siguiente iteración), **C** (cuando se pueda).
 
 ## 0 ter. Completado en 0.5.0
 
@@ -48,6 +48,7 @@ Estado al 2026-11-25, sobre `main`, versión 0.5.24. Cada tarea indica qué hay 
 - [x] Release 0.5.13.
 - [x] Release 0.5.14.
 - [x] Release 0.5.15.
+- [x] Release 0.5.25: en el motor (sin ventana todavía), empalmes soldados de viga y columna y placa de tope entre columnas W (#207, #215), empalmes apernados de angulares L y 2L (#210), empalmes de HSS con cubreplacas laterales y atiezadores (#211, #214, #216), apoyo apernado de armadura en columna HSS o W (#208, #209) y columna sobre viga W o HSS (#212, #217); momento soldado con axial de viga, agujeros de acceso y tamaños de filete (#220); asiento rigidizado apernado (Tabla 10-7) y punzonado del alma de la columna (#221); plano de corte y vista transparente en el visor 3D (#224); PySide6 6.12.1 (#223); corrección de la flexión local de la placa en la llave de corte y de la separación de anclajes entre alas (#213); etiqueta y release automáticos al subir la versión (#222).
 - [x] Release 0.5.24: auditoría de lógica y límites (#206): A_Nc ≤ nA_Nco, f'c ≤ 10 ksi, factor sísmico en desprendimiento lateral, ψr y ψo del gancho según ACI 318-19 Tabla 25.4.3.2, C2 de la Tabla J3.5, f ≤ 3 en la viga destajada, aviso de μ > 0,4, concreto no verificado visible (h_ef = 0, ASD), límites de la placa simple convencional y validación de entradas. Ningún ejemplo cambia de valor.
 - [x] Release 0.5.23: ribbon de 7 pestañas con iconos SVG propios en las cuatro ventanas (#198) y ayuda que separa los comandos de los campos. Los cálculos no cambian.
 - [x] Release 0.5.22: validación de la opción sísmica AISC 358 contra el Seismic Design Manual y la DG39 (#196), migraciones explícitas del formato `.ocnx`, conversión de unidades en las ventanas de momento y empalme (#186), registro de familias y ventana común de conexiones, mypy en `core`, `kernel`, `connections` e `io`, y versiones fijas para los portables. Primera release publicada con instaladores (la 0.5.21 quedó como etiqueta sin release).
