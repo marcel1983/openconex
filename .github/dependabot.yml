@@ -7,6 +7,12 @@ updates:
     open-pull-requests-limit: 5
     labels:
       - "dependencies"
+    groups:
+      # PySide6 wheels pin each other to the same version: update them together.
+      pyside6:
+        patterns:
+          - "PySide6*"
+          - "shiboken6"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

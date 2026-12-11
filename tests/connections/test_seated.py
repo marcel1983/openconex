@@ -101,3 +101,21 @@ def test_welded_seats_ii_a_13_and_16(seat, R, expected, method, col):
     assert "seated.top_angle_bolts" not in results
     assert results["seated.bearing_length"].demand == pytest.approx(inch(1.12))
     assert all(r.status.value == "ok" for r in results.values())
+
+
+def test_tearout_between_bolt_rows():
+    """With the row spacing given, lower rows check 1.2 (s - d_h) t F_u (§J3.11b)."""
+    one_inch = dataclasses.replace(EX, bolt=BoltSpec(diameter=inch(1.0)), bolts=4,
+                                   bolt_spacing=inch(2.5), support_t=inch(1.0))
+    r = next(c for c in check_seated(one_inch, kip(50), Method.LRFD) if c.id == "seated.bolts")
+    # bolt shear 31.8 kip, below bearing 2.4 x 1 x 5/8 x 58 x 0.75 = 65.3 kip
+    shear = 0.75 * 54 * 0.7854
+    # 1 1/8 in. hole: tearout 44.9 kip, bolt shear still governs
+    tear = 0.75 * 1.2 * (2.5 - 1.125) * 0.625 * 58
+    assert r.capacity == pytest.approx(kip(4 * min(shear, tear)), rel=0.005)
+    thin = dataclasses.replace(one_inch, thickness=inch(0.25), bolt_spacing=inch(2.75))
+    r = next(c for c in check_seated(thin, kip(50), Method.LRFD) if c.id == "seated.bolts")
+    brg = 0.75 * 2.4 * 1.0 * 0.25 * 58
+    tear = 0.75 * 1.2 * (2.75 - 1.125) * 0.25 * 58
+    assert r.capacity == pytest.approx(kip(2 * min(shear, brg) + 2 * min(shear, brg, tear)),
+                                       rel=0.005)

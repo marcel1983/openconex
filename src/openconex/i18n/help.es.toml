@@ -694,6 +694,26 @@ default = "false"
 types = "AR"
 
 [[shear.fields]]
+key = "stiffener"
+label = "Tipo de rigidizador"
+group = "Asiento"
+what = "Elige el elemento que rigidiza el asiento: una placa soldada al apoyo o un par de ángulos apernados (Manual Tabla 10-7)."
+how = "Escriba plate o angles. Con angles, el ancho y el espesor son los de las alas salientes, filas es el número de pernos de cada ángulo, paso su separación, lev la distancia del extremo superior de los ángulos al primer perno, ala vertical el ala contra el apoyo y gramil la distancia del talón a la fila de pernos."
+effect = "Con angles se verifican el aplastamiento de las alas salientes y los pernos (y su tracción con palanca si el apoyo es un alma) en lugar de las soldaduras."
+default = "plate"
+types = "AR"
+
+[[shear.fields]]
+key = "beam_bolts"
+label = "Pernos de la viga (B)"
+group = "Asiento"
+what = "Distancia de la cara del alma de la columna a los pernos que unen la viga con la placa de asiento."
+how = "Déjelo vacío para tomar W/2."
+effect = "Entra en el criterio simplificado del Manual para el punzonado del alma de la columna: B no debe pasar de máx(W/2, 2 1/2 in)."
+default = "W/2"
+types = "AR"
+
+[[shear.fields]]
 key = "seat_plate_width"
 label = "Ancho de placa de asiento"
 group = "Asiento"
@@ -2357,6 +2377,22 @@ group = "Controles"
 what = "Separa la viga del apoyo para ver placas, ángulos y asientos."
 how = "Marque Vista 3D → Separar."
 effect = "Solo cambia la vista; no modifica el proyecto ni la exportación."
+
+[[base.ui]]
+key = "viewer.transparent"
+label = "Vista transparente"
+group = "Controles"
+what = "Dibuja translúcidas todas las piezas menos la seleccionada en la lista."
+how = "Marque Vista 3D → Transparente; elija una pieza en la lista para verla opaca."
+effect = "Solo cambia la vista; no modifica el proyecto ni la exportación."
+
+[[base.ui]]
+key = "viewer.section"
+label = "Plano de corte"
+group = "Controles"
+what = "Corta el modelo con un plano perpendicular a X, Y o Z (vertical) para ver el interior de la conexión."
+how = "Marque Vista 3D → Corte, elija el eje y mueva el deslizador; Invertir muestra el otro lado."
+effect = "Solo cambia la vista; no modifica el proyecto, la exportación STEP/STL ni las figuras de la memoria."
 
 [[base.ui]]
 key = "dialog.import_csi.file"

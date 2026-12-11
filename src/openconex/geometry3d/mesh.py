@@ -10,8 +10,9 @@ from typing import Any
 
 from openconex.geometry3d.base_plate import Part
 
-__all__ = ["MAX_EDGE", "MeshPart", "cache_key", "feature_edges", "keeps_framing",
-           "mesh_bounds", "subdivide_meshes", "tessellate_parts", "y_up_to_z_up"]
+__all__ = ["MAX_EDGE", "MeshPart", "axis_range", "cache_key", "clip_meshes", "feature_edges",
+           "keeps_framing", "mesh_bounds", "subdivide_meshes", "tessellate_parts",
+           "y_up_to_z_up"]
 
 Point = tuple[float, float, float]
 Triangle = tuple[Point, Point, Point]
@@ -170,6 +171,75 @@ def tessellate_parts(parts: list[Part], deflection: float = 0.35,
                     else _subdivide_triangles(triangles, max_edge))
             meshes.append(MeshPart(part.name, mesh, outline))
     return meshes
+
+
+def axis_range(meshes: list[MeshPart], axis: int) -> tuple[float, float] | None:
+    """Smallest and largest coordinate of the meshes along ``axis`` (0 = x, 1 = y, 2 = z)."""
+    values = [point[axis] for mesh in meshes for triangle in mesh.triangles
+              for point in triangle]
+    return (min(values), max(values)) if values else None
+
+
+def _cut(a: Point, b: Point, da: float, db: float) -> Point:
+    t = da / (da - db)
+    return (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2]))
+
+
+def _clip_polygon(points: list[Point], distance) -> list[Point]:
+    """Sutherland-Hodgman: the part of a convex polygon where ``distance <= 0``."""
+    out: list[Point] = []
+    count = len(points)
+    for i in range(count):
+        a, b = points[i], points[(i + 1) % count]
+        da, db = distance(a), distance(b)
+        if da <= 0:
+            out.append(a)
+        if (da < 0 < db) or (db < 0 < da):
+            out.append(_cut(a, b, da, db))
+    return out
+
+
+def clip_meshes(meshes: list[MeshPart], axis: int, position: float,
+                keep_above: bool = False) -> list[MeshPart]:
+    """Section the meshes with the plane ``coordinate[axis] = position``.
+
+    Keeps the side below the plane (above with ``keep_above``). Triangles that
+    cross the plane are cut and re-triangulated with their winding, so face
+    normals keep pointing outward; sharp edges are cut the same way. Parts left
+    without triangles are dropped. The cut is open (no cap), so the inside of
+    the solids and the parts behind them are visible.
+    """
+    sign = -1.0 if keep_above else 1.0
+
+    def distance(point: Point) -> float:
+        return sign * (point[axis] - position)
+
+    out: list[MeshPart] = []
+    for mesh in meshes:
+        triangles: list[Triangle] = []
+        for triangle in mesh.triangles:
+            d = [distance(p) for p in triangle]
+            if max(d) <= 0:
+                triangles.append(triangle)
+                continue
+            if min(d) >= 0:
+                continue
+            polygon = _clip_polygon(list(triangle), distance)
+            for k in range(1, len(polygon) - 1):
+                triangles.append((polygon[0], polygon[k], polygon[k + 1]))
+        if not triangles:
+            continue
+        edges: list[Segment] = []
+        for a, b in mesh.edges:
+            da, db = distance(a), distance(b)
+            if da <= 0 and db <= 0:
+                edges.append((a, b))
+            elif da < 0 < db:
+                edges.append((a, _cut(a, b, da, db)))
+            elif db < 0 < da:
+                edges.append((_cut(a, b, da, db), b))
+        out.append(MeshPart(mesh.name, tuple(triangles), tuple(edges)))
+    return out
 
 
 def mesh_bounds(meshes: list[MeshPart]) -> tuple[tuple[float, float, float], float] | None:

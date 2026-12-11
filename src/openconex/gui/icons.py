@@ -120,6 +120,10 @@ ICONS: dict[str, str] = {
     "explode": f'<rect x="2.5" y="9" width="7" height="7" {_S}/><rect x="14.5" y="9" width="7" '
                f'height="7" {_S}/><path {_A} d="M10.5 12.5h3 M6 6V3 M18 6V3"/>',
     "auto": f'<path {_F} d="M13 2 5 13.5h6L10 22l9-12h-6z"/>',
+    "section": f'<path {_S} d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path {_F} d="M4 12l8-4.5 8 4.5-8 4.5z"'
+               f' opacity=".55"/>',
+    "transparent": f'<rect x="3" y="3" width="12" height="12" {_S}/><rect x="9" y="9" width="12" '
+                   f'height="12" {_F} opacity=".35"/><rect x="9" y="9" width="12" height="12" {_S}/>',
     # -- units and help --------------------------------------------------------------
     "units": f'<rect x="2" y="8" width="20" height="8" rx="1" {_S}/>'
              f'<path {_A} d="M6 8v3 M10 8v4.5 M14 8v3 M18 8v4.5"/>',

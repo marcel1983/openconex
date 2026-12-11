@@ -35,7 +35,7 @@ from PySide6.QtOpenGL import (
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from PySide6.QtWidgets import QWidget
 
-from .viewer3d import HINT, MeshPart, _CameraMixin, _normal, part_color
+from .viewer3d import HINT, TRANSPARENT_ALPHA, MeshPart, _CameraMixin, _normal, part_color
 
 __all__ = ["OpenGLCanvas", "gl_available"]
 
@@ -49,6 +49,9 @@ GL_COLOR_BUFFER_BIT = 0x4000
 GL_DEPTH_BUFFER_BIT = 0x0100
 GL_LINES = 0x0001
 GL_POLYGON_OFFSET_FILL = 0x8037
+GL_BLEND = 0x0BE2
+GL_SRC_ALPHA = 0x0302
+GL_ONE_MINUS_SRC_ALPHA = 0x0303
 
 _VERTEX_SHADER = """#version 150
 in vec3 a_pos;
@@ -67,10 +70,11 @@ in vec3 v_norm;
 uniform vec3 u_color;
 uniform vec3 u_light;
 uniform float u_flat;
+uniform float u_alpha;
 out vec4 frag;
 void main() {
     if (u_flat > 0.5) {
-        frag = vec4(u_color, 1.0);
+        frag = vec4(u_color, u_alpha);
         return;
     }
     vec3 n = normalize(v_norm);
@@ -80,7 +84,7 @@ void main() {
     float key = max(dot(n, normalize(u_light)), 0.0);
     float fill = max(dot(n, normalize(vec3(-0.45, -0.25, 0.60))), 0.0);
     float shade = 0.58 + 0.32 * key + 0.10 * fill;
-    frag = vec4(u_color * shade, 1.0);
+    frag = vec4(u_color * shade, u_alpha);
 }
 """
 
@@ -323,19 +327,37 @@ class OpenGLCanvas(_CameraMixin, QOpenGLWidget):
             self._gl.glEnable(GL_POLYGON_OFFSET_FILL)
             self._gl.glPolygonOffset(1.0, 1.0)
             self._vao.bind()
-            for name, first, count in self._ranges:
-                if name in self._hidden:
-                    continue
-                color = part_color(name)
-                if name == self._selected:
-                    color = color.lighter(135)
-                program.setUniformValue(  # type: ignore[call-overload]
-                    "u_color", QVector3D(color.redF(), color.greenF(), color.blueF()))
-                self._gl.glDrawArrays(GL_TRIANGLES, first, count)
+            # See-through mode: opaque parts (the selected one) first and writing
+            # depth, then the others blended without writing depth.
+            see_through = self._transparent
+            passes = ((False, True), (True, False)) if see_through else ((None, True),)
+            for blended, write_depth in passes:
+                if blended:
+                    self._gl.glEnable(GL_BLEND)
+                    self._gl.glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+                self._gl.glDepthMask(write_depth)
+                for name, first, count in self._ranges:
+                    if name in self._hidden:
+                        continue
+                    opaque = not see_through or name == self._selected
+                    if blended is not None and opaque == blended:
+                        continue
+                    color = part_color(name)
+                    if name == self._selected:
+                        color = color.lighter(135)
+                    program.setUniformValue1f(  # type: ignore[call-overload]
+                        "u_alpha", 1.0 if opaque else TRANSPARENT_ALPHA / 255)
+                    program.setUniformValue(  # type: ignore[call-overload]
+                        "u_color", QVector3D(color.redF(), color.greenF(), color.blueF()))
+                    self._gl.glDrawArrays(GL_TRIANGLES, first, count)
+                if blended:
+                    self._gl.glDisable(GL_BLEND)
+            self._gl.glDepthMask(True)
             self._vao.release()
             self._gl.glDisable(GL_POLYGON_OFFSET_FILL)
             if self._edge_vao is not None and self._edge_ranges:
                 program.setUniformValue1f("u_flat", 1.0)  # type: ignore[call-overload]
+                program.setUniformValue1f("u_alpha", 1.0)  # type: ignore[call-overload]
                 self._edge_vao.bind()
                 for name, first, count in self._edge_ranges:
                     if name in self._hidden or not count:

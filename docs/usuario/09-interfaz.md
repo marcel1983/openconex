@@ -47,7 +47,7 @@ Los comandos están en un **ribbon** de pestañas, como en las aplicaciones de o
 | **Inicio** | *Proyecto*: Nueva (`Ctrl+N`), Abrir (`Ctrl+O`), Recientes, Guardar (`Ctrl+S`), Guardar como, Salir. *Importar*: SAP2000 / ETABS, Excel / CSV. *Calcular*: Calcular (`F5`), Optimizar N, B, tp, Optimización global, Calcular lote. *Memoria*: PDF, Word, HTML. |
 | **Conexiones** | *Nueva conexión*: Galería. *Familias*: Placa base (abre la galería en los tipos de placa base), Corte, Momento, Empalme. *Bibliotecas*: Secciones, Materiales. |
 | **Cálculo** | *Ejecutar*: Calcular (`F5`), Lote. *Optimizar*: N, B, tp y Global (solo placa expuesta). *Ver resultados*: lleva al frente las pestañas Resumen, Verificaciones, Figuras, Geometría y 3D. |
-| **Vista 3D** | *Modelo*: Actualizar, Ajustar vista. *Vistas*: Iso, Frente, Planta, Lado. *Opciones*: Separar, Automático. Cada botón lleva al frente la pestaña 3D. |
+| **Vista 3D** | *Modelo*: Actualizar, Ajustar vista. *Vistas*: Iso, Frente, Planta, Lado. *Opciones*: Separar, Corte, Transparente, Automático. Cada botón lleva al frente la pestaña 3D. |
 | **Exportar** | *Memoria de cálculo*: PDF, Word, HTML. *Planos y modelos*: Plano DXF, STEP, STL. Se activan después de calcular. |
 | **Configuración** | *Sistema de unidades*: SI (kN, m), SI (N, mm), MKS (tf, m), US (kip, in). *Unidades por magnitud*: Por magnitud. |
 | **Ayuda** | Guía rápida (`F1`), Referencia de campos, Comandos del ribbon, Verificaciones, Acerca de. |
@@ -130,6 +130,8 @@ La pestaña **3D** muestra el modelo de sólidos generado con OpenCASCADE. Los b
 - **Doble clic** o **Ajustar vista** para volver a la vista isométrica.
 - **Iso**, **Frente**, **Planta** y **Lado** colocan la cámara en una vista estándar.
 - **Separar**, en las conexiones de corte, separa la viga del apoyo para ver la placa, los ángulos o el asiento. Es solo una vista de inspección: no modifica el proyecto ni la exportación.
+- **Corte** corta el modelo con un plano para ver el interior de la conexión. Al activarlo aparecen en la barra del visor el eje del plano (X, Y o Z vertical), un deslizador para moverlo de un extremo al otro del modelo e **Invertir**, que muestra el otro lado. La cámara conserva el encuadre del modelo completo mientras se mueve el plano. El corte queda abierto (sin tapa) y solo afecta a la vista: no cambia el proyecto, la exportación STEP o STL ni las figuras de la memoria.
+- **Transparente** dibuja translúcidas todas las piezas menos la seleccionada en la lista **Piezas**, que queda opaca: sirve para ver pernos, rigidizadores o placas detrás de otras piezas.
 - La lista **Piezas** permite ocultar o mostrar cada sólido y resaltar una pieza al seleccionarla. Las piezas ocultas y la seleccionada se conservan cuando el modelo se actualiza.
 - **Automático** (marcado por defecto) regenera el modelo poco después de cada cambio del formulario; **Actualizar** lo regenera en el momento aunque nada haya cambiado.
 

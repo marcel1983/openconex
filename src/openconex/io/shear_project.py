@@ -92,7 +92,7 @@ REQUIRED: dict[ShearType, tuple[str, ...]] = {
                                       "a", "weld"),
     ShearType.END_PLATE: ("rows", "spacing", "length", "thickness", "lev", "leh", "weld"),
     ShearType.SEATED: ("length", "thickness", "leg"),
-    ShearType.STIFFENED_SEAT: ("width", "length", "thickness", "weld"),
+    ShearType.STIFFENED_SEAT: ("width", "length", "thickness"),
     ShearType.SKEWED_BENT_PLATE: ("rows", "spacing", "length", "thickness", "lev", "leh",
                                   "weld", "weld_return", "weld_offset"),
 }
@@ -179,6 +179,15 @@ class ShearConnectionInput(_Input):
     """Stiffened seat: stiffener width."""
     two_sided: bool = False
     """Stiffened seat: seats on both sides of the support web."""
+    stiffener: Literal["plate", "angles"] = "plate"
+    """Stiffened seat: welded stiffener plate or pair of bolted angles (Manual Table 10-7).
+    With ``angles``: ``thickness`` and ``width`` are the outstanding legs, ``length`` the
+    angle length, ``rows`` the bolts per angle, ``spacing`` their pitch, ``lev`` the top of
+    the angles to the first bolt, ``vertical_leg`` the leg on the support and ``gage`` the
+    heel to the bolt row."""
+    beam_bolts: Quantity | None = None
+    """Stiffened seat on a column web: support face to the beam bolts on the seat
+    (default W/2; Manual Part 10 punching criterion)."""
     seat_plate_width: Quantity | None = None
     """Stiffened seat: seat plate width across the beam (default: W + 1 in)."""
     seat_plate_thickness: Quantity | None = None
@@ -215,6 +224,10 @@ class ShearConnectionInput(_Input):
         if self.type is ShearType.SEATED and self.support_weld is not None \
                 and self.vertical_leg is None:
             missing.append("vertical_leg")
+        if self.type is ShearType.STIFFENED_SEAT:
+            needed = (("rows", "spacing", "lev", "vertical_leg", "gage")
+                      if self.stiffener == "angles" else ("weld",))
+            missing += [name for name in needed if getattr(self, name) is None]
         if self.type is ShearType.SKEWED_BENT_PLATE and self.share_a is None \
                 and self.share_b is None:
             if self.row_distance is None:
@@ -340,10 +353,17 @@ def shear_model(project: Project) -> ShearConnection:
             angle_Fu=plate.Fu, beam_d=beam.d, beam_tw=beam.tw, beam_tf=beam.tf,
             beam_kdes=beam.k_des, beam_Fy=bm.Fy, support_weld=q(sc.support_weld, T),
             vertical_leg=q(sc.vertical_leg), FEXX=FEXX, top_angle_bolts=sc.top_angle_bolts,
+            bolt_spacing=q(sc.spacing),
             bearing_length=None if sc.bearing_length is None else q(sc.bearing_length),
             **top)
     else:
-        extra = {}
+        angles: dict[str, Any] = {}
+        if sc.stiffener == "angles":
+            angles = {"bolt": bolt, "bolts_per_row": required(sc.rows, "rows"),
+                      "bolt_spacing": q(sc.spacing), "bolt_top": q(sc.lev),
+                      "angle_leg": q(sc.vertical_leg), "angle_gage": q(sc.gage),
+                      "stiffener_Fu": plate.Fu}
+        extra: dict[str, Any] = {}
         for name, unit in (("seat_plate_width", L), ("seat_plate_thickness", T),
                            ("seat_plate_weld", T), ("top_angle_leg", L),
                            ("top_angle_thickness", T), ("top_angle_length", L),
@@ -356,7 +376,11 @@ def shear_model(project: Project) -> ShearConnection:
             stiffener_Fy=plate.Fy, weld=q(sc.weld, T), beam_d=beam.d, beam_tw=beam.tw,
             beam_tf=beam.tf, beam_kdes=beam.k_des, beam_Fy=bm.Fy, support_t=support_t,
             support_Fu=sp.Fu, two_sided=sc.two_sided, FEXX=FEXX,
-            top_angle_bolts=sc.top_angle_bolts, **extra)
+            top_angle_bolts=sc.top_angle_bolts, stiffener=sc.stiffener,
+            on_web=sc.support_element == "web",
+            web_support=sc.support if sc.support_element == "web"
+            and isinstance(sc.support, str) else "",
+            beam_bolts=q(sc.beam_bolts), **angles, **extra)
     cope = None
     if sc.cope is not None:
         bolted = kind in {ShearType.SINGLE_PLATE, ShearType.EXTENDED_SINGLE_PLATE} or (

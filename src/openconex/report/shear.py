@@ -62,7 +62,7 @@ def _inputs(project: Project, lang: str, units: UnitSystem) -> list[Row]:
              + tr(f"input.support_{sc.support_element}", lang)]),
         Row([tr("input.grade", lang), sc.grade]),
     ]
-    bolted = sc.type.value != "stiffened_seat"
+    bolted = sc.type.value != "stiffened_seat" or sc.stiffener == "angles"
     if bolted:
         bolt = sc.bolt
         rows.append(Row([tr("input.bolts", lang),
@@ -81,6 +81,8 @@ def _inputs(project: Project, lang: str, units: UnitSystem) -> list[Row]:
         rows.append(Row([tr("input.electrode", lang), sc.electrode]))
     if sc.two_sided:
         rows.append(Row([tr("input.two_sided", lang), "✔"]))
+    if sc.type.value == "stiffened_seat" and sc.stiffener == "angles":
+        rows.append(Row([tr("input.stiffener_angles", lang), "✔"]))
     if sc.cope is not None:
         c = sc.cope
         text = f"c = {q(c.c, Kind.LENGTH)}, d_c = {q(c.dc, Kind.LENGTH)}"
