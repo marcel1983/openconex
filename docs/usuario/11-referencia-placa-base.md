@@ -198,6 +198,8 @@ Esta página se genera desde `src/openconex/i18n/help.es.toml`. Cada entrada res
 | `viewer.top` | Mira la conexión desde arriba. | Vista 3D → Planta. | Solo cambia la cámara; no modifica el modelo. | — | todas |
 | `viewer.side` | Mira la conexión de lado. | Vista 3D → Lado. | Solo cambia la cámara; no modifica el modelo. | — | todas |
 | `viewer.explode` | Separa la viga del apoyo para ver placas, ángulos y asientos. | Marque Vista 3D → Separar. | Solo cambia la vista; no modifica el proyecto ni la exportación. | — | todas |
+| `viewer.transparent` | Dibuja translúcidas todas las piezas menos la seleccionada en la lista. | Marque Vista 3D → Transparente; elija una pieza en la lista para verla opaca. | Solo cambia la vista; no modifica el proyecto ni la exportación. | — | todas |
+| `viewer.section` | Corta el modelo con un plano perpendicular a X, Y o Z (vertical) para ver el interior de la conexión. | Marque Vista 3D → Corte, elija el eje y mueva el deslizador; Invertir muestra el otro lado. | Solo cambia la vista; no modifica el proyecto, la exportación STEP/STL ni las figuras de la memoria. | — | todas |
 | `dialog.import_csi.file` | Archivo Excel exportado de SAP2000 o ETABS. | Elija el archivo con Examinar. | Es la fuente de apoyos, reacciones y casos. | — | todas |
 | `dialog.import_csi.output` | Carpeta donde se escribirán los proyectos. | Elija la carpeta con Carpeta. | No cambia el cálculo; determina dónde se guardan los .ocnx. | — | todas |
 | `dialog.import_csi.group` | Criterio para crear proyectos: por apoyo o por sección de columna. | Seleccione Joint o Column. | Cambia el número de proyectos y su agrupación. | joint | todas |
