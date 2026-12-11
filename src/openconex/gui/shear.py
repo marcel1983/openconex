@@ -40,17 +40,18 @@ QUANTITIES = ("spacing", "gage", "length", "thickness", "width", "lev", "leh", "
               "a", "beam_leg", "outstanding_leg", "beam_leh", "leg", "vertical_leg",
               "bearing_length", "weld", "support_weld", "beam_weld", "beam_area",
               "row_distance", "load_offset", "share_a", "share_b", "plate_a_width", "plate_b_width",
-              "plate_a_leg", "plate_b_leg", "bend_radius", "weld_return", "weld_offset")
+              "plate_a_leg", "plate_b_leg", "bend_radius", "weld_return", "weld_offset",
+              "offset")
 LABELS = {"beam_area": "beam_area"}
 
 TYPE_FIELDS: dict[ShearType, tuple[str, ...]] = {
     ShearType.DOUBLE_ANGLE: ("rows", "spacing", "length", "thickness", "lev", "leh",
                              "leh_support", "support_weld", "beam_weld", "beam_leg",
-                             "outstanding_leg", "gage", "beam_leh", "beam_area"),
+                             "outstanding_leg", "gage", "beam_leh", "beam_area", "offset"),
     ShearType.SINGLE_PLATE: ("rows", "spacing", "length", "thickness", "lev", "leh", "a",
                              "weld", "beam_leh"),
     ShearType.EXTENDED_SINGLE_PLATE: ("rows", "lines", "spacing", "gage", "length",
-                                      "thickness", "lev", "leh", "a", "weld"),
+                                      "thickness", "lev", "leh", "a", "weld", "beam_leh"),
     ShearType.END_PLATE: ("rows", "spacing", "length", "thickness", "lev", "leh", "weld"),
     ShearType.SEATED: ("length", "thickness", "leg", "vertical_leg", "bolts", "support_weld",
                        "bearing_length"),
@@ -161,6 +162,12 @@ class ShearWindow(ConnectionWindow):
         self.support = self._section_combo()
         form.addRow("Apoyo", self.support)
         self._tip(self.support, "support")
+        self.beam_grade = QLineEdit()
+        form.addRow("Material de la viga", self.beam_grade)
+        self._tip(self.beam_grade, "beam_grade")
+        self.support_grade = QLineEdit()
+        form.addRow("Material del apoyo", self.support_grade)
+        self._tip(self.support_grade, "support_grade")
         self.support_element = QComboBox()
         self.support_element.addItem("Ala", "flange")
         self.support_element.addItem("Alma", "web")
@@ -297,7 +304,8 @@ class ShearWindow(ConnectionWindow):
         for name in ("spacing", "gage", "length", "width", "lev", "leh", "leh_support",
                      "a", "beam_leg", "outstanding_leg", "beam_leh", "leg",
                      "vertical_leg", "bearing_length", "row_distance", "load_offset",
-                     "plate_a_width", "plate_b_width", "weld_return", "weld_offset"):
+                     "plate_a_width", "plate_b_width", "weld_return", "weld_offset",
+                     "offset"):
             yield self._line_field(name), Kind.LENGTH
         for name in ("thickness", "weld", "support_weld", "beam_weld"):
             yield self._line_field(name), Kind.THICKNESS
@@ -324,6 +332,8 @@ class ShearWindow(ConnectionWindow):
         self.support.setCurrentText(sc.support if isinstance(sc.support, str)
                                     else sc.support.label())
         self.support_element.setCurrentIndex(self.support_element.findData(sc.support_element))
+        self.beam_grade.setText(sc.beam_grade)
+        self.support_grade.setText(sc.support_grade)
         self.grade.setText(sc.grade)
         self.electrode.setText(sc.electrode)
         self.bolt_diameter.setText(_text(sc.bolt.diameter))
@@ -366,6 +376,8 @@ class ShearWindow(ConnectionWindow):
             "type": kind.value, "beam": self.beam.currentText().strip().upper(),
             "support": self.support.currentText().strip().upper(),
             "support_element": self.support_element.currentData(),
+            "beam_grade": self.beam_grade.text().strip() or "ASTM A992",
+            "support_grade": self.support_grade.text().strip() or "ASTM A992",
             "grade": self.grade.text().strip(), "electrode": self.electrode.text().strip(),
             "deformation_considered": self.deformation.isChecked(),
             "bolt": {"diameter": self.bolt_diameter.text().strip(),
