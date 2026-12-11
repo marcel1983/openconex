@@ -84,3 +84,21 @@ def test_moment_end_plate_stiffener_welds(app):
     window = MomentWindow(project)
     assert window._ep["stiffener_length"].text() == "6 in"
     assert window.project_from_form().moment_connection == project.moment_connection
+
+
+def test_stiffened_seat_with_bolted_angles(app):
+    data = json.loads((EXAMPLES / "shear_seated_ii_a_12a.ocnx").read_text(encoding="utf-8"))
+    data["shear_connection"] = {
+        "type": "stiffened_seat", "stiffener": "angles", "beam": "W16X50",
+        "support": "W14X90", "support_element": "web", "width": "4 in", "length": "14 in",
+        "thickness": "1/2 in", "rows": 4, "spacing": "3 in", "lev": "1 3/4 in",
+        "vertical_leg": "3 1/2 in", "gage": "2 in", "beam_bolts": "2 1/2 in"}
+    project = Project.model_validate(data)
+    window = ShearWindow(project)
+    assert window._angles()
+    assert "weld" not in window._shown(project.shear_connection.type)
+    _assert_same(window.project_from_form().shear_connection, project.shear_connection)
+    window._fields["stiffener"].setCurrentIndex(window._fields["stiffener"].findData("plate"))
+    window._fields["weld"].setText("5/16 in")
+    sc = window.project_from_form().shear_connection
+    assert sc.stiffener == "plate" and sc.weld == "5/16 in"

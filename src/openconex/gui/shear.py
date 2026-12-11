@@ -41,7 +41,7 @@ QUANTITIES = ("spacing", "gage", "length", "thickness", "width", "lev", "leh", "
               "bearing_length", "weld", "support_weld", "beam_weld", "beam_area",
               "row_distance", "load_offset", "share_a", "share_b", "plate_a_width", "plate_b_width",
               "plate_a_leg", "plate_b_leg", "bend_radius", "weld_return", "weld_offset",
-              "offset")
+              "offset", "beam_bolts")
 LABELS = {"beam_area": "beam_area"}
 
 TYPE_FIELDS: dict[ShearType, tuple[str, ...]] = {
@@ -55,13 +55,16 @@ TYPE_FIELDS: dict[ShearType, tuple[str, ...]] = {
     ShearType.END_PLATE: ("rows", "spacing", "length", "thickness", "lev", "leh", "weld"),
     ShearType.SEATED: ("length", "thickness", "leg", "vertical_leg", "bolts", "support_weld",
                        "bearing_length"),
-    ShearType.STIFFENED_SEAT: ("width", "length", "thickness", "weld", "two_sided"),
+    ShearType.STIFFENED_SEAT: ("stiffener", "width", "length", "thickness", "weld",
+                               "two_sided", "beam_bolts"),
     ShearType.SKEWED_BENT_PLATE: ("rows", "spacing", "length", "thickness", "lev", "leh",
                                   "weld", "weld_return", "weld_offset", "row_distance",
                                   "load_offset", "share_a", "share_b", "plate_a_width",
                                   "plate_b_width", "plate_a_leg", "plate_b_leg",
                                   "bend_radius", "skew"),
 }
+# Stiffened seat with bolted angles (Manual Table 10-7): the bolts replace the weld.
+ANGLE_STIFFENER_FIELDS = ("rows", "spacing", "lev", "vertical_leg", "gage")
 COPE_FIELDS = ("c", "dc", "dc_bottom", "setback", "lev", "leh")
 DOUBLER_FIELDS = ("thickness", "depth", "gap", "weld")
 STIFFENER_FIELDS = ("width", "thickness", "weld", "length")
@@ -210,6 +213,12 @@ class ShearWindow(ConnectionWindow):
         for name in QUANTITIES:
             self._add_row(form, name, QLineEdit(), LABELS.get(name, name))
         self._add_row(form, "skew", QLineEdit(), "skew")
+        stiffener = QComboBox()
+        stiffener.addItem("Placa soldada", "plate")
+        stiffener.addItem("Dos ángulos apernados (Tabla 10-7)", "angles")
+        stiffener.currentIndexChanged.connect(self._update_visible)
+        self._add_row(form, "stiffener", stiffener, "stiffener_kind")
+        self._tip(stiffener, "stiffener")
         self._add_row(form, "two_sided", QCheckBox(), "two_sided")
         return group
 
@@ -288,16 +297,30 @@ class ShearWindow(ConnectionWindow):
 
     def _update_visible(self) -> None:
         kind = ShearType(self.type.currentData())
-        shown = set(TYPE_FIELDS[kind])
+        shown = self._shown(kind)
         required = set(REQUIRED[kind])
+        if kind is ShearType.STIFFENED_SEAT:
+            required |= set(ANGLE_STIFFENER_FIELDS) if self._angles() else {"weld"}
+        keys = {"bolts": "seat_bolts", "stiffener": "stiffener_kind"}
         for name, (label, widget) in self._rows.items():
             visible = name in shown
             label.setVisible(visible)
             widget.setVisible(visible)
-            text = tr(f"input.{'seat_bolts' if name == 'bolts' else name}", "es")
+            text = tr(f"input.{keys.get(name, name)}", "es")
             label.setText(f"{text} *" if name in required else text)
         if hasattr(self, "viewer"):
             self.viewer.set_explode_spec(self._explode_for_current_type())
+
+    def _angles(self) -> bool:
+        stiffener = self._fields.get("stiffener")
+        return isinstance(stiffener, QComboBox) and stiffener.currentData() == "angles"
+
+    def _shown(self, kind: ShearType) -> set[str]:
+        """Fields of the type; the stiffened seat with angles takes bolts, not the weld."""
+        shown = set(TYPE_FIELDS[kind])
+        if kind is ShearType.STIFFENED_SEAT and self._angles():
+            shown = (shown - {"weld"}) | set(ANGLE_STIFFENER_FIELDS)
+        return shown
 
     def _unit_fields(self):
         """Every quantity field of the form with its magnitude."""
@@ -305,7 +328,7 @@ class ShearWindow(ConnectionWindow):
                      "a", "beam_leg", "outstanding_leg", "beam_leh", "leg",
                      "vertical_leg", "bearing_length", "row_distance", "load_offset",
                      "plate_a_width", "plate_b_width", "weld_return", "weld_offset",
-                     "offset"):
+                     "offset", "beam_bolts"):
             yield self._line_field(name), Kind.LENGTH
         for name in ("thickness", "weld", "support_weld", "beam_weld"):
             yield self._line_field(name), Kind.THICKNESS
@@ -345,6 +368,8 @@ class ShearWindow(ConnectionWindow):
             value = getattr(sc, name)
             if isinstance(widget, QSpinBox):
                 widget.setValue(value or 0)
+            elif isinstance(widget, QComboBox):
+                widget.setCurrentIndex(max(widget.findData(value), 0))
             elif isinstance(widget, QCheckBox):
                 widget.setChecked(bool(value))
             else:
@@ -371,7 +396,7 @@ class ShearWindow(ConnectionWindow):
     def project_from_form(self) -> Project:
         """Project built from the form; raises ``ValueError`` when it is not valid."""
         kind = ShearType(self.type.currentData())
-        shown = set(TYPE_FIELDS[kind])
+        shown = self._shown(kind)
         connection: dict = {
             "type": kind.value, "beam": self.beam.currentText().strip().upper(),
             "support": self.support.currentText().strip().upper(),
@@ -390,6 +415,8 @@ class ShearWindow(ConnectionWindow):
             if isinstance(widget, QSpinBox):
                 if widget.value():
                     connection[name] = widget.value()
+            elif isinstance(widget, QComboBox):
+                connection[name] = widget.currentData()
             elif isinstance(widget, QCheckBox):
                 connection[name] = widget.isChecked()
             elif widget.text().strip():
