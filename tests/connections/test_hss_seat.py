@@ -175,3 +175,14 @@ def test_hss_support_only_for_seats(tmp_path):
     path.write_text(json.dumps(data))
     with pytest.raises(ValueError, match="only available for seats"):
         load_project(path).shear_model()
+
+
+def test_modulus_bends_across_the_depth():
+    """The column moment compresses the loaded face: the modulus is about the axis
+    parallel to that face, S = I/(H/2) with the depth H (HSS12X6X1/2, t_des 0.465 in)."""
+    t = inch(0.465)
+    wall = HSSWall("HSS12X6X1/2", B=inch(6), H=inch(12), t=t, Fy=345.0, Fu=427.0)
+    B, H = inch(6), inch(12)
+    inertia = (B * H**3 - (B - 2 * t) * (H - 2 * t) ** 3) / 12
+    assert wall.modulus == pytest.approx(inertia / (H / 2))
+    assert wall.modulus > HSSWall("x", B=H, H=B, t=t, Fy=345.0, Fu=427.0).modulus

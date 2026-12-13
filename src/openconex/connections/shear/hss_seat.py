@@ -139,10 +139,11 @@ class HSSWall:
 
     @property
     def modulus(self) -> float:
-        """Elastic section modulus for bending that compresses the loaded face."""
+        """Elastic section modulus for bending that compresses the loaded face (the
+        stress varies across the depth H, the face is an extreme fibre)."""
         b, h = self.B, self.H
-        inertia = (h * b**3 - (h - 2 * self.t) * (b - 2 * self.t) ** 3) / 12
-        return inertia / (b / 2)
+        inertia = (b * h**3 - (b - 2 * self.t) * (h - 2 * self.t) ** 3) / 12
+        return inertia / (h / 2)
 
 
 def flat_width(wall: HSSWall) -> float:
