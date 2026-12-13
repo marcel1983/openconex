@@ -43,6 +43,8 @@ Ejemplos completos en `examples/`:
 | `examples/shear_extended_single_plate_axial.ocnx` | conexión de corte: placa simple extendida con tracción axial (AISC II.A-19B) |
 | `examples/shear_double_angle_coped.ocnx` | conexión de corte: doble ángulo apernado en viga destajada (AISC II.A-4) |
 | `examples/shear_seated_ii_a_12a.ocnx` | conexión de corte: asiento no rigidizado apernado (AISC II.A-12A) |
+| `examples/shear_seated_hss.ocnx` | conexión de corte: asiento no rigidizado soldado a una columna HSS10X10X1/2 |
+| `examples/shear_stiffened_seat_hss.ocnx` | conexión de corte: asiento rigidizado soldado a una columna HSS10X10X1/2 comprimida (Manual tabla 10-15) |
 | `examples/shear_skewed_bent_plate.ocnx` | conexión de corte: doble placa doblada en esviaje (AISC II.A-10) |
 
 ## Datos generales (`info`)
@@ -405,9 +407,9 @@ Conexión del extremo de una viga a una columna o a una viga principal (Manual A
 | `type` | (obligatorio) | `double_angle`, `single_plate`, `extended_single_plate`, `end_plate`, `seated`, `stiffened_seat` o `skewed_bent_plate`. |
 | `beam` | (obligatorio) | Viga: etiqueta W del catálogo AISC o sección W genérica (como la columna W genérica). |
 | `beam_grade` | `ASTM A992` | Acero de la viga del catálogo. |
-| `support` | (obligatorio) | Columna o viga principal: etiqueta del catálogo o sección W genérica. |
-| `support_grade` | `ASTM A992` | Acero del apoyo del catálogo. |
-| `support_element` | `flange` | Parte del apoyo a la que se une: `flange` (ala) o `web` (alma); define el espesor del apoyo. |
+| `support` | (obligatorio) | Columna o viga principal: etiqueta del catálogo o sección W genérica. Los asientos soldados (`seated` con `support_weld`, `stiffened_seat` con placa) aceptan también una columna HSS rectangular o cuadrada del catálogo (`HSS10X10X1/2`). |
+| `support_grade` | `ASTM A992` | Acero del apoyo del catálogo (en una HSS, `ASTM A992` se toma como A500 Gr. C). |
+| `support_element` | `flange` | Parte del apoyo a la que se une: `flange` (ala) o `web` (alma); define el espesor del apoyo. En un asiento sobre columna HSS: `flange` es la cara de ancho B y `web` la de ancho H. |
 | `grade` | `ASTM A572 Gr. 50` | Acero de la placa, los ángulos o el rigidizador. |
 | `electrode` | `E70XX` | Electrodo de las soldaduras. |
 | `bolt` | ¾ in A325-N, agujero estándar | Pernos: `diameter`, `grade`, `threads` (`N` incluidas, `X` excluidas) y `hole` (`STD`, `OVS`, `SSL`, `LSL`). |
@@ -449,6 +451,8 @@ Conexión del extremo de una viga a una columna o a una viga principal (Manual A
 | `width` | — | Asiento rigidizado: ancho W del rigidizador. |
 | `two_sided` | `false` | Asiento rigidizado: asientos a ambos lados del alma del apoyo. |
 | `stiffener` | `plate` | Asiento rigidizado: `plate` (placa soldada al apoyo) o `angles` (par de ángulos apernados, Manual Tabla 10-7). Con `angles`, `width` y `thickness` son el ala saliente y el espesor de cada ángulo, `length` su largo, `rows` los pernos de cada ángulo, `spacing` su paso, `lev` el extremo superior de los ángulos al primer perno, `vertical_leg` el ala contra el apoyo y `gage` la distancia del talón a la fila de pernos. |
+| `column_compression` | 0 | Asiento soldado a una columna HSS: compresión axial de la columna en el asiento; reduce la pared con Q_f (AISC 360-22 §K1.3). |
+| `column_moment` | 0 | Asiento soldado a una columna HSS: momento de la columna que comprime la cara del asiento (Q_f). |
 | `beam_bolts` | W/2 | Asiento rigidizado en el alma de una columna: distancia de la cara del alma a los pernos de la viga en el asiento (criterio de punzonado del Manual). |
 | `seat_plate_width` | W + 1 in | Asiento rigidizado: ancho de la placa de asiento. |
 | `seat_plate_thickness` | `3/8 in` | Asiento rigidizado: espesor de la placa de asiento. |

@@ -20,7 +20,7 @@ from enum import StrEnum
 from openconex.core.bolting import HoleType
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Forces, LoadCombination, Method, combine
-from openconex.core.model import IShape
+from openconex.core.model import HSSShape, IShape
 from openconex.kernel.design import Calc
 from openconex.kernel.elements import shear_yielding
 from openconex.units import Kind
@@ -80,7 +80,7 @@ class ShearConnection:
     element: (DoubleAngle | SinglePlate | ExtendedSinglePlate | EndPlate | SeatedAngle
               | StiffenedSeat | SkewedBentPlate)
     beam: IShape | None = None
-    support: IShape | None = None
+    support: IShape | HSSShape | None = None
     support_element: str = "flange"
     """``flange`` or ``web`` of the support."""
     cope: CopedBeam | None = None
