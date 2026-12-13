@@ -24,6 +24,10 @@ fillet weld along each end (Design Examples II.A-13, II.A-16) instead of
 bolted: R_n = 2 r_w l_v^2 / sqrt(l_v^2 + 20.25 e^2) (elastic method of Manual
 Part 10, Table 10-6), l_v the vertical leg and e = setback + (leg − setback)/2.
 
+On a rectangular HSS column (``hss`` set) the seat must be welded and the wall
+adds the checks of :mod:`openconex.connections.shear.hss_seat` (workable flat and
+shear rupture of the wall at the welds, Manual Eq. 10-5).
+
 The top (stability) angle is a standard detail of Manual Part 10: an L4×4×1/4
 with two 3/4-in. bolts through each leg (or a 3/16-in. fillet weld along the
 supported leg). It carries no part of the beam end reaction; the checks only
@@ -45,6 +49,7 @@ from openconex.kernel.welds import fillet_weld_per_length
 from openconex.units import Kind, to_internal
 
 from .double_angle import SPEC
+from .hss_seat import HSSWall, unstiffened_hss_checks
 
 __all__ = ["SeatedAngle", "check_seated", "top_angle_checks"]
 
@@ -98,6 +103,13 @@ class SeatedAngle:
     """Fillet weld of the stability angle to the support (welded seats)."""
     bolt_spacing: float = 0.0
     """Vertical spacing of the bolt rows (rows of two); 0 skips the tearout between rows."""
+    hss: HSSWall | None = None
+    """Loaded face of a rectangular HSS column (welded seats only, :mod:`.hss_seat`)."""
+
+    def __post_init__(self) -> None:
+        if self.hss is not None and self.support_weld <= 0:
+            raise ValueError("a seat on an HSS column must be welded (support_weld > 0): "
+                             "the Manual covers only welded seats on HSS")
 
 
 def _factor(method: Method, r: Resistance) -> float:
@@ -180,10 +192,13 @@ def check_seated(sa: SeatedAngle, R: float, method: Method,
         shear = elements.shear_yielding(sa.length * t, sa.Fy, R, method, combo)
         shear = shear.model_copy(update={"id": "seated.shear_yielding",
                                          "text_id": "check.seated.shear_yielding"})
+        hss = [] if sa.hss is None else unstiffened_hss_checks(
+            sa.hss, R, length=sa.length, weld=sa.support_weld, weld_length=sa.vertical_leg,
+            method=method, combo=combo)
         return [bearing, shear, flexure, bolt_check, *top_angle_checks(
             method, combo, leg=sa.top_angle_leg, thickness=sa.top_angle_thickness,
             length=sa.top_angle_length, bolts=sa.top_angle_bolts,
-            weld=sa.top_angle_weld, welded=True)]
+            weld=sa.top_angle_weld, welded=True), *hss]
     c = Calc(method, combo)
     clause = f"{SPEC} §J3.7, §J3.11"
     b = sa.bolt

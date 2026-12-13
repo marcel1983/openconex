@@ -43,6 +43,11 @@ on the seat no farther than the greater of W/2 and 2 1/2 in. from the web face,
 outside the cases the Manual refers back to the paper, and a 1/4 in. top angle.
 Outside those limits the check fails and asks for a detailed analysis.
 
+On a rectangular HSS column (``hss`` set, welded stiffener plate only) the support
+thickness check becomes the proportional weld reduction of Manual p. 10-97 and the
+wall adds the checks of :mod:`openconex.connections.shear.hss_seat` (workable flat,
+Table 10-15); the column-web punching criterion does not apply.
+
 The top angle is the standard stability detail shared with the unstiffened
 seat; it carries no part of the reaction.
 """
@@ -63,6 +68,7 @@ from openconex.kernel.prying import prying_tension
 from openconex.kernel.welds import fillet_weld_per_length
 from openconex.units import Kind, from_internal, to_internal
 
+from .hss_seat import HSSWall, stiffened_hss_checks, weld_reduction
 from .seated import (
     PART10,
     TOP_ANGLE_BOLTS,
@@ -138,6 +144,14 @@ class StiffenedSeat:
     """The support element is a web (eccentric bolts of the ``angles`` stiffener)."""
     beam_bolts: float = 0.0
     """Distance B from the support face to the beam bolts on the seat; 0 takes W/2."""
+    hss: HSSWall | None = None
+    """Loaded face of a rectangular HSS column (welded stiffener plate only,
+    :mod:`.hss_seat`)."""
+
+    def __post_init__(self) -> None:
+        if self.hss is not None and (self.stiffener != "plate" or self.two_sided):
+            raise ValueError("a stiffened seat on an HSS column must have a welded "
+                             "stiffener plate on one face: the Manual covers only that case")
 
 
 def _available(method: Method, nominal: float, r: Resistance) -> float:
@@ -221,6 +235,12 @@ def check_stiffened_seat(ss: StiffenedSeat, R: float, method: Method,
     rn = c.step("R_n", r"\frac{2 r_w\,1.2 l^2}{\sqrt{l^2 + 16 e^2}}",
                 2 * rw * 1.2 * L**2 / math.sqrt(L**2 + 16 * e**2), Kind.FORCE, clause,
                 l=(L, Kind.LENGTH), w=(ss.weld, Kind.THICKNESS))
+    if ss.hss is not None:
+        t_req, reduction = weld_reduction(ss.hss, ss.weld)
+        c.step("t_{min}", r"\frac{3.09 D}{F_u}", t_req, Kind.THICKNESS,
+               f"{PART10}, Seated Connections to HSS; Manual Eq. 9-6")
+        rn = c.step(r"R_{n,red}", r"R_n \min(1, t_{des}/t_{min})", rn * reduction, Kind.FORCE,
+                    f"{PART10}, Seated Connections to HSS", t_des=(ss.hss.t, Kind.THICKNESS))
     weld = c.result("stiffened_seat.weld", clause, R, rn, Kind.FORCE)
 
     c = Calc(method, combo)
@@ -239,12 +259,16 @@ def check_stiffened_seat(ss: StiffenedSeat, R: float, method: Method,
                                "in", Kind.LENGTH), Kind.THICKNESS, clause)
     support = c.result("stiffened_seat.support_thickness", clause, t_sup, ss.support_t,
                        Kind.THICKNESS)
+    top = top_angle_checks(method, combo, leg=ss.top_angle_leg,
+                           thickness=ss.top_angle_thickness, length=ss.top_angle_length,
+                           bolts=ss.top_angle_bolts, weld=ss.top_angle_weld, welded=True)
+    if ss.hss is not None:
+        return [_width(ss, R, method, combo), weld, stiffener,
+                *_seat_plate(ss, R, method, combo), *top,
+                *stiffened_hss_checks(ss.hss, R, width=ss.width, length=ss.length,
+                                      thickness=ss.thickness, method=method, combo=combo)]
     return [_width(ss, R, method, combo), weld, stiffener,
-            *_seat_plate(ss, R, method, combo),
-            *top_angle_checks(method, combo, leg=ss.top_angle_leg,
-                              thickness=ss.top_angle_thickness,
-                              length=ss.top_angle_length, bolts=ss.top_angle_bolts,
-                              weld=ss.top_angle_weld, welded=True), support,
+            *_seat_plate(ss, R, method, combo), *top, support,
             *_punching(ss, method, combo)]
 
 
