@@ -1,0 +1,58 @@
+{
+  "format_version": 15,
+  "info": {
+    "name": "Ejemplo: empalme de viga con cubreplacas de ala soldadas",
+    "number": "OC-0304",
+    "client": "OpenConex",
+    "revision": "0",
+    "date": "2026-12-11",
+    "language": "es",
+    "units": "US"
+  },
+  "splice": {
+    "type": "beam",
+    "joint": "plates",
+    "beam": "W21X62",
+    "flange_plate": {
+      "width": "7 in",
+      "thickness": "3/4 in"
+    },
+    "plate_weld": {
+      "size": "5/16 in",
+      "length": "12 in",
+      "transverse": true
+    },
+    "web": {
+      "bolt": {
+        "diameter": "7/8 in"
+      },
+      "rows": 5,
+      "spacing": "3 in",
+      "height": "15 in",
+      "thickness": "3/8 in",
+      "lev_member": "1.5 in",
+      "leh_plate": "1.5 in"
+    },
+    "gap": "1/2 in"
+  },
+  "cases": [
+    {
+      "name": "D",
+      "type": "D",
+      "V": "15 kip",
+      "M": "75 kip*ft"
+    },
+    {
+      "name": "L",
+      "type": "L",
+      "V": "30 kip",
+      "M": "150 kip*ft"
+    }
+  ],
+  "combinations": {
+    "methods": [
+      "LRFD",
+      "ASD"
+    ]
+  }
+}

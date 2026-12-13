@@ -1,0 +1,41 @@
+{
+  "format_version": 15,
+  "info": {
+    "name": "Ejemplo: empalme de viga soldado con penetración completa",
+    "number": "OC-0303",
+    "client": "OpenConex",
+    "revision": "0",
+    "date": "2026-12-11",
+    "language": "es",
+    "units": "US"
+  },
+  "splice": {
+    "type": "beam",
+    "joint": "cjp",
+    "beam": "W21X62",
+    "access_hole": {
+      "length": "1.5 in",
+      "height": "3/4 in"
+    }
+  },
+  "cases": [
+    {
+      "name": "D",
+      "type": "D",
+      "V": "15 kip",
+      "M": "75 kip*ft"
+    },
+    {
+      "name": "L",
+      "type": "L",
+      "V": "30 kip",
+      "M": "150 kip*ft"
+    }
+  ],
+  "combinations": {
+    "methods": [
+      "LRFD",
+      "ASD"
+    ]
+  }
+}
