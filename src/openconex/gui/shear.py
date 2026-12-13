@@ -41,7 +41,7 @@ QUANTITIES = ("spacing", "gage", "length", "thickness", "width", "lev", "leh", "
               "bearing_length", "weld", "support_weld", "beam_weld", "beam_area",
               "row_distance", "load_offset", "share_a", "share_b", "plate_a_width", "plate_b_width",
               "plate_a_leg", "plate_b_leg", "bend_radius", "weld_return", "weld_offset",
-              "offset", "beam_bolts")
+              "offset", "beam_bolts", "column_compression", "column_moment")
 LABELS = {"beam_area": "beam_area"}
 
 TYPE_FIELDS: dict[ShearType, tuple[str, ...]] = {
@@ -54,9 +54,10 @@ TYPE_FIELDS: dict[ShearType, tuple[str, ...]] = {
                                       "thickness", "lev", "leh", "a", "weld", "beam_leh"),
     ShearType.END_PLATE: ("rows", "spacing", "length", "thickness", "lev", "leh", "weld"),
     ShearType.SEATED: ("length", "thickness", "leg", "vertical_leg", "bolts", "support_weld",
-                       "bearing_length"),
+                       "bearing_length", "column_compression", "column_moment"),
     ShearType.STIFFENED_SEAT: ("stiffener", "width", "length", "thickness", "weld",
-                               "two_sided", "beam_bolts"),
+                               "two_sided", "beam_bolts", "column_compression",
+                               "column_moment"),
     ShearType.SKEWED_BENT_PLATE: ("rows", "spacing", "length", "thickness", "lev", "leh",
                                   "weld", "weld_return", "weld_offset", "row_distance",
                                   "load_offset", "share_a", "share_b", "plate_a_width",
@@ -333,6 +334,8 @@ class ShearWindow(ConnectionWindow):
         for name in ("thickness", "weld", "support_weld", "beam_weld"):
             yield self._line_field(name), Kind.THICKNESS
         yield self._line_field("beam_area"), Kind.AREA
+        yield self._line_field("column_compression"), Kind.FORCE
+        yield self._line_field("column_moment"), Kind.MOMENT
         yield self.bolt_diameter, Kind.LENGTH
         for edit in self._cope.values():
             yield edit, Kind.LENGTH
