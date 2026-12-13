@@ -129,7 +129,14 @@ TEST = {
 # Specific overrides for tests that live in another file.
 BUTT_TEST = "tests/splice/test_butt_plate.py"
 
+_HSS_SEAT_PARTIAL = ("sin ejemplo resuelto de asiento sobre HSS: valores de la tabla 10-15 "
+                     "y espesores mínimos (ec. 9-6) del Manual 16.ª ed., ec. 10-5 con "
+                     "cálculo manual")
+
 TEST_OVERRIDE = {
+    **{k: "tests/connections/test_hss_seat.py" for k in (
+        "seated.hss_flat_width", "seated.hss_wall_rupture", "stiffened_seat.hss_flat_width",
+        "stiffened_seat.hss_wall")},
     "base_plate.biaxial": "tests/base_plate/test_biaxial.py",
     "base_plate.embedded_moment": "tests/base_plate/test_embedded_base.py",
     "base_plate.face_plate_bearing": "tests/base_plate/test_embedded_base.py",
@@ -174,6 +181,9 @@ _DG16_PARTIAL = ("los ejemplos de la DG16 no la calculan; usa las fórmulas de A
 _WEB_PARTIAL = ("sin ejemplo publicado: fórmulas de AISC 360-22 contrastadas con cálculos "
                 "manuales en tests/moment/test_column_web.py")
 PARTIAL: dict[str, str] = {
+    **{k: _HSS_SEAT_PARTIAL for k in (
+        "seated.hss_flat_width", "seated.hss_wall_rupture", "stiffened_seat.hss_flat_width",
+        "stiffened_seat.hss_wall")},
     "local.web_sidesway_buckling": ("sin ejemplo publicado en el proyecto: Ec. J10-6 y "
                                     "J10-7 contrastadas con cálculo manual"),
     "plate.yield_line": ("sin ejemplo publicado: mecanismo de líneas de fluencia "
