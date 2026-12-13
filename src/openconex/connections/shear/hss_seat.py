@@ -110,8 +110,8 @@ _ROWS: dict[int, tuple[tuple[int, int] | None, ...]] = {
     32: (None,) * 9 + ((4160, 6250), (3850, 5790), (3630, 5460)),
 }
 TABLE_10_15: dict[tuple[float, int], tuple[int, int]] = {
-    (B, length): row[i] for length, row in _ROWS.items() for i, B in enumerate(_B)
-    if row[i] is not None}
+    (B, length): value for length, row in _ROWS.items()
+    for B, value in zip(_B, row, strict=False) if value is not None}
 """(B [in.], l [in.]) → (ASD, LRFD) factor R·W/t_des² [kip/in.], Manual Table 10-15."""
 
 
