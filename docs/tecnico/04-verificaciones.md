@@ -835,6 +835,7 @@ Pórticos arriostrados concéntricos ordinarios (OCBF, AISC 341-22 §F1) y espec
 - **OCBF:** la fuerza de la combinación con sobrerresistencia, limitada a R_y F_y A_g y mín(R_y F_y A_g, F_ne A_g), entre α_s (§F1.6a).
 - La fuerza horizontal que el nudo pasa a la columna, N + Σ P sen θ, se conserva; la viga equilibra el cambio de las fuerzas de los arriostres. Es una interpretación del programa.
 - En esas combinaciones no se revisa la fluencia del arriostre ni, en SCBF, la rotura de su sección neta (queda cubierta por §F2.5b(c)); en OCBF la rotura sí se revisa. Sus demás estados límite usan R_y F_y y R_t F_u (§A3.2).
+- **Pandeo de la cartela en SCBF:** L_c = K L_1, con L_1 la distancia sobre el eje del arriostre hasta el borde de la cartela, si es mayor que el promedio de Thornton (en el HSS empernado con placa, igual dentro de su longitud). Es la longitud de los ejemplos 5.3.9 y 5.3.10 del Seismic Design Manual y 6.1a de la DG29.
 
 | `id` | Verificación | Norma |
 |---|---|---|

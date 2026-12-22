@@ -21,7 +21,11 @@ balances the change of the brace forces. That is an interpretation of the progra
 In those combinations (:func:`check_seismic_bracing`) the yielding of the gross section and
 the rupture of the net section of the brace are left out (F2.6c.1, exception to
 Specification J4.1; F2.5b(c) covers the net section) and its other limit states use
-R_y F_y and R_t F_u (A3.2).
+R_y F_y and R_t F_u (A3.2). In an SCBF the gusset buckles with its length on the axis of the
+brace when it is longer than the average of Thornton's three lengths: the room for the
+rotation lengthens the middle and not the ends of a wide Whitmore section, which are next
+to the edges and lower the average. The Seismic Design Manual (Examples 5.3.9 and 5.3.10)
+and Design Guide 29 (Example 6.1a) take that length.
 
 Requirements that do not depend on the loads (:func:`seismic_detailing`):
 
@@ -363,7 +367,8 @@ def check_seismic_bracing(joint: BeamColumnBrace, frame: SeismicFrame, f: Bracin
                      for end in ("near", "far")}
         trace = _force_trace(joint, side, frame, P[role], post, method, combo, pre)
         out.append(trace.model_copy(update={"text_id": "check.bracing.seismic_force"}))
-    out += [r for r in check_bracing(joint, f, method, combo, steels) if r.id not in skip]
+    out += [r for r in check_bracing(joint, f, method, combo, steels, on_axis=scbf)
+            if r.id not in skip]
     if scbf and moment and not joint.on_web:
         out += _web_plate_shear(joint, frame, joint_forces(joint, f).V, method, combo)
     return out
