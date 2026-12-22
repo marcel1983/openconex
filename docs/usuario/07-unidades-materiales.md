@@ -42,11 +42,11 @@ También puede elegirse la unidad de cada magnitud por separado:
 | `ASTM A36` | 36 ksi | 58 ksi |
 | `ASTM A53 Gr. B` | 35 ksi | 60 ksi |
 | `ASTM A500 Gr. B (rectangular)` | 46 ksi | 58 ksi |
-| `ASTM A500 Gr. B (round)` | 42 ksi | 58 ksi |
+| `ASTM A500 Gr. B (round)` | 46 ksi | 58 ksi |
 | `ASTM A500 Gr. C (rectangular)` | 50 ksi | 62 ksi |
-| `ASTM A500 Gr. C (round)` | 46 ksi | 62 ksi |
+| `ASTM A500 Gr. C (round)` | 50 ksi | 62 ksi |
 | `ASTM A501 Gr. A` | 36 ksi | 58 ksi |
-| `ASTM A501 Gr. B` | 50 ksi | 70 ksi |
+| `ASTM A501 Gr. B` | 46 ksi | 65 ksi |
 | `ASTM A529 Gr. 50` | 50 ksi | 65 ksi |
 | `ASTM A529 Gr. 55` | 55 ksi | 70 ksi |
 | `ASTM A572 Gr. 42` | 42 ksi | 60 ksi |
@@ -71,6 +71,8 @@ También puede elegirse la unidad de cada magnitud por separado:
 | `ASTM A1085` | 50 ksi | 65 ksi |
 
 La tabla anterior es la librería integrada. Si el proyecto usa otro acero, defínalo en el bloque `materials` (ver [El archivo de proyecto](03-proyecto.md)) y úselo en `column_grade`, `plate_grade`, `grade` de una sección genérica o `shear_lug.grade`. El nombre debe ser único y `Fu` no puede ser menor que `Fy`; `E` es opcional y vale `29000 ksi` por defecto. Las barras de anclaje y los electrodos no se definen en `materials`: tienen sus propios bloques `bolts` y `electrodes` (ver [El archivo de proyecto](03-proyecto.md)).
+
+Los HSS redondos de A500 tienen los mismos valores que los rectangulares, como en la Tabla 2-4 del Manual de AISC, 16.ª edición. Las ediciones anteriores de A500 (y la 15.ª del Manual) daban 42 ksi (Gr. B) y 46 ksi (Gr. C) para los redondos: si revisa un tubo existente comprado con ellas, defina ese acero en `materials`.
 
 **Barras de anclaje y pernos** (`rod_grade`):
 
