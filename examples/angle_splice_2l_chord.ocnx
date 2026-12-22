@@ -1,0 +1,47 @@
+{
+  "format_version": 16,
+  "info": {
+    "name": "Ejemplo: empalme de cordón 2L6X6X3/8 con cubreplacas por angular",
+    "number": "OC-0402",
+    "client": "OpenConex",
+    "revision": "0",
+    "date": "2026-12-22",
+    "language": "es",
+    "units": "SI_kN_m"
+  },
+  "angle_splice": {
+    "kind": "double_plates",
+    "member_a": "L6X6X3/8",
+    "member_grade": "ASTM A36",
+    "grade": "ASTM A572 Gr. 50",
+    "v": {
+      "bolt": {"diameter": "5/8 in"},
+      "rows": 3,
+      "spacing": "50 mm",
+      "gage": "76.2 mm",
+      "lev_member": "28.75 mm",
+      "lev_plate": "30 mm",
+      "width": "5.5 in",
+      "thickness": "5/8 in"
+    },
+    "h": {
+      "bolt": {"diameter": "5/8 in"},
+      "rows": 2,
+      "lines": 2,
+      "spacing": "50 mm",
+      "gage": "50 mm",
+      "gage2": "65 mm",
+      "lev_member": "23.4 mm",
+      "lev_plate": "34.5 mm",
+      "width": "5.5 in",
+      "thickness": "5/8 in"
+    },
+    "back_gap": "3 in",
+    "joint_gap": "1/8 in"
+  },
+  "cases": [
+    {"name": "D", "type": "D", "P": "-120 kN"},
+    {"name": "L", "type": "L", "P": "-150 kN", "M": "2 kN*m"}
+  ],
+  "combinations": {"methods": ["LRFD"]}
+}

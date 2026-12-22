@@ -226,6 +226,32 @@ SPLICE_COLUMN: dict[str, Any] = {
                "M": "140 kip*ft", "V_weak": "10 kip"}],
     "combinations": {"methods": ["LRFD"]},
 }
+_ANGLE_LEG: dict[str, Any] = {
+    "bolt": {"diameter": "3/4 in"}, "rows": 3, "spacing": "3 in", "gage": "2.5 in",
+    "lev_member": "1.5 in", "lev_plate": "1.5 in", "width": "3 in", "thickness": "3/8 in"}
+ANGLE_SPLICE_L: dict[str, Any] = {
+    "info": {"name": "Empalme de angular", "language": "es", "units": "US"},
+    "angle_splice": {
+        "kind": "both_legs", "member_a": "L4X4X1/2", "grade": "ASTM A36",
+        "v": copy.deepcopy(_ANGLE_LEG), "h": copy.deepcopy(_ANGLE_LEG)},
+    "cases": [{"name": "D", "type": "D", "P": "-15 kip"},
+              {"name": "L", "type": "L", "P": "-25 kip"}],
+    "combinations": {"methods": ["LRFD"]},
+}
+ANGLE_SPLICE_2L: dict[str, Any] = {
+    "info": {"name": "Empalme de doble angular", "language": "es", "units": "US"},
+    "angle_splice": {
+        "kind": "double_plates", "member_a": "L6X6X3/8", "back_gap": "3 in",
+        "v": {"bolt": {"diameter": "5/8 in"}, "rows": 3, "spacing": "2 in",
+              "gage": "3 in", "lev_member": "1 1/8 in", "lev_plate": "1 1/4 in",
+              "width": "5 1/2 in", "thickness": "5/8 in"},
+        "h": {"bolt": {"diameter": "5/8 in"}, "rows": 2, "lines": 2, "spacing": "2 in",
+              "gage": "2 in", "gage2": "2 1/2 in", "lev_member": "1 in",
+              "lev_plate": "1 3/8 in", "width": "5 1/2 in", "thickness": "5/8 in"}},
+    "cases": [{"name": "D", "type": "D", "P": "-27 kip"},
+              {"name": "L", "type": "L", "P": "-34 kip"}],
+    "combinations": {"methods": ["LRFD"]},
+}
 SPLICE_SUBTYPES = _subtypes((
     ("beam", "Empalme de viga",
      "Cubreplacas apernadas en las alas y en el alma.",
@@ -233,6 +259,12 @@ SPLICE_SUBTYPES = _subtypes((
     ("column", "Empalme de columna",
      "Cubreplacas de ala apernadas, con rellenos y extremos fresados.",
      "splice_column"),
+    ("angle_l", "Empalme de angular (L)",
+     "Cubreplacas o ángulo de empalme apernados en las alas de un angular.",
+     "splice_angle_l"),
+    ("angle_2l", "Empalme de doble angular (2L)",
+     "Cordones y diagonales de armaduras de dos angulares espalda con espalda.",
+     "splice_angle_2l"),
 ))
 
 FAMILIES = (
@@ -249,7 +281,7 @@ FAMILIES = (
            "Unión a momento entre viga y columna.", "family_moment",
            enabled=False, badge="Próximamente"),
     Family("splice", "Empalmes",
-           "Unión de dos tramos de viga o de columna.", "family_splice",
+           "Unión de dos tramos de viga, de columna o de angulares.", "family_splice",
            SPLICE_SUBTYPES),
 )
 
@@ -293,7 +325,9 @@ def build_project(family_id: str, subtype_id: str) -> Project:
         data["info"]["name"] = f"Conexión de corte — {subtype.label}"
         return Project.model_validate(data)
     if family_id == "splice":
-        data = copy.deepcopy(SPLICE_BEAM if subtype_id == "beam" else SPLICE_COLUMN)
+        data = copy.deepcopy({"beam": SPLICE_BEAM, "column": SPLICE_COLUMN,
+                              "angle_l": ANGLE_SPLICE_L,
+                              "angle_2l": ANGLE_SPLICE_2L}[subtype_id])
         data["info"]["name"] = subtype.label
         return Project.model_validate(data)
     raise ValueError(f"{family.label} todavía no está disponible")

@@ -1,6 +1,6 @@
 # 3. El archivo de proyecto `.ocnx`
 
-Un proyecto es un archivo JSON con los bloques `info`, `materials` (opcional), `bolts` (opcional), `electrodes` (opcional), `sections` (opcional), `base_plate`, `shear_connection`, `moment_connection` o `splice` (uno de los cuatro), `cases` y `combinations`. Las cantidades se escriben como texto con su unidad (`"25 mm"`, `"3/4 in"`, `"1-1/2 in"`, `"120 kN*m"`). Un número sin unidad se interpreta en el sistema de `info.units`. Los campos opcionales pueden omitirse.
+Un proyecto es un archivo JSON con los bloques `info`, `materials` (opcional), `bolts` (opcional), `electrodes` (opcional), `sections` (opcional), `base_plate`, `shear_connection`, `moment_connection`, `splice` o `angle_splice` (uno de los cinco), `cases` y `combinations`. Las cantidades se escriben como texto con su unidad (`"25 mm"`, `"3/4 in"`, `"1-1/2 in"`, `"120 kN*m"`). Un número sin unidad se interpreta en el sistema de `info.units`. Los campos opcionales pueden omitirse.
 
 `format_version` indica la versión del formato con que se guardó el archivo. OpenConex abre archivos de cualquier versión anterior (los actualiza al leerlos, sin cambiar sus resultados) y los guarda en la versión actual. Un archivo de una versión más nueva que el programa se rechaza con un mensaje que pide actualizar OpenConex.
 
@@ -39,6 +39,8 @@ Ejemplos completos en `examples/`:
 | `examples/splice_column_pjp.ocnx` | empalme de columna W14X90 sobre W14X132 soldado con penetración parcial en alas y alma |
 | `examples/splice_column_shop_welded.ocnx` | empalme de columna con cubreplacas soldadas en taller a la inferior y apernadas a la superior |
 | `examples/splice_column_butt_plate.ocnx` | columna W12X65 sobre W14X90 con placa de tope y tres atiezadores por ala |
+| `examples/angle_splice_l_both_legs.ocnx` | empalme de una diagonal L4X4X1/2 con cubreplacas en ambas alas |
+| `examples/angle_splice_2l_chord.ocnx` | empalme de un cordón 2L6X6X3/8 con cubreplacas por angular (el empalme de cordón de `tests/splice/test_angle.py`) |
 | `examples/moment_seismic_rbs.ocnx` | opción sísmica: sección reducida de viga (RBS), pórtico especial (AISC 358-22 Cap. 5) |
 | `examples/moment_seismic_wuf_w.ocnx` | opción sísmica: ala soldada sin refuerzo y alma soldada (WUF-W, AISC 358-22 Cap. 8) |
 | `examples/moment_seismic_bfp.ocnx` | opción sísmica: placas de ala apernadas (BFP, AISC 358-22 Cap. 7) |
@@ -656,6 +658,41 @@ Cubreplacas del alma (`web`): dos placas, una a cada cara del alma, con pernos e
 Atiezadores de la placa de tope (`butt_plate.stiffeners`), en la columna de menor peralte, soldados a su ala y a la placa: `thickness`, `count` (`2`; por ala, entre 2 y 8, repartidos en el ancho del ala), `plate_weld` y `member_weld` (filetes a cada lado; vacíos: penetración completa), `height` (vacío: hasta la cara exterior del ala del perfil mayor) y `length` (vacío: height/tan 30°). Su acero es `grade`.
 
 Ejemplos: [`splice_beam_welded_cjp.ocnx`](../../examples/splice_beam_welded_cjp.ocnx), [`splice_beam_welded_plates.ocnx`](../../examples/splice_beam_welded_plates.ocnx), [`splice_column_pjp.ocnx`](../../examples/splice_column_pjp.ocnx), [`splice_column_shop_welded.ocnx`](../../examples/splice_column_shop_welded.ocnx) y [`splice_column_butt_plate.ocnx`](../../examples/splice_column_butt_plate.ocnx).
+
+## Empalme de angulares (`angle_splice`)
+
+Empalme apernado de un angular (L) o de dos angulares espalda con espalda (2L), típico de cordones, diagonales y arriostramientos de armaduras (AISC 360-22 Capítulos D, H y J; Manual AISC Partes 7 y 9). Se calcula con `openconex angle-splice` o en la ventana de empalmes de angulares de la interfaz. Cada angular tiene un **ala vertical** (`v`, la de los dorsos en un 2L) y un **ala horizontal** (`h`, la saliente). Los dos tramos (`member_a` y `member_b`) pueden tener distinto espesor.
+
+| `kind` | Configuración | Alas que pide |
+|---|---|---|
+| `one_leg` | L-1: cubreplaca en la cara exterior de un ala; la placa toma además el momento por la excentricidad (§H1) y el angular usa U de la Tabla D3.1 | `v` o `h` (una sola) |
+| `both_legs` | L-2: cubreplaca en la cara exterior de cada ala; U = 1,0 | `v` y `h` |
+| `nested` | L-3: ángulo de empalme en el rincón interior | `v`, `h` y `splice_angle` |
+| `double_plates` | 2L-1: por cada angular, una cubreplaca contra el dorso del ala vertical (dentro de la separación) y otra bajo el ala horizontal; pernos a corte simple | `v`, `h` y `back_gap` |
+| `double_central` | 2L-2: una placa entre las alas verticales con pernos a doble corte y rellenos (§J5.2); cubreplacas opcionales bajo las alas horizontales | `v` (y `h`), `back_gap` |
+| `double_nested` | 2L-3: un ángulo de empalme en el rincón interior de cada angular | `v`, `h`, `splice_angle` y `back_gap` |
+
+| Campo | Por defecto | Significado |
+|---|---|---|
+| `kind` | (obligatorio) | Configuración (tabla de arriba). |
+| `member_a` | (obligatorio) | Un angular del tramo A, etiqueta del catálogo AISC (`L6X6X3/8`); en un 2L, uno de sus dos angulares. La primera ala de la etiqueta es la vertical. |
+| `member_b` | igual que `member_a` | Un angular del tramo B. |
+| `member_grade` | `ASTM A36` | Acero de los angulares. |
+| `grade` | `ASTM A572 Gr. 50` | Acero de las cubreplacas y de los ángulos de empalme. |
+| `v`, `h` | — | Pernos del ala y su cubreplaca (ver abajo), iguales a ambos lados de la junta. |
+| `splice_angle` | — | `nested` y `double_nested`: etiqueta del catálogo del ángulo de empalme. |
+| `back_gap` | — | 2L: separación entre los dorsos de las alas verticales. |
+| `joint_gap` | 1/4 in | Separación entre los extremos de los tramos. |
+| `filler_developed` | `false` | Rellenos extendidos y desarrollados (§J5.2): sin reducción del corte de los pernos. |
+| `deformation_considered` | `true` | Aplastamiento con deformación en servicio considerada. |
+| `slip_critical` | `false` | Pernos pretensados en una unión de deslizamiento crítico: agrega las verificaciones de deslizamiento (§J3.9). |
+| `slip_class` | `A` | Superficie de contacto (`A` o `B`). |
+
+Pernos de un ala (`v`, `h`): `bolt` (`diameter`, `grade`, `threads`, `hole`), `rows` (pernos por línea a cada lado de la junta), `spacing`, `gage` (del talón, el dorso de la otra ala, a la primera línea), `lines` (`1`; líneas de gramil, hasta 3) y `gage2` (entre líneas, obligatorio con dos o más), `lev_member` (del extremo del tramo al primer perno), `lev_plate` (del último perno al extremo de la placa), `width` y `thickness` (cubreplaca; no se usan con ángulo de empalme) y `edge` (del borde de la placa más cercano al talón a la primera línea; vacío: placa centrada en las líneas).
+
+Los casos de carga llevan las fuerzas del miembro en la junta: `P` (axial, positiva en compresión: la tracción se escribe negativa), `V` y `M` en el plano de las alas verticales y `V_weak` y `M_weak` en el plano de las horizontales, para el miembro completo (los dos angulares de un 2L). Se verifican los pernos de cada ala a cada lado, la fluencia y la rotura de los angulares (Tabla D3.1), los bloques de corte, las cubreplacas o ángulos de empalme a tracción y a compresión sobre la junta, los rellenos y el detallado (§J3.3 a §J3.5, gramil fuera del filete k_des).
+
+Ejemplos: [`angle_splice_l_both_legs.ocnx`](../../examples/angle_splice_l_both_legs.ocnx) y [`angle_splice_2l_chord.ocnx`](../../examples/angle_splice_2l_chord.ocnx).
 
 ## Casos de carga (`cases`)
 

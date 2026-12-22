@@ -117,6 +117,18 @@ openconex splice examples/splice_beam_bolted.ocnx --html --dxf
 openconex splice examples/splice_column_fillers.ocnx --html --dxf --step
 ```
 
+## `openconex angle-splice`: calcular un empalme de angulares
+
+```bash
+openconex angle-splice proyecto.ocnx [opciones]
+```
+
+Calcula un proyecto con `angle_splice` (empalme apernado de un angular L o de un doble angular 2L) en todas sus combinaciones e imprime la verificación que gobierna de cada tipo y el detallado. Devuelve 0 si todo cumple, 1 si algo no cumple y 2 si el proyecto es de otro tipo. Opciones: `-o`/`--output`, `--lang`, `--units`, `--html`, `--docx`, `--pdf`, `--dxf` (elevación de las alas verticales y planta de las horizontales) y `--step`/`--stl`, como en `openconex moment`.
+
+```bash
+openconex angle-splice examples/angle_splice_2l_chord.ocnx --html --dxf --step
+```
+
 ## `openconex beams`: extremos de viga de SAP2000
 
 ```bash

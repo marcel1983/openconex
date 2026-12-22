@@ -1,0 +1,59 @@
+{
+  "format_version": 16,
+  "info": {
+    "name": "Ejemplo: empalme de diagonal L4X4X1/2 con cubreplacas en ambas alas",
+    "number": "OC-0401",
+    "client": "OpenConex",
+    "revision": "0",
+    "date": "2026-12-22",
+    "language": "es",
+    "units": "US"
+  },
+  "angle_splice": {
+    "kind": "both_legs",
+    "member_a": "L4X4X1/2",
+    "member_grade": "ASTM A36",
+    "grade": "ASTM A36",
+    "v": {
+      "bolt": {
+        "diameter": "3/4 in"
+      },
+      "rows": 3,
+      "spacing": "3 in",
+      "gage": "2.5 in",
+      "lev_member": "1.5 in",
+      "lev_plate": "1.5 in",
+      "width": "3 in",
+      "thickness": "3/8 in"
+    },
+    "h": {
+      "bolt": {
+        "diameter": "3/4 in"
+      },
+      "rows": 3,
+      "spacing": "3 in",
+      "gage": "2.5 in",
+      "lev_member": "1.5 in",
+      "lev_plate": "1.5 in",
+      "width": "3 in",
+      "thickness": "3/8 in"
+    }
+  },
+  "cases": [
+    {
+      "name": "D",
+      "type": "D",
+      "P": "-15 kip"
+    },
+    {
+      "name": "L",
+      "type": "L",
+      "P": "-25 kip"
+    }
+  ],
+  "combinations": {
+    "methods": [
+      "LRFD"
+    ]
+  }
+}

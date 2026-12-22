@@ -195,6 +195,9 @@ class MainWindow(BasePlateEditor, ProjectSessionMixin, QMainWindow):
                            "", "main.file.moment"), "Momento", "moment")
         group.large(action("Nuevo empalme…", lambda: self.open_splice_window(), "",
                            "main.file.splice"), "Empalme", "splice")
+        group.large(action("Nuevo empalme de angulares…",
+                           lambda: self.open_angle_splice_window(), "",
+                           "main.file.angle_splice"), "Empalme de\nangulares", "splice")
         group = connections.group("Bibliotecas")
         group.large(action("Secciones…", self.open_section_library, "",
                            "main.library.sections"), "Secciones", "sections")
@@ -371,6 +374,11 @@ class MainWindow(BasePlateEditor, ProjectSessionMixin, QMainWindow):
                            path: str | Path | None = None):
         """Open a beam or column splice project in its own window."""
         return self.open_family_window(family("splice"), project, path)
+
+    def open_angle_splice_window(self, project: Project | None = None,
+                                 path: str | Path | None = None):
+        """Open a single or double angle splice project in its own window."""
+        return self.open_family_window(family("angle_splice"), project, path)
 
     def _update_title(self) -> None:
         name = self.project.info.name if self.project else ""

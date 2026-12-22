@@ -52,6 +52,7 @@ from openconex.core.materials import (
 )
 from openconex.core.model import BoltSpec, HSSKind, HSSShape, IShape
 from openconex.core.shapes import aisc_shapes
+from openconex.io.angle_splice_project import AngleSpliceInput
 from openconex.io.moment_project import (
     FlangePlateInput,
     MomentConnectionInput,
@@ -79,6 +80,7 @@ from openconex.units import PRESETS, Kind, UnitSystem, format_value, parse, to_i
 if TYPE_CHECKING:
     from openconex.connections.moment.fr_moment import MomentConnection
     from openconex.connections.shear.check import ShearConnection
+    from openconex.connections.splice.angle import AngleSplice
     from openconex.io.splice_project import SpliceModel
 
 __all__ = [
@@ -116,7 +118,7 @@ __all__ = [
     "save_project",
 ]
 
-FORMAT_VERSION = 15
+FORMAT_VERSION = 16
 Quantity = str | float
 
 
@@ -567,8 +569,11 @@ class Project(_Input):
     moment_connection: MomentConnectionInput | None = None
     """Beam-to-column moment connection."""
     splice: SpliceInput | None = None
-    """Beam or column splice. A project holds exactly one of ``base_plate``,
-    ``shear_connection``, ``moment_connection`` and ``splice``."""
+    """Beam or column splice."""
+    angle_splice: AngleSpliceInput | None = None
+    """Bolted splice of a single angle (L) or of two angles back to back (2L). A project
+    holds exactly one of ``base_plate``, ``shear_connection``, ``moment_connection``,
+    ``splice`` and ``angle_splice``."""
     cases: list[LoadCaseInput]
     combinations: CombinationOptions = Field(default_factory=CombinationOptions)
 
@@ -581,7 +586,8 @@ class Project(_Input):
         {"base_plate": self._validate_base_plate,
          "shear_connection": self._validate_shear,
          "moment_connection": self._validate_moment,
-         "splice": self._validate_splice}[key]()
+         "splice": self._validate_splice,
+         "angle_splice": self._validate_angle_splice}[key]()
         return self
 
     # -- connection blocks ---------------------------------------------------------------
@@ -600,6 +606,10 @@ class Project(_Input):
     def require_splice(self) -> SpliceInput:
         """The ``splice`` block; ``ValueError`` if the project holds another one."""
         return _required(self.splice, "splice")
+
+    def require_angle_splice(self) -> AngleSpliceInput:
+        """The ``angle_splice`` block; ``ValueError`` if the project holds another one."""
+        return _required(self.angle_splice, "angle_splice")
 
     # -- validation ----------------------------------------------------------------------
     def _validate_cases(self) -> None:
@@ -1026,6 +1036,36 @@ class Project(_Input):
         or welded (:class:`WeldedBeamSplice`, :class:`WeldedColumnSplice`)."""
         from openconex.io.splice_project import splice_model
         return splice_model(self)
+
+    def _validate_angle_splice(self) -> None:
+        from openconex.io.angle_splice_project import catalog_angle
+        sp = self.require_angle_splice()
+        missing = sp.missing()
+        if missing:
+            raise ValueError(f"{sp.kind.value} angle splice needs {', '.join(missing)}")
+        _check_dimensions(sp, "angle_splice", positive=(
+            "spacing", "gage", "lev_member", "lev_plate", "width", "thickness", "diameter",
+            "back_gap", "gage2"))
+        for label in (sp.member_a, sp.member_b, sp.splice_angle):
+            if label is not None:
+                try:
+                    catalog_angle(label)
+                except (KeyError, ValueError) as error:
+                    raise ValueError(f"angle_splice: {label!r} is not an AISC single "
+                                     "angle (L)") from error
+        library = self.material_library()
+        for grade in (sp.grade, sp.member_grade):
+            if grade not in library:
+                raise ValueError(f"unknown material: {grade!r}")
+        bolts = self.bolt_library()
+        for leg in (sp.v, sp.h):
+            if leg is not None and leg.bolt.grade not in bolts:
+                raise ValueError(f"unknown bolt grade: {leg.bolt.grade!r}")
+
+    def angle_splice_model(self) -> AngleSplice:
+        """Engine model of the angle splice (:class:`AngleSplice`)."""
+        from openconex.io.angle_splice_project import angle_splice_model
+        return angle_splice_model(self)
 
     def _validate_seismic(self) -> None:
         from openconex.io.moment_project import PREQUALIFIED_DETAIL, PREQUALIFIED_LAYOUTS

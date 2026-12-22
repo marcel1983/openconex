@@ -42,7 +42,8 @@ def test_families_and_subtypes():
     assert not by_id["moment"].enabled
     assert by_id["splice"].enabled
     assert len(by_id["base_plate"].subtypes) == 3
-    assert [s.id for s in by_id["splice"].subtypes] == ["beam", "column"]
+    assert [s.id for s in by_id["splice"].subtypes] == ["beam", "column", "angle_l",
+                                                        "angle_2l"]
     assert len(by_id["shear_column"].subtypes) == 7
 
 
@@ -54,6 +55,9 @@ def test_every_subtype_builds_a_valid_project(family):
         if family.id == "base_plate":
             assert project.base_plate is not None
             assert project.shear_connection is None
+        elif subtype.id.startswith("angle_"):
+            assert project.angle_splice is not None
+            assert project.angle_splice.kind.double == (subtype.id == "angle_2l")
         elif family.id == "splice":
             assert project.splice is not None
             assert project.splice.type.value == subtype.id

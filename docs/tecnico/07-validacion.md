@@ -194,7 +194,7 @@ Diferencias que se mantienen (cada prueba las indica):
 
 ## Conexiones al alma de la columna
 
-La DG13 (Apéndice D) da reglas de detalle y el modelo de fuerzas, pero no un ejemplo resuelto. `tests/moment/test_column_web.py` comprueba los espesores mínimos (t_f + 1/4 in y t_f + 3/8 in) y la prolongación de 3/4 in de la guía, y las resistencias (fluencia de la placa, soldaduras a las alas y rotura del alma en la placa simple) contra cálculos manuales con AISC 360-22. En la matriz figuran como parciales.
+La DG13 (Apéndice D) da reglas de detalle y el modelo de fuerzas, pero no un ejemplo resuelto. `tests/moment/test_column_web.py` comprueba los espesores mínimos (t_f + 1/4 in y t_f + 3/8 in) y la prolongación de 3/4 in de la guía, y las resistencias (fluencia de la placa, soldaduras a las alas y rotura del alma en la placa simple) contra cálculos manuales con AISC 360-22. En la matriz figuran como parciales. El ejemplo `examples/angle_splice_2l_chord.ocnx` lleva al proyecto ese mismo empalme de cordón (con 384 kN LRFD en lugar de 421 kN).
 
 ## Empalmes (F7)
 

@@ -10,6 +10,7 @@ Una **familia** es un tipo de bloque del proyecto `.ocnx` con todo lo que el pro
 | `shear_connection` | `openconex shear` | `report.shear.build_shear_report` | `gui/shear.py` |
 | `moment_connection` | `openconex moment` | `report.moment.build_moment_report` | `gui/moment.py` |
 | `splice` | `openconex splice` | `report.splice.build_splice_report` | `gui/splice.py` |
+| `angle_splice` | `openconex angle-splice` | `report.angle_splice.build_angle_splice_report` | `gui/angle_splice.py` |
 
 ## Pasos
 

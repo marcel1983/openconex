@@ -2035,6 +2035,14 @@ how = "Conexiones → Empalme."
 effect = "Abre una ventana independiente; no cambia el proyecto actual."
 
 [[base.ui]]
+key = "main.file.angle_splice"
+label = "Conexiones → Empalme de angulares"
+group = "Ribbon principal"
+what = "Abre la ventana de empalmes apernados de angulares simples (L) y dobles (2L)."
+how = "Conexiones → Empalme de angulares."
+effect = "Abre una ventana independiente; no cambia el proyecto actual."
+
+[[base.ui]]
 key = "main.file.import_csi"
 label = "Inicio → SAP2000 / ETABS"
 group = "Ribbon principal"

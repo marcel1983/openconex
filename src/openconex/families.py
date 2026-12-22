@@ -3,7 +3,7 @@
 """Registry of connection families.
 
 A family is one kind of project block (``base_plate``, ``shear_connection``,
-``moment_connection``, ``splice``) with everything the program does with it:
+``moment_connection``, ``splice``, ``angle_splice``) with everything the program does with it:
 the command, the calculation report, the DXF drawing, the 3D parts, the batch
 label and the desktop window. The command, the report builder, the batch
 calculation, the exports and the GUI go through :func:`family_of` instead of
@@ -151,6 +151,13 @@ def _splice_members(project: Project) -> str:
     return " / ".join(_label(m) for m in (sp.beam, sp.upper, sp.lower) if m is not None)
 
 
+def _angle_members(project: Project) -> str:
+    sp = project.require_angle_splice()
+    double = "2" if sp.kind.double else ""
+    labels = [sp.member_a] + ([sp.member_b] if sp.member_b not in (None, sp.member_a) else [])
+    return " / ".join(f"{double}{label}" for label in labels)
+
+
 FAMILIES: tuple[ConnectionFamily, ...] = (
     ConnectionFamily(
         key="base_plate", command="baseplate", label="base plate",
@@ -185,6 +192,16 @@ FAMILIES: tuple[ConnectionFamily, ...] = (
         parts=_parts("splice_model", "openconex.geometry3d.splice:splice_parts"),
         members=_splice_members,
         window="openconex.gui.splice:SpliceWindow"),
+    ConnectionFamily(
+        key="angle_splice", command="angle-splice", label="angle splice",
+        name_es="el empalme de angulares",
+        report="openconex.report.angle_splice:build_angle_splice_report",
+        dxf=_dxf("angle_splice_model", "openconex.drawing.angle_splice:write_angle_splice_dxf",
+                 "openconex.drawing.angle_splice:AngleSpliceDrawing"),
+        parts=_parts("angle_splice_model",
+                     "openconex.geometry3d.angle_splice:angle_splice_parts"),
+        members=_angle_members,
+        window="openconex.gui.angle_splice:AngleSpliceWindow"),
 )
 """Every family, in the order of the commands and of the menus."""
 
