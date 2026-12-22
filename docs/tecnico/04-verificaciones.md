@@ -814,6 +814,28 @@ Los resultados llevan el id `bracing.upper.<clave>` o `bracing.lower.<clave>`, `
 | `bracing.column_web_yield_line` | Unión al alma por un solo lado: líneas de fluencia, 8 m_p[√(2h/(h − g)) + l/(2(h − g))]; con `web_backed` no se verifica | DG29 Ej. 5.5 (Tamboli, 2010) |
 | `bracing.angles_without_prying` | Unión al alma con ángulos en tracción: espesor de los ángulos sin contar con el efecto palanca, si la resistencia del alma es menor que 10 veces la fuerza | Manual Parte 9; DG29 Ej. 5.5 |
 
+### Arriostres: diseño sísmico (`connections/bracing/seismic.py`)
+
+Pórticos arriostrados concéntricos ordinarios (OCBF, AISC 341-22 §F1) y especiales (SCBF, §F2), con `SeismicFrame`. `capacity_forces` da las fuerzas del nudo y `check_seismic_bracing` lo verifica con ellas; `seismic_detailing` reúne los requisitos que no dependen de las cargas.
+
+- **SCBF:** tracción R_y F_y A_g y compresión mín(R_y F_y A_g, F_ne A_g/0,877), entre α_s; el análisis (b) usa 0,3 veces la compresión (§F2.3, §F2.6c). Sin la longitud del arriostre, la compresión se toma igual a la fluencia.
+- **OCBF:** la fuerza de la combinación con sobrerresistencia, limitada a R_y F_y A_g y mín(R_y F_y A_g, F_ne A_g), entre α_s (§F1.6a).
+- La fuerza horizontal que el nudo pasa a la columna, N + Σ P sen θ, se conserva; la viga equilibra el cambio de las fuerzas de los arriostres. Es una interpretación del programa.
+- En esas combinaciones no se revisan la fluencia ni la rotura de la sección neta del arriostre (§F2.6c.1; la sección neta queda cubierta por §F2.5b(c)), y sus demás estados límite usan R_y F_y y R_t F_u (§A3.2).
+
+| `id` | Verificación | Norma |
+|---|---|---|
+| `bracing.seismic_force` | Traza de la fuerza de diseño por capacidad (informativa) | AISC 341-22 §F1.6a, §F2.3, §F2.6c |
+| `bracing.ductility` | Relación ancho-espesor del arriostre: λ_md en OCBF y λ_hd en SCBF; paredes de HSS con b = B − 3t | AISC 341-22 §F1.5a, §F2.5a, Tabla D1.1a |
+| `bracing.slenderness` | SCBF: L_c/r ≤ 200 (si se da la longitud) | AISC 341-22 §F2.5b(a) |
+| `bracing.net_area`, `bracing.reinforcement_grade` | SCBF: A_e ≥ A_g, y placas de refuerzo de fluencia no menor que la del arriostre. Sus filetes se verifican para R_y F_y t_r b_r/α_s | AISC 341-22 §F2.5b(c) |
+| `bracing.hinge_clearance` | SCBF: zona libre para el giro del extremo del arriostre fuera del plano. Lineal, 2 t_g hasta la perpendicular al eje por el punto restringido más lejano; elíptica, banda de 8 t_g junto al cuarto de elipse que une los extremos de los bordes restringidos, con centro en la esquina opuesta. Con placas o ángulos en la columna, la cartela se toma restringida hasta el borde libre de la placa o del ángulo | AISC 341-22 §F2.6c.3(b) y su Comentario; Lehman et al. (2008) |
+| `bracing.beam_weld_ductility`, `bracing.column_weld_ductility` | SCBF: filetes de la cartela a la viga y a la columna para 0,6 R_y F_y t_g/α_s | AISC 341-22 §F2.6c.4 |
+| `bracing.rotation_gap` | SCBF con unión simple de la viga: la holgura en la columna no se cierra al girar 0,025 rad alrededor de la media altura del nudo (interpretación del programa) | AISC 341-22 §F2.6b(a) |
+| `bracing.seismic_web_bolts`, `bracing.seismic_web_plate_shear_yielding`, `bracing.seismic_web_plate_shear_rupture`, `bracing.seismic_web_plate_block_shear`, `bracing.seismic_web_weld`, `bracing.seismic_web_support_rupture` | SCBF con alas CJP al ala de la columna: placa de alma con el corte V + 2(1,1 R_y M_p)/(α_s L_cf) | AISC 341-22 §F2.6b(c), §E1.6b(c)(5), Ec. E1-1 |
+
+Con alas CJP al alma de la columna, el momento de la viga es al menos el menor entre 1,1 R_y M_p de la viga y 1,1 Σ R_y F_y Z de la columna, entre α_s (§F2.6b(b)). No se verifican: la capacidad de deformación de las placas, los ángulos y los pernos con el giro de 0,025 rad (OpenFEMConex la comprueba con elementos finitos), la forma de los agujeros de acceso ni la calidad de las soldaduras (AWS D1.8), los conectores de un ángulo doble (§F2.5b(b)), las zonas protegidas ni los requisitos del pórtico, la viga y la columna.
+
 ## Paredes de HSS (`kernel/hss.py`, `kernel/yield_line.py`, AISC 360-22 Cap. K)
 
 Fuerzas concentradas sobre una pared de HSS rectangular. Q_f según §K1.3 (Ec. K1-3/K1-4, U de la Ec. K1-6 con F_c = F_y en LRFD y 0,6 F_y en ASD). §K2.3 remite las fuerzas en las paredes laterales al Capítulo J (§J10) con t_w = t, d = H − 3t y dos paredes; la fuerza de pernos en tracción sobre la pared se trata por análisis racional (§J3.13) con la línea de fluencia de la Ec. K2-13 de AISC 360-10.
