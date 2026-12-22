@@ -249,6 +249,10 @@ Placa de asiento sobre un rigidizador vertical de ancho W y largo l, soldados al
 | `stiffened_seat.support_thickness` | t ≥ 3,09 D/F_u, o 6,19 D/F_u con asientos a ambos lados del alma | Manual Ec. 9-6, 9-7 |
 | `stiffened_seat.seat_plate_bearing` | Aplastamiento de la placa de asiento sobre el rigidizador, φ 1,8 F_y W t | §J7.1 |
 | `stiffened_seat.seat_plate_width` | Ancho de la placa ≥ W + 1 in | Manual Parte 10, detalle de II.A-14 |
+| `seated.hss_flat_width` | Asiento soldado a una columna HSS: L + 2 w (ángulo y soldaduras de sus extremos) ≤ cara plana B − 3t | Manual pág. 10-97; 360-22 §B4.1b(d) |
+| `seated.hss_wall_rupture` | Asiento soldado a una columna HSS: t_min = R/(4 · φ 0,60 F_u l) ≤ t_des, dos planos por cordón (talón y pie) y l = ala vertical | Manual ec. 10-5a/b; §J4.2 |
+| `stiffened_seat.hss_flat_width` | Asiento rigidizado soldado a una columna HSS: t_s + 2 · 0,2 l (soldadura de la placa de asiento a cada lado del rigidizador) ≤ B − 3t | Manual pág. 10-97 y tabla 10-15; 360-22 §B4.1b(d) |
+| `stiffened_seat.hss_wall` | Pared HSS bajo el asiento rigidizado: φR_n o R_n/Ω = k · t_des²/W · mín(1, F_y/50 ksi) · Q_f, k = valor de la tabla 10-15 sin interpolar (l redondeada hacia abajo; entre dos anchos B, el menor); fuera de la tabla o en una celda "–", capacidad 0. La escala por F_y y Q_f (ec. K1-4, con β = (t_s + 0,4 l)/B y la compresión de la columna) son interpretaciones del programa. En HSS, `stiffened_seat.support_thickness` se reemplaza por la reducción proporcional de la soldadura cuando t_des < 3,09 D/F_u | Manual tabla 10-15; 360-22 §K1.3 |
 | `stiffened_seat.seat_plate_thickness` | Espesor ≥ 3/8 in | Manual Parte 10, detalle de II.A-14 |
 | `stiffened_seat.seat_plate_weld` | Soldadura ≥ 5/16 in | Manual Parte 10, detalle de II.A-14 |
 | `stiffened_seat.seat_plate_weld_length` | Largo de soldadura (W) ≥ 0,2 l | Manual Parte 10, detalle de II.A-14 |

@@ -20,10 +20,11 @@ from openconex.connections.shear.double_angle import DoubleAngle, _hole_net
 from openconex.connections.shear.double_angle_axial import AxialBeam
 from openconex.connections.shear.end_plate import EndPlate
 from openconex.connections.shear.extended_single_plate import ExtendedSinglePlate
+from openconex.connections.shear.hss_seat import HSSWall
 from openconex.connections.shear.seated import SeatedAngle
 from openconex.connections.shear.single_plate import SinglePlate
 from openconex.connections.shear.stiffened_seat import StiffenedSeat
-from openconex.core.model import BoltSpec, HoleType, IShape, Threads, required
+from openconex.core.model import BoltSpec, HoleType, HSSKind, HSSShape, IShape, Threads, required
 from openconex.core.shapes import aisc_shapes
 from openconex.units import Kind
 
@@ -104,10 +105,19 @@ class ShearConnectionInput(_Input):
     """AISC label (e.g. ``W18X50``) or a generic W section."""
     beam_grade: str = "ASTM A992"
     support: str | WSectionInput
-    """Column or girder: AISC label or generic W section."""
+    """Column or girder: AISC label or generic W section. Welded seats (``seated`` with
+    ``support_weld``, ``stiffened_seat`` with a stiffener plate) also take a rectangular
+    or square HSS column label (e.g. ``HSS10X10X1/2``)."""
     support_grade: str = "ASTM A992"
     support_element: Literal["flange", "web"] = "flange"
-    """Part of the support the connection is attached to (its thickness is used)."""
+    """Part of the support the connection is attached to (its thickness is used). On an
+    HSS column: ``flange`` = the face of width B, ``web`` = the face of width H."""
+    column_compression: Quantity | None = None
+    """Seat on an HSS column: column axial compression at the connection (chord-stress
+    parameter Q_f, AISC 360-22 §K1.3; tension does not reduce the wall)."""
+    column_moment: Quantity | None = None
+    """Seat on an HSS column: column moment at the connection that compresses the
+    loaded face (Q_f)."""
     grade: str = "ASTM A572 Gr. 50"
     """Plate, angle or stiffener material."""
     electrode: str = "E70XX"
@@ -252,6 +262,31 @@ def _section(project: Project, section: str | WSectionInput, grade: str) -> tupl
     return ishape, area
 
 
+def _hss_support(project: Project,
+                 sc: ShearConnectionInput) -> tuple[HSSShape, HSSWall] | None:
+    """HSS column support of a welded seat, or None for an I-shape support."""
+    if not isinstance(sc.support, str):
+        return None
+    section = aisc_shapes().get(sc.support)
+    if section.type != "HSS":
+        return None
+    if sc.type not in (ShearType.SEATED, ShearType.STIFFENED_SEAT):
+        raise ValueError(f"{sc.support}: an HSS support is only available for seats")
+    grade = sc.support_grade
+    if grade == "ASTM A992":
+        grade = "ASTM A500 Gr. C (rectangular)"
+    shape = section.to_column(grade, project.material_library())
+    if not isinstance(shape, HSSShape) or shape.kind is HSSKind.ROUND:
+        raise ValueError(f"{sc.support}: seats need a rectangular or square HSS (flat face)")
+    B, H = (shape.bf, shape.d) if sc.support_element == "flange" else (shape.d, shape.bf)
+    mat = shape.material
+    N = 0.0 if sc.column_compression is None else -project.quantity(sc.column_compression,
+                                                                     Kind.FORCE)
+    M = 0.0 if sc.column_moment is None else project.quantity(sc.column_moment, Kind.MOMENT)
+    return shape, HSSWall(label=shape.name, B=B, H=H, t=shape.t, Fy=mat.Fy, Fu=mat.Fu,
+                          N=N, M=M)
+
+
 def shear_model(project: Project) -> ShearConnection:
     """Engine model of the project's shear connection."""
     sc = project.require_shear_connection()
@@ -262,7 +297,12 @@ def shear_model(project: Project) -> ShearConnection:
         return default if value is None else project.quantity(value, kind)
 
     beam, beam_area = _section(project, sc.beam, sc.beam_grade)
-    support, _ = _section(project, sc.support, sc.support_grade)
+    hss = _hss_support(project, sc)
+    support: IShape | HSSShape
+    if hss is not None:
+        support = hss[0]
+    else:
+        support, _ = _section(project, sc.support, sc.support_grade)
     if sc.beam_area is not None:
         beam_area = q(sc.beam_area, Kind.AREA)
     plate = library[sc.grade]
@@ -355,7 +395,7 @@ def shear_model(project: Project) -> ShearConnection:
             vertical_leg=q(sc.vertical_leg), FEXX=FEXX, top_angle_bolts=sc.top_angle_bolts,
             bolt_spacing=q(sc.spacing),
             bearing_length=None if sc.bearing_length is None else q(sc.bearing_length),
-            **top)
+            hss=None if hss is None else hss[1], **top)
     else:
         angles: dict[str, Any] = {}
         if sc.stiffener == "angles":
@@ -380,7 +420,8 @@ def shear_model(project: Project) -> ShearConnection:
             on_web=sc.support_element == "web",
             web_support=sc.support if sc.support_element == "web"
             and isinstance(sc.support, str) else "",
-            beam_bolts=q(sc.beam_bolts), **angles, **extra)
+            beam_bolts=q(sc.beam_bolts), hss=None if hss is None else hss[1],
+            **angles, **extra)
     cope = None
     if sc.cope is not None:
         bolted = kind in {ShearType.SINGLE_PLATE, ShearType.EXTENDED_SINGLE_PLATE} or (
