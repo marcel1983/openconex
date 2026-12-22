@@ -45,6 +45,8 @@ def test_result_serializes_with_trace():
         (STEELS, "ASTM A992", "Fy", 50),
         (STEELS, "ASTM A36", "Fu", 58),
         (STEELS, "ASTM A53 Gr. B", "Fy", 35),
+        (STEELS, "ASTM A500 Gr. B (round)", "Fy", 46),
+        (STEELS, "ASTM A500 Gr. C (round)", "Fy", 50),
         (STEELS, "ASTM A572 Gr. 60", "Fu", 75),
         (STEELS, "ASTM A913 Gr. 70", "Fy", 70),
         (STEELS, "ASTM A1065 Gr. 50W", "Fu", 70),

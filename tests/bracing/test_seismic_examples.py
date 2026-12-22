@@ -51,6 +51,7 @@ from openconex.connections.bracing.seismic import (
 )
 from openconex.connections.bracing.ufm import uniform_forces
 from openconex.core.loads import Method
+from openconex.core.materials import STEELS
 from openconex.core.model import IShape
 from openconex.kernel import local as kl
 
@@ -187,6 +188,8 @@ ROUND = "ASTM A500 Gr. C (round)"
 HSS_6875 = BraceSection("HSS6.875X0.500", BraceKind.HSS, 9.36 * IN**2, 0.465 * IN, 6.875 * IN,
                         6.875 * IN, round=True, r=2.27 * IN)
 """Not in the 16th edition of the Manual."""
+STEEL = {ROUND: STEELS[ROUND].model_copy(update={"Fy": 46 * KSI})}
+"""Round HSS had F_y = 46 ksi in the 15th edition of the Manual, used by the examples."""
 
 
 def sdm_brace(section, t, a, b, tip, weld_length, clip=1.0):
@@ -205,7 +208,7 @@ def example_5_3_9():
     weld = 0.4375 * IN
     return BeamColumnBrace(beam, column, moment_connection(beam, column),
                            GussetSide(upper, weld, GussetWeld(weld)),
-                           GussetSide(lower, weld, GussetWeld(weld)))
+                           GussetSide(lower, weld, GussetWeld(weld)), library=STEEL)
 
 
 def example_5_3_10(clip=1.5):
@@ -215,7 +218,7 @@ def example_5_3_10(clip=1.5):
     brace = sdm_brace(HSS_6875, 0.5, 40.0, 34.5, corner / IN - 32.3, 26.0, clip)
     weld = 0.4375 * IN
     return BeamColumnBrace(beam, column, moment_connection(beam, column),
-                           GussetSide(brace, weld, GussetWeld(weld)))
+                           GussetSide(brace, weld, GussetWeld(weld)), library=STEEL)
 
 
 def sdm_results(joint, upper, lower=0.0, method=Method.LRFD):
@@ -227,7 +230,7 @@ def sdm_results(joint, upper, lower=0.0, method=Method.LRFD):
     ("upper", 63.4, 42.1, (560, 449, 135), (373, 299, 90)),
     ("lower", 57.8, 44.6, (616, 524, 157), (411, 349, 105))])
 def test_example_5_3_9_expected_strengths(role, slenderness, Fcre, lrfd, asd):
-    cap = capacity(dict(example_5_3_9().sides())[role].brace, BracedFrame.SCBF)
+    cap = capacity(dict(example_5_3_9().sides())[role].brace, BracedFrame.SCBF, STEEL)
     assert cap.slenderness == pytest.approx(slenderness, rel=0.002)
     assert cap.Fne / KSI == pytest.approx(Fcre, rel=0.002)
     for method, expected in ((Method.LRFD, lrfd), (Method.ASD, asd)):
