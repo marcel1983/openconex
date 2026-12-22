@@ -46,7 +46,7 @@ También puede elegirse la unidad de cada magnitud por separado:
 | `ASTM A500 Gr. C (rectangular)` | 50 ksi | 62 ksi |
 | `ASTM A500 Gr. C (round)` | 50 ksi | 62 ksi |
 | `ASTM A501 Gr. A` | 36 ksi | 58 ksi |
-| `ASTM A501 Gr. B` | 50 ksi | 70 ksi |
+| `ASTM A501 Gr. B` | 46 ksi | 65 ksi |
 | `ASTM A529 Gr. 50` | 50 ksi | 65 ksi |
 | `ASTM A529 Gr. 55` | 55 ksi | 70 ksi |
 | `ASTM A572 Gr. 42` | 42 ksi | 60 ksi |
