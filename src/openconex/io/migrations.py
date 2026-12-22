@@ -41,6 +41,8 @@ CHANGES: dict[int, str] = {
     15: "fields added: welded splices (splice.joint, electrode, access_hole, flange_plate, "
         "plate_weld, flange_throat, web_throat, butt_plate); splice.flange optional",
     16: "fields added: angle_splice (bolted splices of single and double angles, F7c)",
+    17: "fields added: hss_splice (splices of round and rectangular HSS, F7d) and the "
+        "load case torsion T",
 }
 """What each format version changed with respect to the previous one."""
 

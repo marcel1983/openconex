@@ -252,6 +252,27 @@ ANGLE_SPLICE_2L: dict[str, Any] = {
               {"name": "L", "type": "L", "P": "-34 kip"}],
     "combinations": {"methods": ["LRFD"]},
 }
+HSS_SPLICE_ROUND: dict[str, Any] = {
+    "info": {"name": "Empalme de HSS redondo", "language": "es", "units": "US"},
+    "hss_splice": {
+        "kind": "round_flange", "tube_a": "HSS6.625X0.375",
+        "flange": {"bolt": {"diameter": "7/8 in"}, "count": 6, "b": "1.5 in",
+                   "width": "12.625 in", "thickness": "3/4 in", "weld": "1/2 in"}},
+    "cases": [{"name": "D", "type": "D", "P": "-25 kip"},
+              {"name": "L", "type": "L", "P": "-75 kip"}],
+    "combinations": {"methods": ["LRFD"]},
+}
+HSS_SPLICE_RECT: dict[str, Any] = {
+    "info": {"name": "Empalme de HSS rectangular", "language": "es", "units": "US"},
+    "hss_splice": {
+        "kind": "flange_four_sides", "tube_a": "HSS6X6X3/8",
+        "flange": {"bolt": {"diameter": "3/4 in"}, "rows_y": 2, "rows_z": 2,
+                   "pitch_y": "3 in", "pitch_z": "3 in", "b": "1.5 in", "width": "12 in",
+                   "depth": "12 in", "thickness": "1/2 in", "weld": "5/16 in"}},
+    "cases": [{"name": "D", "type": "D", "P": "-30 kip"},
+              {"name": "L", "type": "L", "P": "-80 kip"}],
+    "combinations": {"methods": ["LRFD"]},
+}
 SPLICE_SUBTYPES = _subtypes((
     ("beam", "Empalme de viga",
      "Cubreplacas apernadas en las alas y en el alma.",
@@ -265,6 +286,12 @@ SPLICE_SUBTYPES = _subtypes((
     ("angle_2l", "Empalme de doble angular (2L)",
      "Cordones y diagonales de armaduras de dos angulares espalda con espalda.",
      "splice_angle_2l"),
+    ("hss_round", "Empalme de HSS redondo",
+     "Bridas circulares, soldadura directa, placa intermedia o placa pasante.",
+     "splice_hss_round"),
+    ("hss_rect", "Empalme de HSS rectangular",
+     "Bridas con pernos en dos o cuatro lados, placas soldadas o cubreplacas laterales.",
+     "splice_hss_rect"),
 ))
 
 FAMILIES = (
@@ -281,7 +308,7 @@ FAMILIES = (
            "Unión a momento entre viga y columna.", "family_moment",
            enabled=False, badge="Próximamente"),
     Family("splice", "Empalmes",
-           "Unión de dos tramos de viga, de columna o de angulares.", "family_splice",
+           "Unión de dos tramos de viga, de columna, de angulares o de HSS.", "family_splice",
            SPLICE_SUBTYPES),
 )
 
@@ -327,7 +354,8 @@ def build_project(family_id: str, subtype_id: str) -> Project:
     if family_id == "splice":
         data = copy.deepcopy({"beam": SPLICE_BEAM, "column": SPLICE_COLUMN,
                               "angle_l": ANGLE_SPLICE_L,
-                              "angle_2l": ANGLE_SPLICE_2L}[subtype_id])
+                              "angle_2l": ANGLE_SPLICE_2L, "hss_round": HSS_SPLICE_ROUND,
+                              "hss_rect": HSS_SPLICE_RECT}[subtype_id])
         data["info"]["name"] = subtype.label
         return Project.model_validate(data)
     raise ValueError(f"{family.label} todavía no está disponible")

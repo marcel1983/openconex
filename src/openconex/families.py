@@ -3,11 +3,11 @@
 """Registry of connection families.
 
 A family is one kind of project block (``base_plate``, ``shear_connection``,
-``moment_connection``, ``splice``, ``angle_splice``) with everything the program does with it:
-the command, the calculation report, the DXF drawing, the 3D parts, the batch
-label and the desktop window. The command, the report builder, the batch
-calculation, the exports and the GUI go through :func:`family_of` instead of
-asking which block a project has.
+``moment_connection``, ``splice``, ``angle_splice``, ``hss_splice``) with
+everything the program does with it: the command, the calculation report, the
+DXF drawing, the 3D parts, the batch label and the desktop window. The command,
+the report builder, the batch calculation, the exports and the GUI go through
+:func:`family_of` instead of asking which block a project has.
 
 Adding a family means writing its engine, its ``io/<family>_project.py``
 block and its outputs, and then one :class:`ConnectionFamily` entry here
@@ -158,6 +158,12 @@ def _angle_members(project: Project) -> str:
     return " / ".join(f"{double}{label}" for label in labels)
 
 
+def _hss_members(project: Project) -> str:
+    sp = project.require_hss_splice()
+    labels = [sp.tube_a] + ([sp.tube_b] if sp.tube_b not in (None, sp.tube_a) else [])
+    return " / ".join(labels)
+
+
 FAMILIES: tuple[ConnectionFamily, ...] = (
     ConnectionFamily(
         key="base_plate", command="baseplate", label="base plate",
@@ -202,6 +208,15 @@ FAMILIES: tuple[ConnectionFamily, ...] = (
                      "openconex.geometry3d.angle_splice:angle_splice_parts"),
         members=_angle_members,
         window="openconex.gui.angle_splice:AngleSpliceWindow"),
+    ConnectionFamily(
+        key="hss_splice", command="hss-splice", label="HSS splice",
+        name_es="el empalme de HSS",
+        report="openconex.report.hss_splice:build_hss_splice_report",
+        dxf=_dxf("hss_splice_model", "openconex.drawing.hss_splice:write_hss_splice_dxf",
+                 "openconex.drawing.hss_splice:HSSSpliceDrawing"),
+        parts=_parts("hss_splice_model", "openconex.geometry3d.hss_splice:hss_splice_parts"),
+        members=_hss_members,
+        window="openconex.gui.hss_splice:HSSSpliceWindow"),
 )
 """Every family, in the order of the commands and of the menus."""
 

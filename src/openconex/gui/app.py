@@ -198,6 +198,8 @@ class MainWindow(BasePlateEditor, ProjectSessionMixin, QMainWindow):
         group.large(action("Nuevo empalme de angulares…",
                            lambda: self.open_angle_splice_window(), "",
                            "main.file.angle_splice"), "Empalme de\nangulares", "splice")
+        group.large(action("Nuevo empalme de HSS…", lambda: self.open_hss_splice_window(), "",
+                           "main.file.hss_splice"), "Empalme\nde HSS", "splice")
         group = connections.group("Bibliotecas")
         group.large(action("Secciones…", self.open_section_library, "",
                            "main.library.sections"), "Secciones", "sections")
@@ -379,6 +381,11 @@ class MainWindow(BasePlateEditor, ProjectSessionMixin, QMainWindow):
                                  path: str | Path | None = None):
         """Open a single or double angle splice project in its own window."""
         return self.open_family_window(family("angle_splice"), project, path)
+
+    def open_hss_splice_window(self, project: Project | None = None,
+                               path: str | Path | None = None):
+        """Open an HSS splice project in its own window."""
+        return self.open_family_window(family("hss_splice"), project, path)
 
     def _update_title(self) -> None:
         name = self.project.info.name if self.project else ""
