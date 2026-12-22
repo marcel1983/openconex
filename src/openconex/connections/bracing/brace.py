@@ -63,7 +63,8 @@ from openconex.units import Kind, to_internal
 
 __all__ = [
     "Brace", "BraceBolts", "BraceKind", "BraceSection", "Frame", "Gusset", "Joint",
-    "LapPlate", "Reinforcement", "ReinforcementLayout", "brace_outline", "check_brace_end",
+    "LapPlate", "Reinforcement", "ReinforcementLayout", "axis_length", "brace_outline",
+    "check_brace_end",
     "end_corners", "fillet_line", "frame_of", "gusset_polygon", "interface_yield", "joint_of",
     "net_area", "reinforcement_checks", "reinforcement_layout", "section_of",
     "steel_grade", "titled", "welded_edges", "whitmore",
@@ -526,6 +527,15 @@ def whitmore(brace: Brace, ec: float) -> tuple[float, float, float, float]:
     return lw, up + down, (up - down) / 2, sum(lengths) / 3
 
 
+def axis_length(brace: Brace, ec: float) -> float:
+    """From the end of the joint, back along the axis of the brace, to the edge of the
+    gusset: the middle one of Thornton's three lengths."""
+    f = frame_of(brace, ec)
+    poly = gusset_polygon(brace, ec)
+    c = f.at(joint_of(brace).s_end)
+    return _exit(poly, c, (-f.e[0], -f.e[1])) if _inside(poly, c) else 0.0
+
+
 # --------------------------------------------------------------------------- checks
 def steel_grade(name: str, library: Library) -> SteelGrade:
     if library and name in library:
@@ -794,7 +804,8 @@ def reinforcement_checks(brace: Brace, P: float, method: Method, combo: str, lib
 
 def _member_checks(brace: Brace, P: float, method: Method, combo: str,
                    library: Library, ec: float,
-                   steel: SteelGrade | None = None) -> list[CheckResult]:
+                   steel: SteelGrade | None = None,
+                   on_axis: bool = False) -> list[CheckResult]:
     sec, g = brace.section, brace.gusset
     pre = f"{brace.prefix}."
     st = steel or steel_grade(brace.grade, library)
@@ -847,7 +858,7 @@ def _member_checks(brace: Brace, P: float, method: Method, combo: str,
         out.extend(_rename(r, pre + "weld_" + r.id.split(".")[-1])
                    for r in kw.fillet_size_checks(brace.weld, brace.weld_length, min(sec.t, tp)))
         if brace.lap is not None:
-            out += _lap_checks(brace, brace.lap, P, method, combo, library, ec)
+            out += _lap_checks(brace, brace.lap, P, method, combo, library, ec, on_axis)
         return out
     # bolted angles
     b = brace.bolt_group
@@ -900,7 +911,7 @@ K_LAP = 1.2
 
 
 def _lap_checks(brace: Brace, lap: LapPlate, P: float, method: Method, combo: str,
-                library: Library, ec: float) -> list[CheckResult]:
+                library: Library, ec: float, on_axis: bool = False) -> list[CheckResult]:
     """Plate in the slot of an HSS and its bolts to one side of the gusset."""
     b, g, pre = brace.bolt_group, brace.gusset, f"{brace.prefix}."
     ps, gs = steel_grade(lap.grade, library), steel_grade(g.grade, library)
@@ -936,7 +947,7 @@ def _lap_checks(brace: Brace, lap: LapPlate, P: float, method: Method, combo: st
                                           ant * t, ps.Fy, ps.Fu, T, method, 1.0, combo),
                            pre + "lap_block_shear"))
     if P < 0:
-        out += _lap_compression(brace, lap, -P, method, combo, library, ec)
+        out += _lap_compression(brace, lap, -P, method, combo, library, ec, on_axis)
     out.extend(_rename(r, pre + "bolt_" + r.id.split(".")[-1])
                for r in kb.bolt_spacing_checks(b.bolt, b.pitch, min(b.end, side),
                                                min(t, g.thickness)))
@@ -950,7 +961,8 @@ def _lap_checks(brace: Brace, lap: LapPlate, P: float, method: Method, combo: st
 
 
 def _lap_compression(brace: Brace, lap: LapPlate, C: float, method: Method, combo: str,
-                     library: Library, ec: float) -> list[CheckResult]:
+                     library: Library, ec: float,
+                     on_axis: bool = False) -> list[CheckResult]:
     """Plate and gusset under the compression ``C`` and the moment of the lap.
 
     The two plates act as one member from the supported edges of the gusset to the tube,
@@ -962,7 +974,8 @@ def _lap_compression(brace: Brace, lap: LapPlate, C: float, method: Method, comb
     clause = f"{SPEC} §H1.1, §J4.4; ASI TN003 (eccentric cleats)"
     g, j = brace.gusset, joint_of(brace)
     lw, lw_in, _, lavg = whitmore(brace, ec)
-    length = lavg + brace.section_end - j.s_end
+    free = max(lavg, axis_length(brace, ec)) if on_axis else lavg
+    length = free + brace.section_end - j.s_end
     wp = min(lap.width, lw)
     parts = [("lap", wp, lap.thickness, steel_grade(lap.grade, library)),
              ("gusset", lw_in, g.thickness, steel_grade(g.grade, library))]
@@ -971,7 +984,8 @@ def _lap_compression(brace: Brace, lap: LapPlate, C: float, method: Method, comb
     out = []
     for i, (key, w, t, st) in enumerate(parts):
         c = Calc(method, combo)
-        L = c.step("L", r"L_{avg} + \text{first bolt to the tube}", length, Kind.LENGTH, clause)
+        L = c.step("L", (r"\max(L_{avg}, L_1)" if on_axis else "L_{avg}")
+                   + r" + \text{first bolt to the tube}", length, Kind.LENGTH, clause)
         lc = c.step("L_c", "1.2 L", K_LAP * L, Kind.LENGTH, clause)
         slender = c.step("L_c/r", r"L_c \sqrt{12}/t", lc * math.sqrt(12) / t, clause=clause,
                          t=(t, Kind.THICKNESS))
@@ -1044,19 +1058,22 @@ def _bolt_group(brace: Brace, P: float, t: float, Fu: float, edge: float,
 def check_brace_end(brace: Brace, P: float, ec: float, column_face: float = 0.0,
                     method: Method = Method.LRFD, combo: str = "",
                     library: Library = None,
-                    steel: SteelGrade | None = None) -> list[CheckResult]:
+                    steel: SteelGrade | None = None,
+                    on_axis: bool = False) -> list[CheckResult]:
     """Checks of the end of the brace, its joint and the gusset around the joint for the
     brace force ``P`` (tension positive). The interfaces of the gusset with the beam, the
     column or a base plate belong to the connection.
 
     ``ec`` is the distance from the work point to the edge ``u = 0``, ``column_face`` the
     position ``u`` of the column face (0 or negative) and ``steel`` replaces the steel of
-    the brace, e.g. with its expected properties.
+    the brace, e.g. with its expected properties. ``on_axis``: the gusset buckles with the
+    length on the axis of the brace when it is longer than Thornton's average, as in the
+    published examples of special frames (:mod:`.seismic`).
     """
     g = brace.gusset
     pre = f"{brace.prefix}."
     gs = steel_grade(g.grade, library)
-    out = _member_checks(brace, P, method, combo, library, ec, steel)
+    out = _member_checks(brace, P, method, combo, library, ec, steel, on_axis)
     lw, lw_in, _, lavg = whitmore(brace, ec)
     # Whitmore in tension and compression
     clause = f"{MANUAL} Part 9 (Whitmore); {SPEC} §J4.1(a)"
@@ -1080,8 +1097,13 @@ def check_brace_end(brace: Brace, P: float, ec: float, column_face: float = 0.0,
     if P < 0:
         clause = f"{SPEC} §J4.4; {MANUAL} Part 9 (Whitmore); Thornton (1984)"
         c = Calc(method, combo)
-        lc = c.step("L_c", r"K \frac{L_1 + L_2 + L_3}{3}", g.k * lavg, Kind.LENGTH, clause,
-                    K=(g.k, Kind.DIMENSIONLESS))
+        l1 = axis_length(brace, ec)
+        if on_axis and l1 > lavg:
+            lc = c.step("L_c", "K L_1", g.k * l1, Kind.LENGTH, clause,
+                        K=(g.k, Kind.DIMENSIONLESS), L_1=(l1, Kind.LENGTH))
+        else:
+            lc = c.step("L_c", r"K \frac{L_1 + L_2 + L_3}{3}", g.k * lavg, Kind.LENGTH, clause,
+                        K=(g.k, Kind.DIMENSIONLESS))
         slender = c.step("L_c/r", r"L_c \sqrt{12}/t_g", lc * math.sqrt(12) / g.thickness,
                          clause=clause)
         r = ke.compression(lw_in * g.thickness, gs.Fy, slender, -P, method, combo)
