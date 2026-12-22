@@ -123,6 +123,10 @@ def test_checks_use_expected_brace_strength():
                                          "bracing.upper.member_rupture"}
     assert set(seismic) - set(usual) == {"bracing.upper.seismic_force"}
     assert not seismic["bracing.upper.seismic_force"].applicable
+    ordinary = by_id(check_seismic_bracing(joint, OCBF, f))  # the net section may govern
+    key = "bracing.upper.member_rupture"
+    assert ordinary[key].capacity == pytest.approx(1.2 * usual[key].capacity)
+    assert "bracing.upper.member_yield" not in ordinary
     key = "bracing.upper.hss_wall_shear"  # R_t = 1.2
     assert seismic[key].capacity == pytest.approx(1.2 * usual[key].capacity)
     key = "bracing.upper.whitmore_yield"  # the gusset keeps its specified strength

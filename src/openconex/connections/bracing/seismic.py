@@ -353,7 +353,9 @@ def check_seismic_bracing(joint: BeamColumnBrace, frame: SeismicFrame, f: Bracin
     P = {"upper": f.upper, "lower": f.lower}
     for role, side in joint.sides():
         pre = f"bracing.{role}."
-        skip |= {pre + "member_yield", pre + "member_rupture"}
+        skip.add(pre + "member_yield")
+        if scbf:
+            skip.add(pre + "member_rupture")  # covered by the net area of F2.5b(c)
         if scbf and side.brace.reinforcement is not None:
             # developed for its own expected strength instead (F2.5b(c))
             skip |= {f"{pre}reinforcement_{k}_{end}" for k in ("weld", "base_metal")

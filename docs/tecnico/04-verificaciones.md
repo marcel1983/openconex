@@ -821,7 +821,7 @@ Pórticos arriostrados concéntricos ordinarios (OCBF, AISC 341-22 §F1) y espec
 - **SCBF:** tracción R_y F_y A_g y compresión mín(R_y F_y A_g, F_ne A_g/0,877), entre α_s; el análisis (b) usa 0,3 veces la compresión (§F2.3, §F2.6c). Sin la longitud del arriostre, la compresión se toma igual a la fluencia.
 - **OCBF:** la fuerza de la combinación con sobrerresistencia, limitada a R_y F_y A_g y mín(R_y F_y A_g, F_ne A_g), entre α_s (§F1.6a).
 - La fuerza horizontal que el nudo pasa a la columna, N + Σ P sen θ, se conserva; la viga equilibra el cambio de las fuerzas de los arriostres. Es una interpretación del programa.
-- En esas combinaciones no se revisan la fluencia ni la rotura de la sección neta del arriostre (§F2.6c.1; la sección neta queda cubierta por §F2.5b(c)), y sus demás estados límite usan R_y F_y y R_t F_u (§A3.2).
+- En esas combinaciones no se revisa la fluencia del arriostre ni, en SCBF, la rotura de su sección neta (queda cubierta por §F2.5b(c)); en OCBF la rotura sí se revisa. Sus demás estados límite usan R_y F_y y R_t F_u (§A3.2).
 
 | `id` | Verificación | Norma |
 |---|---|---|
