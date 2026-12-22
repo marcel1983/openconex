@@ -3,8 +3,9 @@
 """End of a diagonal brace and its gusset plate (AISC 360-22, Manual 16th ed.).
 
 What does not depend on where the gusset is welded: the brace section, the joint of the
-brace to the gusset (slotted and welded HSS, or bolted angles), the gusset around the
-joint and its outline. The connections of the package add the interfaces.
+brace to the gusset (slotted and welded HSS, bolted angles, or HSS with a plate welded in
+its slot and bolted to the gusset), the gusset around the joint and its outline. The
+connections of the package add the interfaces.
 
 Gusset coordinates. Each gusset is drawn in its own plane: ``u`` runs along the beam (or
 the base plate) away from the column, from the column-side edge of the gusset, and ``w``
@@ -17,6 +18,9 @@ Checks:
 * brace end: tension yielding (§D2), rupture of the net section with the shear lag factor
   of Table D3.1 (slotted HSS, Case 5; angles, Cases 2 and 8), the brace-to-gusset welds
   (§J2) or bolts (§J3.7, §J3.11) and block shear of the angles (§J4.3);
+* plate of a bolted HSS: shear along its welds (§J4.2), yielding, rupture and block shear
+  (§J4.1, §J4.3), bolts in single shear and, in compression, the bending of the plate and
+  the gusset due to the eccentricity of the lap (§H1.1);
 * gusset: Whitmore section in tension and compression (Manual Part 9; §J4.1, §J4.4 with
   the average of Thornton's three lengths), block shear (§J4.3), shear yielding and
   rupture along the welds of the brace (§J4.2);
@@ -46,6 +50,7 @@ from openconex.kernel import elements as ke
 from openconex.kernel import welds as kw
 from openconex.kernel.design import (
     BOLT,
+    FLEXURE,
     SHEAR_YIELD,
     SPEC,
     TENSION_RUPTURE,
@@ -58,9 +63,10 @@ from openconex.units import Kind, to_internal
 
 __all__ = [
     "Brace", "BraceBolts", "BraceKind", "BraceSection", "Frame", "Gusset", "Joint",
-    "Reinforcement", "ReinforcementLayout", "check_brace_end", "fillet_line", "frame_of",
-    "gusset_polygon", "interface_yield", "joint_of", "net_area", "reinforcement_checks",
-    "reinforcement_layout", "section_of", "steel_grade", "titled", "welded_edges", "whitmore",
+    "LapPlate", "Reinforcement", "ReinforcementLayout", "brace_outline", "check_brace_end",
+    "end_corners", "fillet_line", "frame_of", "gusset_polygon", "interface_yield", "joint_of",
+    "net_area", "reinforcement_checks", "reinforcement_layout", "section_of",
+    "steel_grade", "titled", "welded_edges", "whitmore",
 ]
 
 MANUAL = "AISC Manual 16th ed."
@@ -76,7 +82,8 @@ Library = Mapping[str, SteelGrade] | None
 
 class BraceKind(StrEnum):
     HSS = "hss"
-    """Rectangular or round HSS (or pipe) slotted over the gusset and welded."""
+    """Rectangular or round HSS (or pipe) slotted and welded, over the gusset or over a
+    plate that is bolted to one side of the gusset (:class:`LapPlate`)."""
     ANGLE = "angle"
     """Single angle bolted to one side of the gusset by its long leg."""
     DOUBLE_ANGLE = "double_angle"
@@ -146,7 +153,8 @@ def section_of(label: str, kind: BraceKind | str) -> BraceSection:
 
 @dataclass(frozen=True)
 class BraceBolts:
-    """Bolts of an angle brace: ``rows`` bolts along each of ``lines`` gage lines."""
+    """Bolts of an angle brace or of the plate of an HSS brace: ``rows`` bolts along each
+    of ``lines`` gage lines."""
 
     bolt: BoltSpec
     rows: int
@@ -157,7 +165,22 @@ class BraceBolts:
     gage_heel: float = 0.0
     """From the heel of the angle to the first gage line; 0 = half the leg."""
     end: float = 40.0
-    """From the bolt nearest the work point to the end of the angle."""
+    """From the bolt nearest the work point to the end of the angle or plate."""
+
+
+@dataclass(frozen=True)
+class LapPlate:
+    """Plate in the slot of an HSS brace, bolted to one side of the gusset.
+
+    The plate is centred on the tube, so the plane of the gusset is ``(t_p + t_g)/2`` off
+    the axis of the brace.
+    """
+
+    thickness: float
+    width: float
+    free: float
+    """From the bolt farthest from the work point to the end of the tube."""
+    grade: str = "ASTM A572 Gr. 50"
 
 
 @dataclass(frozen=True)
@@ -241,10 +264,18 @@ class Brace:
     """Effective length factor of the brace."""
     reinforcement: Reinforcement | None = None
     """Plates on the net section of the brace (AISC 341-22 §F2.5b(c))."""
+    lap: LapPlate | None = None
+    """HSS: plate in the slot, bolted to the gusset; ``tip`` is the end of the plate."""
 
     def __post_init__(self) -> None:
-        if self.section.kind is not BraceKind.HSS and self.bolts is None:
-            raise ValueError("an angle brace needs its bolts")
+        if self.section.kind is not BraceKind.HSS:
+            if self.lap is not None:
+                raise ValueError("only an HSS brace has a plate in its slot")
+            if self.bolts is None:
+                raise ValueError("an angle brace needs its bolts")
+        elif (self.lap is None) != (self.bolts is None):
+            raise ValueError("an HSS brace is bolted through the plate in its slot: give "
+                             "both the plate and the bolts, or neither")
         if not 0.0 < self.angle < 90.0:
             raise ValueError("the brace angle must be between 0 and 90 degrees")
 
@@ -255,8 +286,32 @@ class Brace:
 
     @property
     def bolt_group(self) -> BraceBolts:
-        """The bolts of an angle brace."""
+        """The bolts of an angle brace or of the plate of an HSS brace."""
         return required(self.bolts, "bolts")
+
+    @property
+    def slotted(self) -> bool:
+        """The brace is an HSS welded straight to the gusset."""
+        return self.section.kind is BraceKind.HSS and self.lap is None
+
+    @property
+    def slot_plate(self) -> float:
+        """HSS: thickness of the plate in the slot (the gusset or the bolted plate)."""
+        return self.lap.thickness if self.lap is not None else self.gusset.thickness
+
+    @property
+    def section_end(self) -> float:
+        """From the work point to the end of the tube or of the angles."""
+        if self.lap is None:
+            return self.tip
+        return joint_of(self).s_start + self.lap.free
+
+    @property
+    def reduced_section(self) -> float:
+        """Reduced section, from the work point: end of the slot or farthest bolt."""
+        if self.section.kind is BraceKind.HSS:
+            return self.section_end + self.weld_length
+        return joint_of(self).s_start
 
     @property
     def plates(self) -> Reinforcement:
@@ -401,12 +456,39 @@ class Joint:
 
 def joint_of(brace: Brace) -> Joint:
     sec = brace.section
-    if sec.kind is BraceKind.HSS:
+    if brace.slotted:
         return Joint(brace.tip + brace.weld_length, brace.tip, sec.height, sec.height / 2)
     b = brace.bolt_group
     s1 = brace.tip + b.end
     spread = (b.lines - 1) * b.gage
     return Joint(s1 + (b.rows - 1) * b.pitch, s1, spread, spread / 2)
+
+
+def _half_widths(brace: Brace) -> tuple[float, float]:
+    """The section across the plane of the gusset, on each side of the axis."""
+    sec = brace.section
+    if sec.kind is BraceKind.HSS:
+        return sec.height / 2, sec.height / 2
+    down = brace.bolt_group.gage_heel or sec.leg / 2
+    return sec.leg - down, down
+
+
+def end_corners(brace: Brace, ec: float) -> list[Point]:
+    """Corners of the end of the brace next to the work point, and of its plate."""
+    f, (up, down) = frame_of(brace, ec), _half_widths(brace)
+    out = [f.at(brace.section_end, up), f.at(brace.section_end, -down)]
+    if brace.lap is not None:
+        half = brace.lap.width / 2
+        out += [f.at(brace.tip, half), f.at(brace.tip, -half)]
+    return out
+
+
+def brace_outline(brace: Brace, ec: float, beyond: float) -> list[Point]:
+    """Convex outline of the brace in the plane of the gusset, to ``beyond`` past the
+    bolts or welds."""
+    f, (up, down) = frame_of(brace, ec), _half_widths(brace)
+    far = max(joint_of(brace).s_start, brace.section_end) + beyond
+    return _hull([*end_corners(brace, ec), f.at(far, -down), f.at(far, up)])
 
 
 def whitmore(brace: Brace, ec: float) -> tuple[float, float, float, float]:
@@ -530,10 +612,10 @@ def _hss_shear_lag(brace: Brace, tg: float) -> tuple[float, float]:
 
 def _net_brace(brace: Brace) -> tuple[float, float, float, float]:
     """(A_n, U, x̄, l) of the brace alone at its reduced section (B4.3b, D3)."""
-    sec, g = brace.section, brace.gusset
+    sec = brace.section
     if sec.kind is BraceKind.HSS:
-        an = sec.area - 2 * sec.t * (g.thickness + brace.slot_gap)
-        U, xbar = _hss_shear_lag(brace, g.thickness)
+        an = sec.area - 2 * sec.t * (brace.slot_plate + brace.slot_gap)
+        U, xbar = _hss_shear_lag(brace, brace.slot_plate)
         return an, U, xbar, brace.weld_length
     b = brace.bolt_group
     n_ang = 2 if sec.kind is BraceKind.DOUBLE_ANGLE else 1
@@ -571,7 +653,7 @@ def reinforcement_layout(brace: Brace) -> ReinforcementLayout | None:
     if r is None:
         return None
     sec = brace.section
-    s_red = joint_of(brace).s_start
+    s_red = brace.reduced_section
     if sec.kind is BraceKind.HSS:
         if sec.round:
             raise ValueError("net section reinforcement is modelled only on rectangular "
@@ -584,7 +666,7 @@ def reinforcement_layout(brace: Brace) -> ReinforcementLayout | None:
         distance = sec.width / 2
         flat = sec.width
     return ReinforcementLayout(n, n * r.thickness * r.width, distance, flat, sec.t,
-                               s_red - brace.tip, s_red)
+                               s_red - brace.section_end, s_red)
 
 
 def net_area(brace: Brace) -> tuple[float, float]:
@@ -712,10 +794,14 @@ def _member_checks(brace: Brace, P: float, method: Method, combo: str,
     if sec.kind is BraceKind.HSS:
         clause = f"{SPEC} §D3, Table D3.1 Case 5"
         c = Calc(method, combo)
-        w_slot = g.thickness + brace.slot_gap
-        an = c.step("A_n", r"A_g - 2 t (t_g + \text{slot gap})", sec.area - 2 * sec.t * w_slot,
+        # the plate in the slot: the gusset or the plate bolted to it
+        tp = brace.slot_plate
+        ps = gs if brace.lap is None else steel_grade(brace.lap.grade, library)
+        part = "gusset" if brace.lap is None else "lap"
+        w_slot = tp + brace.slot_gap
+        an = c.step("A_n", r"A_g - 2 t (t_p + \text{slot gap})", sec.area - 2 * sec.t * w_slot,
                     Kind.AREA, f"{SPEC} §B4.3b", A_g=(sec.area, Kind.AREA))
-        U, xbar = _hss_shear_lag(brace, g.thickness)
+        U, xbar = _hss_shear_lag(brace, tp)
         c.step(r"\bar{x}", r"\text{Table D3.1, Case 5}", xbar, Kind.LENGTH, clause)
         if sec.round:
             U = c.step("U", r"\left[1 + (\bar{x}/l)^{3.2}\right]^{-10}", U, clause=clause,
@@ -742,13 +828,14 @@ def _member_checks(brace: Brace, P: float, method: Method, combo: str,
                             c.available(rn, WELD, Kind.FORCE, clause), Kind.FORCE))
         out.append(_rename(ke.shear_rupture(4 * sec.t * brace.weld_length, st.Fu, abs(P),
                                             method, combo), pre + "hss_wall_shear"))
-        out.append(_rename(ke.shear_yielding(2 * g.thickness * brace.weld_length, gs.Fy,
-                                             abs(P), method, combo), pre + "gusset_shear_yield"))
-        out.append(_rename(ke.shear_rupture(2 * g.thickness * brace.weld_length, gs.Fu,
-                                            abs(P), method, combo), pre + "gusset_shear_rupture"))
+        out.append(_rename(ke.shear_yielding(2 * tp * brace.weld_length, ps.Fy, abs(P), method,
+                                             combo), f"{pre}{part}_shear_yield"))
+        out.append(_rename(ke.shear_rupture(2 * tp * brace.weld_length, ps.Fu, abs(P), method,
+                                            combo), f"{pre}{part}_shear_rupture"))
         out.extend(_rename(r, pre + "weld_" + r.id.split(".")[-1])
-                   for r in kw.fillet_size_checks(brace.weld, brace.weld_length,
-                                                  min(sec.t, g.thickness)))
+                   for r in kw.fillet_size_checks(brace.weld, brace.weld_length, min(sec.t, tp)))
+        if brace.lap is not None:
+            out += _lap_checks(brace, brace.lap, P, method, combo, library, ec)
         return out
     # bolted angles
     b = brace.bolt_group
@@ -793,6 +880,115 @@ def _member_checks(brace: Brace, P: float, method: Method, combo: str,
     out.extend(_rename(r, pre + "gusset_bolt_" + r.id.split(".")[-1])
                for r in kb.bolt_spacing_checks(b.bolt, None, min(edge_g, g.side), g.thickness)
                if r.id == "bolt.min_edge")
+    return out
+
+
+K_LAP = 1.2
+"""Effective length factor of a plate fixed at both ends whose ends can move sideways."""
+
+
+def _lap_checks(brace: Brace, lap: LapPlate, P: float, method: Method, combo: str,
+                library: Library, ec: float) -> list[CheckResult]:
+    """Plate in the slot of an HSS and its bolts to one side of the gusset."""
+    b, g, pre = brace.bolt_group, brace.gusset, f"{brace.prefix}."
+    ps, gs = steel_grade(lap.grade, library), steel_grade(g.grade, library)
+    t, T = lap.thickness, max(P, 0.0)
+    hole = b.bolt.hole_dimensions[0] + SIXTEENTH
+    spread = (b.lines - 1) * b.gage
+    side = (lap.width - spread) / 2
+    out = [_bolt_group(brace, P, t, ps.Fu, b.end, 1, method, combo, pre + "bolts_lap")]
+    edge_g = _gusset_bolt_edge(brace, ec)
+    out.append(_bolt_group(brace, P, g.thickness, gs.Fu, edge_g, 1, method, combo,
+                           pre + "bolts_gusset"))
+    # the plate, on the width that the bolts reach
+    clause = f"{MANUAL} Part 9 (Whitmore); {SPEC} §J4.1"
+    lw = min(lap.width, spread + 2 * (b.rows - 1) * b.pitch * TAN30)
+    c = Calc(method, combo)
+    we = c.step("l_{w,e}", r"\min(b_p,\ (n_l - 1) g + 2 l \tan 30^\circ)", lw, Kind.LENGTH, clause,
+                b_p=(lap.width, Kind.LENGTH))
+    rn = c.step("R_n", "F_y l_{w,e} t_p", ps.Fy * we * t, Kind.FORCE, clause,
+                t_p=(t, Kind.THICKNESS))
+    out.append(c.result(pre + "lap_yield", clause, T,
+                        c.available(rn, TENSION_YIELD, Kind.FORCE, clause), Kind.FORCE))
+    c = Calc(method, combo)
+    an = c.step("A_e", r"\min\left[(l_{w,e} - n_l (d_h + 1/16)) t_p,\ 0.85 l_{w,e} t_p\right]",
+                min(we - b.lines * hole, 0.85 * we) * t, Kind.AREA, clause)
+    rn = c.step("R_n", "F_u A_e", ps.Fu * an, Kind.FORCE, clause)
+    out.append(c.result(pre + "lap_rupture", clause, T,
+                        c.available(rn, TENSION_RUPTURE, Kind.FORCE, clause), Kind.FORCE))
+    if b.lines >= 2:
+        # shear along the outer lines, tension between them or from them to the sides
+        lgv = b.end + (b.rows - 1) * b.pitch
+        ant = min((b.lines - 1) * (b.gage - hole), 2 * side - hole)
+        out.append(_rename(ke.block_shear(2 * lgv * t, 2 * (lgv - (b.rows - 0.5) * hole) * t,
+                                          ant * t, ps.Fy, ps.Fu, T, method, 1.0, combo),
+                           pre + "lap_block_shear"))
+    if P < 0:
+        out += _lap_compression(brace, lap, -P, method, combo, library, ec)
+    out.extend(_rename(r, pre + "bolt_" + r.id.split(".")[-1])
+               for r in kb.bolt_spacing_checks(b.bolt, b.pitch, min(b.end, side),
+                                               min(t, g.thickness)))
+    if b.lines >= 2:
+        out.extend(_rename(r, pre + "bolt_gage_" + r.id.split(".")[-1])
+                   for r in kb.bolt_spacing_checks(b.bolt, b.gage, None, min(t, g.thickness)))
+    out.extend(_rename(r, pre + "gusset_bolt_" + r.id.split(".")[-1])
+               for r in kb.bolt_spacing_checks(b.bolt, None, min(edge_g, g.side), g.thickness)
+               if r.id == "bolt.min_edge")
+    return out
+
+
+def _lap_compression(brace: Brace, lap: LapPlate, C: float, method: Method, combo: str,
+                     library: Library, ec: float) -> list[CheckResult]:
+    """Plate and gusset under the compression ``C`` and the moment of the lap.
+
+    The two plates act as one member from the supported edges of the gusset to the tube,
+    fixed at both ends and free to sway: L_c = 1.2 L, with a moment C (t_p + t_g)/2 shared
+    by their stiffness, not less than 10 % to either (Australian Steel Institute Tech Note
+    TN003), magnified by the second-order effect. Each plate is a member of Specification
+    H1.1.
+    """
+    clause = f"{SPEC} §H1.1, §J4.4; ASI TN003 (eccentric cleats)"
+    g, j = brace.gusset, joint_of(brace)
+    lw, lw_in, _, lavg = whitmore(brace, ec)
+    length = lavg + brace.section_end - j.s_end
+    wp = min(lap.width, lw)
+    parts = [("lap", wp, lap.thickness, steel_grade(lap.grade, library)),
+             ("gusset", lw_in, g.thickness, steel_grade(g.grade, library))]
+    stiff = [w * t**3 for _, w, t, _ in parts]
+    e = (lap.thickness + g.thickness) / 2
+    out = []
+    for i, (key, w, t, st) in enumerate(parts):
+        c = Calc(method, combo)
+        L = c.step("L", r"L_{avg} + \text{first bolt to the tube}", length, Kind.LENGTH, clause)
+        lc = c.step("L_c", "1.2 L", K_LAP * L, Kind.LENGTH, clause)
+        slender = c.step("L_c/r", r"L_c \sqrt{12}/t", lc * math.sqrt(12) / t, clause=clause,
+                         t=(t, Kind.THICKNESS))
+        area = max(w, 0.0) * t
+        share = c.step("k_M", r"\max\left(0.1,\ \frac{b t^3}{\Sigma b t^3}\right)",
+                       max(0.1, stiff[i] / sum(stiff)) if sum(stiff) > 0 else 1.0, clause=clause,
+                       b=(w, Kind.LENGTH))
+        m1 = c.step("M_1", r"k_M C \frac{t_p + t_g}{2}", share * C * e, Kind.MOMENT, clause,
+                    C=(C, Kind.FORCE), e=(e, Kind.LENGTH))
+        a = 1.0 if method is Method.LRFD else 1.6
+        pe = c.step("P_e", r"\frac{\pi^2 E b t^3}{12 L_c^2}",
+                    math.pi**2 * st.E * area * t * t / 12 / lc**2, Kind.FORCE, clause)
+        if a * C >= pe or area <= 0:
+            out.append(c.result(f"{brace.prefix}.{key}_eccentric", clause, a * C, pe,
+                                Kind.FORCE))
+            continue
+        mr = c.step("M_r", r"\frac{M_1}{1 - \alpha C/P_e}", m1 / (1 - a * C / pe), Kind.MOMENT,
+                    clause, alpha=(a, Kind.DIMENSIONLESS))
+        pc = c.step("P_c", r"\text{available strength, J4.4}",
+                    ke.compression(area, st.Fy, slender, C, method, combo).capacity, Kind.FORCE,
+                    clause)
+        mc = c.available(c.step("M_n", r"F_y b t^2/4", st.Fy * area * t / 4, Kind.MOMENT, clause),
+                         FLEXURE, Kind.MOMENT, clause, "M_n")
+        p = C / pc
+        ratio = c.step(r"\eta", r"\frac{C}{P_c} + \frac{8}{9}\frac{M_r}{M_c}" if p >= 0.2 else
+                       r"\frac{C}{2 P_c} + \frac{M_r}{M_c}",
+                       p + 8 / 9 * mr / mc if p >= 0.2 else p / 2 + mr / mc, clause=clause)
+        out.append(c.result(f"{brace.prefix}.{key}_eccentric", clause, ratio, 1.0,
+                            Kind.DIMENSIONLESS))
     return out
 
 
@@ -880,7 +1076,7 @@ def check_brace_end(brace: Brace, P: float, ec: float, column_face: float = 0.0,
         r = r.model_copy(update={"steps": tuple(c.steps) + r.steps})
         out.append(_rename(r, pre + "whitmore_buckling"))
     # block shear of the gusset
-    if brace.section.kind is BraceKind.HSS:
+    if brace.slotted:
         L = brace.weld_length
         agv = 2 * L * g.thickness
         out.append(_rename(ke.block_shear(agv, agv, brace.section.height * g.thickness, gs.Fy,
@@ -917,11 +1113,8 @@ def _detail_checks(brace: Brace, ec: float, column_face: float) -> list[CheckRes
                         float(outside == 0), Kind.DIMENSIONLESS))
     # corners of the brace end: above the edge and away from the column
     sec = brace.section
-    half = sec.height / 2 if sec.kind is BraceKind.HSS else (
-        sec.leg - (brace.bolts.gage_heel or sec.leg / 2) if brace.bolts else 0.0)
-    heel = sec.height / 2 if sec.kind is BraceKind.HSS else (
-        brace.bolts.gage_heel or sec.leg / 2) if brace.bolts else 0.0
-    corners = [f.at(brace.tip, half), f.at(brace.tip, -heel)]
+    corners = end_corners(brace, ec)
+    heel = _half_widths(brace)[1]
     lay = reinforcement_layout(brace)
     if lay is not None and sec.kind is not BraceKind.HSS:
         # the plate on the outstanding leg stands out of the heel
@@ -934,6 +1127,21 @@ def _detail_checks(brace: Brace, ec: float, column_face: float) -> list[CheckRes
     gc = c.step("g_c", r"\text{brace end to the column}", gap_column, Kind.LENGTH,
                 clause)
     out.append(c.result(pre + "clearance", clause, CLEARANCE, min(gb, gc), Kind.LENGTH))
+    if brace.lap is not None:
+        # the tube stays off the gusset, and the plate shows on both sides for the welds
+        reach = [(u - f.wp[0]) * f.e[0] + (w - f.wp[1]) * f.e[1] for u, w in poly
+                 if abs((u - f.wp[0]) * f.n[0] + (w - f.wp[1]) * f.n[1]) <= sec.height / 2]
+        reach += [j.s_start + _exit(poly, f.at(j.s_start, t), f.e)
+                  for t in (-sec.height / 2, 0.0, sec.height / 2)
+                  if _inside(poly, f.at(j.s_start, t))]
+        c = Calc(Method.LRFD)
+        gt = c.step("g_t", r"\text{end of the tube to the gusset}",
+                    brace.section_end - max(reach, default=0.0), Kind.LENGTH, clause)
+        out.append(c.result(pre + "tube_clearance", clause, CLEARANCE, gt, Kind.LENGTH))
+        c = Calc(Method.LRFD)
+        need = c.step("b_{min}", "H + 2w", sec.height + 2 * brace.weld, Kind.LENGTH, clause,
+                      H=(sec.height, Kind.LENGTH), w=(brace.weld, Kind.THICKNESS))
+        out.append(c.result(pre + "lap_width", clause, need, brace.lap.width, Kind.LENGTH))
     return out
 
 

@@ -142,7 +142,18 @@ BRACING_SEISMIC = {f"bracing.{k}" for k in (
     "seismic_web_bolts", "seismic_web_plate_shear_yielding", "seismic_web_plate_shear_rupture",
     "seismic_web_plate_block_shear", "seismic_web_weld", "seismic_web_support_rupture")}
 
+BRACING_BOLTED = {f"bracing.{k}" for k in (
+    "bolts_lap", "lap_shear_yield", "lap_shear_rupture", "lap_yield", "lap_rupture",
+    "lap_block_shear", "lap_eccentric", "gusset_eccentric", "tube_clearance", "lap_width",
+    "bolt_gage_min_spacing", "bolt_gage_max_spacing", "gusset_beam_rupture",
+    "gusset_beam_block_shear", "gusset_beam_block_shear_axial",
+    "gusset_beam_block_shear_interaction", "beam_flange_prying", "beam_flange_gage",
+    "beam_bolts_inside", "clearance_beam_connection", "clearance_angles",
+    *(f"{part}_bolt_{key}" for part in ("gusset_beam", "beam_flange")
+      for key in ("min_spacing", "max_spacing", "min_edge", "max_edge")))}
+
 TEST_OVERRIDE = {
+    **dict.fromkeys(BRACING_BOLTED, "tests/bracing/test_bolted.py"),
     **dict.fromkeys(BRACING_SEISMIC, "tests/bracing/test_seismic.py"),
     **{k: "tests/connections/test_hss_seat.py" for k in (
         "seated.hss_flat_width", "seated.hss_wall_rupture", "stiffened_seat.hss_flat_width",
