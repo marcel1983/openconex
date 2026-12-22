@@ -224,7 +224,24 @@ Los ejemplos usan una placa de extremo o ángulos soldados a la cartela en la un
 
 Cartela empernada a la viga y HSS con placa empernada (`tests/bracing/test_bolted.py`), con cálculos a mano: equilibrio con la holgura bajo la cartela, el ángulo doble contra la conexión de corte ya validada, la fuerza del perno extremo con M_b, la rotura de la cartela, y de la placa, la fluencia, la rotura, el bloque de corte y la compresión excéntrica. No hay un ejemplo publicado con números para esta última: sigue el procedimiento descrito en la Tech Note TN003 del Australian Steel Institute, con la interacción de §H1.1 y la amplificación de segundo orden, que TN003 no pide.
 
-Diseño sísmico (`tests/bracing/test_seismic.py`), con cálculos a mano: resistencias esperadas de un HSS5×5×3/8, fuerzas de los dos análisis y del límite de OCBF con la transferencia constante, relaciones ancho-espesor, sección neta con y sin placas, esbeltez, holguras lineal y elíptica (esta contra el radio polar de la elipse de semiejes a − 8t y b − 8t de Lehman et al.), holgura de giro y unión de la viga. La soldadura de la cartela se compara con la relación w/t = 0,74 para acero de 50 ksi de la nota de AISC 341-22 §F2.6c.4. Pendiente: contrastar con los ejemplos de SCBF del AISC Seismic Design Manual.
+Diseño sísmico (`tests/bracing/test_seismic.py`), con cálculos a mano: resistencias esperadas de un HSS5×5×3/8, fuerzas de los dos análisis y del límite de OCBF con la transferencia constante, relaciones ancho-espesor, sección neta con y sin placas, esbeltez, holguras lineal y elíptica (esta contra el radio polar de la elipse de semiejes a − 8t y b − 8t de Lehman et al.), holgura de giro y unión de la viga. La soldadura de la cartela se compara con la relación w/t = 0,74 para acero de 50 ksi de la nota de AISC 341-22 §F2.6c.4.
+
+Contra ejemplos publicados de OCBF y SCBF (`tests/bracing/test_seismic_examples.py`, solo datos numéricos, en kip e in; el Manual usa AISC 341-16 y 360-16, y la Guía, AISC 341-10):
+
+| Ejemplo | Qué se compara | Tolerancia |
+|---|---|---|
+| Seismic Design Manual 3.ª ed., 5.2.4 (OCBF) | V_c 14,3, H_c 19,5, H_b 18,2, V_b 23,4 y M_b 41,0 con e_c en la línea de pernos; soldadura 0,823/16 in; alma de la viga 265 y 131 (LRFD y ASD) | 1 % |
+| Seismic Design Manual, 5.3.9 (SCBF, 2t, dos arriostres) | Resistencias esperadas 560/449/135 y 616/524/157, F_cre 42,1 y 44,6; las dos combinaciones de signos; sección neta 9,49 y 8,08 in²; longitudes de solape 9,00 y 9,90 por la pared y 25,1 y 27,7 por la soldadura; bloque de corte 1130 y 1220; longitud de pandeo 17,3 y 18,4, y pandeo 735 y 778 con el ancho del ejemplo; línea de restricción a 32,3 y 33,4; soldadura de ductilidad 8,89/16 in; almas de la viga y de la columna; fuerzas en los bordes con los centroides del ejemplo | 0,5 % a 1 % |
+| Seismic Design Manual, 5.3.10 (SCBF, 8t) | Extremo del arriostre a 8 t = 4,0 in de la elipse (0,2 in); ancho de Whitmore 36,9; longitud de pandeo 16,5 y pandeo 589/391 con ese ancho; bloque de corte 750/500; almas 1150, 1370, 1010 y 689 | 0,6 % a 1,2 % |
+| DG29, 6.1a (SCBF) | Resistencias esperadas 1060/783 y 704/522, F_cre 41,9; λ 10,8 y λ_hd 13,8; área neta 15,1 y 25,1 y efectiva 12,7 y 20,7 in²; soldadura del arriostre 10,0/16 in; bloque de corte 1250/830; Whitmore 1350/895; pandeo 1060/703; línea de restricción a 41,0 y zona libre 2,0; placas de refuerzo para 275; alma de la viga 1210 y 1210; fuerzas en los bordes con β = β̄ | 0,5 % a 1,5 % |
+
+La comparación cambió un punto del motor: el pandeo de la cartela de un SCBF usaba el promedio de las tres longitudes de Thornton y daba entre 14 % y 29 % más resistencia que los ejemplos, que toman la longitud sobre el eje del arriostre. Ahora se usa la del eje si es mayor. Diferencias que quedan:
+
+- Con la cartela soldada a los dos bordes, el programa reparte el momento con las excentricidades mínimas; 5.3.9 lo deja en la columna, 6.1a en la viga y 5.3.10 usa el método de fuerzas paralelas, por lo que ahí no se comparan las fuerzas de los bordes.
+- 5.3.9 abre la sección de Whitmore 20° y el programa 30° dentro de la cartela: el ancho sale hasta 9 % mayor. En 5.3.10 el programa descuenta la parte que cae fuera de la cartela.
+- La soldadura larga (l > 100 w) se reduce con β (§J2.2b(d)); el Manual no lo hace en 5.3.9.
+- La cartela se suelda siempre para 0,6 R_y F_y t_g; no está la excepción de §F2.6c.4, con la que 5.3.9 baja de 9/16 a 7/16 in.
+- El HSS redondo se compara sin sus barras de refuerzo, que el programa no modela. Tampoco se comparan el giro de 0,025 rad ni la placa de alma con alas CJP; el empalme articulado de la viga queda fuera del alcance.
 
 ## Columna sobre viga (F9)
 
