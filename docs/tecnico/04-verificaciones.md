@@ -774,7 +774,7 @@ Los resultados llevan el id `bracing.upper.<clave>` o `bracing.lower.<clave>`, `
 | `id` | Verificación | Norma |
 |---|---|---|
 | `bracing.member_yield` | Fluencia del arriostre, F_y A_g | §J4.1(a), §D2(a) |
-| `bracing.member_rupture` | Rotura del arriostre, F_u U A_n. HSS ranurado: A_n = A_g − 2t(t_g + holgura) y U del caso 5 de la Tabla D3.1; ángulos: el mayor entre 1 − x̄/l y el caso 8; con placas de refuerzo, x̄ del conjunto | §D2(b), §D3, Tabla D3.1 |
+| `bracing.member_rupture` | Rotura del arriostre, F_u U A_n. HSS ranurado: A_n = A_g − 2t(t_g + holgura) y U del caso 5 de la Tabla D3.1; ángulos: el mayor entre 1 − x̄/l y el caso 8; con placas de refuerzo, U = 1 − x̄/l con el x̄ del conjunto (en un HSS redondo con barras también, y no la fórmula del caso 5) | §D2(b), §D3, Tabla D3.1 |
 | `bracing.brace_weld` | Cuatro filetes (HSS ranurado) a lo largo del arriostre | §J2.4 |
 | `bracing.hss_wall_shear` | Rotura por corte de las paredes del HSS junto a los filetes, 0,6 F_u 4 t l | §J4.2(b) |
 | `bracing.gusset_shear_yield`, `bracing.gusset_shear_rupture` | Fluencia y rotura por corte de la cartela junto a los filetes, dos planos | §J4.2 |
@@ -791,8 +791,8 @@ Los resultados llevan el id `bracing.upper.<clave>` o `bracing.lower.<clave>`, `
 | `bracing.whitmore_buckling` | Arriostre en compresión: pandeo de la sección de Whitmore con la longitud media de Thornton, K = 0,65 (editable) | §J4.4; Manual Parte 9 |
 | `bracing.gusset_block_shear` | Bloque de corte de la cartela en la unión del arriostre | §J4.3 |
 | `bracing.joint_inside`, `bracing.clearance` | La unión queda dentro de la cartela y el arriostre se separa al menos 10 mm de la viga y de la columna (o de sus alas, si no cabe entre ellas) | geometría |
-| `bracing.reinforcement_weld_near`, `bracing.reinforcement_weld_far`, `bracing.reinforcement_base_metal_near`, `bracing.reinforcement_base_metal_far` | Placas de refuerzo de la sección neta: filetes y metal base a cada lado de la sección reducida, con la parte de P que toma cada placa por área | §J2.4, §J4.2(b); AISC 341-22 §F2.5b |
-| `bracing.reinforcement_weld_min_size`, `bracing.reinforcement_weld_max_size`, `bracing.reinforcement_weld_min_length`, `bracing.reinforcement_weld_vs_width`, `bracing.reinforcement_fit`, `bracing.reinforcement_on_brace` | Placas de refuerzo: detallado de los filetes y geometría | §J2.2b; geometría |
+| `bracing.reinforcement_weld_near`, `bracing.reinforcement_weld_far`, `bracing.reinforcement_base_metal_near`, `bracing.reinforcement_base_metal_far` | Placas de refuerzo de la sección neta: filetes y metal base a cada lado de la sección reducida, con la parte de P que toma cada placa por área. En un HSS redondo (barras a 90° de la ranura), garganta (w − g) cos(45° + ψ/2), con sen ψ = b_r/D y g la separación entre los bordes de la barra y el tubo si pasa de 1/16 in | §J2.4, §J4.2(b); AISC 341-22 §F2.5b |
+| `bracing.reinforcement_weld_min_size`, `bracing.reinforcement_weld_max_size`, `bracing.reinforcement_weld_min_length`, `bracing.reinforcement_weld_vs_width`, `bracing.reinforcement_fit`, `bracing.reinforcement_on_brace` | Placas de refuerzo: detallado de los filetes y geometría. `reinforcement_fit`: placa y filetes en la parte plana de la pared o del ala; en un HSS redondo, separación bajo los bordes de la barra de 3/16 in como máximo | §J2.2b; geometría |
 
 ### Arriostres: bordes de la cartela y viga (`connections/bracing/corner.py`)
 
