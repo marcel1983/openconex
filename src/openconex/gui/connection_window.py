@@ -241,7 +241,9 @@ class ConnectionWindow(ProjectSessionMixin, QMainWindow):
                     ("Nueva conexión de momento…", lambda: host.open_moment_window(),
                      "main.file.moment", "Momento", "moment"),
                     ("Nuevo empalme…", lambda: host.open_splice_window(),
-                     "main.file.splice", "Empalme", "splice")):
+                     "main.file.splice", "Empalme", "splice"),
+                    ("Nuevo empalme de angulares…", lambda: host.open_angle_splice_window(),
+                     "main.file.angle_splice", "Empalme de\nangulares", "splice")):
                 group.large(act(label, slot, "", key), caption, icon_name)
             group = connections.group("Bibliotecas")
             group.large(act("Secciones…", host.open_section_library, "",

@@ -151,6 +151,8 @@ SPLICE = (
     # family, subtype, asset, margin, yaw
     ("splice", "beam", "splice_beam", 1.6, 35.0),
     ("splice", "column", "splice_column", 1.6, 125.0),
+    ("splice", "angle_l", "splice_angle_l", 1.0, 35.0),
+    ("splice", "angle_2l", "splice_angle_2l", 1.0, 35.0),
 )
 
 
@@ -159,8 +161,9 @@ def render_splices(app: QApplication) -> None:
     for family, subtype, asset, margin, yaw in SPLICE:
         parts = parts_3d(build_project(family, subtype))
         names = tuple(part.name for part in parts if not part.name.startswith("member_"))
+        members = tuple(part.name for part in parts if part.name.startswith("member_"))
         pixmap = render_parts(parts, SIZE, yaw=yaw, margin=margin,
-                              hide=("member_1", "member_2"), highlight=names,
+                              hide=members, highlight=names,
                               highlight_color="#ef6c00")
         path = APP_THUMBS / f"{asset}.png"
         pixmap.save(str(path), "PNG")
