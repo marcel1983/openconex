@@ -137,7 +137,7 @@ def test_checks_use_expected_brace_strength():
 def test_linear_clearance_by_hand():
     joint = welded()
     gap, line = linear_clearance(joint, "upper")
-    brace, ec, a, x0, b = restraint(joint, "upper")
+    brace, ec, a, x0, b, _ = restraint(joint, "upper")
     s = math.sin(math.radians(45))
     assert x0 == 0
     assert line == pytest.approx(max((a + ec + brace.eb) * s, (b + ec + brace.eb) * s))
@@ -148,7 +148,7 @@ def test_elliptical_clearance_of_a_thin_brace():
     """With the axis through the free corner of the gusset, the end of a brace without
     depth lies on the ellipse of semi-axes a − 8t, b − 8t of Lehman et al. (2008)."""
     joint = welded(a=30.0, b=26.0)
-    _, ec, a, _, b = restraint(joint, "upper")
+    _, ec, a, _, b, _ = restraint(joint, "upper")
     base = joint.upper.brace
     brace = replace(base, section=replace(base.section, height=1e-6))
     # work point so that the axis passes through (a, b)
@@ -182,9 +182,9 @@ def test_elliptical_clearance_grows_with_the_tip_and_with_a_shallow_brace():
 
 
 def test_restraint_with_plates_and_angles():
-    _, _, _, x0, b = restraint(bolted(), "upper")
+    _, _, _, x0, b, _ = restraint(bolted(), "upper")
     assert (x0 / IN, b / IN) == pytest.approx((3 - 0.5 + 1.75, 3 + 9))
-    _, _, _, x0, b = restraint(bolted(link=angles), "upper")
+    _, _, _, x0, b, _ = restraint(bolted(link=angles), "upper")
     assert (x0 / IN, b / IN) == pytest.approx((2.5 - 0.5 + 1.5, 3 + 9))
     joint = replace(welded(), upper=replace(welded().upper, column=None))
     assert restraint(joint, "upper")[4] == 0.0
@@ -264,7 +264,7 @@ def test_gusset_welds_develop_the_plate(method):
 # ----------------------------------------------------------------- beam to column
 def test_rotation_gap_by_hand():
     joint = bolted()
-    _, _, _, _, top = restraint(joint, "upper")
+    _, _, _, _, top, _ = restraint(joint, "upper")
     r = by_id(seismic_detailing(joint, SCBF))["bracing.beam_column.rotation_gap"]
     height = welded_edges(gusset_polygon(*placed_brace(joint, "upper")))[1]
     assert height >= top
