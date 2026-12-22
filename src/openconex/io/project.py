@@ -52,6 +52,8 @@ from openconex.core.materials import (
 )
 from openconex.core.model import BoltSpec, HSSKind, HSSShape, IShape
 from openconex.core.shapes import aisc_shapes
+from openconex.io.angle_splice_project import AngleSpliceInput
+from openconex.io.hss_splice_project import HSSSpliceInput
 from openconex.io.moment_project import (
     FlangePlateInput,
     MomentConnectionInput,
@@ -79,6 +81,8 @@ from openconex.units import PRESETS, Kind, UnitSystem, format_value, parse, to_i
 if TYPE_CHECKING:
     from openconex.connections.moment.fr_moment import MomentConnection
     from openconex.connections.shear.check import ShearConnection
+    from openconex.connections.splice.angle import AngleSplice
+    from openconex.connections.splice.hss import HSSSplice
     from openconex.io.splice_project import SpliceModel
 
 __all__ = [
@@ -116,7 +120,7 @@ __all__ = [
     "save_project",
 ]
 
-FORMAT_VERSION = 15
+FORMAT_VERSION = 17
 Quantity = str | float
 
 
@@ -509,6 +513,8 @@ class LoadCaseInput(_Input):
     """Shear along the weak axis direction (B)."""
     M_weak: Quantity = 0.0
     """Weak-axis moment; with a non-zero value the plate is checked for biaxial bending."""
+    T: Quantity = 0.0
+    """Torsion about the member axis (HSS splices only)."""
     column_V: Quantity = 0.0
     """Moment connections with ``panel_zone``: story shear of the column above the joint."""
     column_P: Quantity = 0.0
@@ -567,8 +573,13 @@ class Project(_Input):
     moment_connection: MomentConnectionInput | None = None
     """Beam-to-column moment connection."""
     splice: SpliceInput | None = None
-    """Beam or column splice. A project holds exactly one of ``base_plate``,
-    ``shear_connection``, ``moment_connection`` and ``splice``."""
+    """Beam or column splice."""
+    angle_splice: AngleSpliceInput | None = None
+    """Bolted splice of a single angle (L) or of two angles back to back (2L). A project
+    holds exactly one of ``base_plate``, ``shear_connection``, ``moment_connection``,
+    ``splice``, ``angle_splice`` and ``hss_splice``."""
+    hss_splice: HSSSpliceInput | None = None
+    """Splice of two round, rectangular or square HSS."""
     cases: list[LoadCaseInput]
     combinations: CombinationOptions = Field(default_factory=CombinationOptions)
 
@@ -581,7 +592,9 @@ class Project(_Input):
         {"base_plate": self._validate_base_plate,
          "shear_connection": self._validate_shear,
          "moment_connection": self._validate_moment,
-         "splice": self._validate_splice}[key]()
+         "splice": self._validate_splice,
+         "angle_splice": self._validate_angle_splice,
+         "hss_splice": self._validate_hss_splice}[key]()
         return self
 
     # -- connection blocks ---------------------------------------------------------------
@@ -600,6 +613,14 @@ class Project(_Input):
     def require_splice(self) -> SpliceInput:
         """The ``splice`` block; ``ValueError`` if the project holds another one."""
         return _required(self.splice, "splice")
+
+    def require_angle_splice(self) -> AngleSpliceInput:
+        """The ``angle_splice`` block; ``ValueError`` if the project holds another one."""
+        return _required(self.angle_splice, "angle_splice")
+
+    def require_hss_splice(self) -> HSSSpliceInput:
+        """The ``hss_splice`` block; ``ValueError`` if the project holds another one."""
+        return _required(self.hss_splice, "hss_splice")
 
     # -- validation ----------------------------------------------------------------------
     def _validate_cases(self) -> None:
@@ -635,6 +656,8 @@ class Project(_Input):
                 self.quantity(c.column_V, Kind.FORCE) or self.quantity(c.column_P, Kind.FORCE)
                 for c in self.cases):
             raise ValueError("column_V and column_P are only used by moment connections")
+        if self.hss_splice is None and any(self.quantity(c.T, Kind.MOMENT) for c in self.cases):
+            raise ValueError("the torsion T is only used by HSS splices")
         return blocks[0]
 
     def _any_case(self, field: str, kind: Kind) -> bool:
@@ -1027,6 +1050,73 @@ class Project(_Input):
         from openconex.io.splice_project import splice_model
         return splice_model(self)
 
+    def _validate_angle_splice(self) -> None:
+        from openconex.io.angle_splice_project import catalog_angle
+        sp = self.require_angle_splice()
+        missing = sp.missing()
+        if missing:
+            raise ValueError(f"{sp.kind.value} angle splice needs {', '.join(missing)}")
+        _check_dimensions(sp, "angle_splice", positive=(
+            "spacing", "gage", "lev_member", "lev_plate", "width", "thickness", "diameter",
+            "back_gap", "gage2"))
+        for label in (sp.member_a, sp.member_b, sp.splice_angle):
+            if label is not None:
+                try:
+                    catalog_angle(label)
+                except (LookupError, ValueError) as error:
+                    raise ValueError(f"angle_splice: {label!r} is not an AISC single "
+                                     "angle (L)") from error
+        library = self.material_library()
+        for grade in (sp.grade, sp.member_grade):
+            if grade not in library:
+                raise ValueError(f"unknown material: {grade!r}")
+        bolts = self.bolt_library()
+        for leg in (sp.v, sp.h):
+            if leg is not None and leg.bolt.grade not in bolts:
+                raise ValueError(f"unknown bolt grade: {leg.bolt.grade!r}")
+
+    def angle_splice_model(self) -> AngleSplice:
+        """Engine model of the angle splice (:class:`AngleSplice`)."""
+        from openconex.io.angle_splice_project import angle_splice_model
+        return angle_splice_model(self)
+
+    def _validate_hss_splice(self) -> None:
+        from openconex.io.hss_splice_project import catalog_tube, tube_grade
+        sp = self.require_hss_splice()
+        missing = sp.missing()
+        if missing:
+            raise ValueError(f"{sp.kind.value} HSS splice needs {', '.join(missing)}")
+        _check_dimensions(sp, "hss_splice", positive=(
+            "diameter", "b", "width", "thickness", "thickness_b", "weld", "weld_b",
+            "weld_length", "spacing", "lev_member", "lev_plate", "shear", "hole", "throat",
+            "pitch_y", "pitch_z", "gage", "depth"))
+        for label in (sp.tube_a, sp.tube_b):
+            if label is None:
+                continue
+            try:
+                catalog_tube(label)
+            except (LookupError, ValueError) as error:
+                raise ValueError(f"hss_splice: {label!r} is not an AISC HSS") from error
+        library = self.material_library()
+        for grade in (sp.grade, tube_grade(sp)):
+            if grade not in library:
+                raise ValueError(f"unknown material: {grade!r}")
+        if sp.electrode not in self.electrode_library():
+            raise ValueError(f"unknown electrode: {sp.electrode!r}")
+        bolts = self.bolt_library()
+        for block in (sp.flange, sp.side):
+            if block is not None and block.bolt.grade not in bolts:
+                raise ValueError(f"unknown bolt grade: {block.bolt.grade!r}")
+        try:
+            self.hss_splice_model()
+        except ValueError as error:          # the engine's own consistency checks
+            raise ValueError(f"hss_splice: {error}") from error
+
+    def hss_splice_model(self) -> HSSSplice:
+        """Engine model of the HSS splice (:class:`HSSSplice`)."""
+        from openconex.io.hss_splice_project import hss_splice_model
+        return hss_splice_model(self)
+
     def _validate_seismic(self) -> None:
         from openconex.io.moment_project import PREQUALIFIED_DETAIL, PREQUALIFIED_LAYOUTS
         mc = self.require_moment_connection()
@@ -1308,7 +1398,8 @@ class Project(_Input):
         F, M = Kind.FORCE, Kind.MOMENT
         return {c.name: Forces(P=self.quantity(c.P, F), V2=self.quantity(c.V, F),
                                M3=self.quantity(c.M, M), V3=self.quantity(c.V_weak, F),
-                               M2=self.quantity(c.M_weak, M)) for c in self.cases}
+                               M2=self.quantity(c.M_weak, M), T=self.quantity(c.T, M))
+                for c in self.cases}
 
     def column_forces(self) -> dict[str, Forces]:
         """Column story shear (``V2``) and axial force (``P``) of each case (panel zone)."""

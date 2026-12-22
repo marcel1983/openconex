@@ -153,6 +153,18 @@ def _splice(args: argparse.Namespace) -> int:
     return 2 if project is None else _write_outputs(args, project)
 
 
+def _angle_splice(args: argparse.Namespace) -> int:
+    """Check an angle (L or 2L) splice project and write the requested outputs."""
+    project = _load(args, "angle_splice")
+    return 2 if project is None else _write_outputs(args, project)
+
+
+def _hss_splice(args: argparse.Namespace) -> int:
+    """Check an HSS splice project and write the requested outputs."""
+    project = _load(args, "hss_splice")
+    return 2 if project is None else _write_outputs(args, project)
+
+
 def _supports(args: argparse.Namespace) -> int:
     """List the supports, columns and governing reactions of a SAP2000 / ETABS export."""
     import math
@@ -361,6 +373,34 @@ def build_parser() -> argparse.ArgumentParser:
                        ("stl", "STL 3D model (needs openconex[3d])")):
         spl.add_argument(f"--{flag}", action="store_true", help=text)
     spl.set_defaults(func=_splice)
+
+    ang = sub.add_parser("angle-splice",
+                         help="check a single or double angle splice project (.ocnx) and "
+                              "write outputs")
+    ang.add_argument("project", help="project file (.ocnx)")
+    ang.add_argument("-o", "--output", help="output path without extension")
+    ang.add_argument("--lang", choices=["es", "en"], help="report language")
+    ang.add_argument("--units", choices=sorted(PRESETS), help="unit system of the outputs")
+    for flag, text in (("html", "HTML report"), ("docx", "Word report"),
+                       ("pdf", "PDF report (needs openconex[pdf])"), ("dxf", "DXF drawing"),
+                       ("step", "STEP 3D model (needs openconex[3d])"),
+                       ("stl", "STL 3D model (needs openconex[3d])")):
+        ang.add_argument(f"--{flag}", action="store_true", help=text)
+    ang.set_defaults(func=_angle_splice)
+
+    hss = sub.add_parser("hss-splice",
+                         help="check a round or rectangular HSS splice project (.ocnx) and "
+                              "write outputs")
+    hss.add_argument("project", help="project file (.ocnx)")
+    hss.add_argument("-o", "--output", help="output path without extension")
+    hss.add_argument("--lang", choices=["es", "en"], help="report language")
+    hss.add_argument("--units", choices=sorted(PRESETS), help="unit system of the outputs")
+    for flag, text in (("html", "HTML report"), ("docx", "Word report"),
+                       ("pdf", "PDF report (needs openconex[pdf])"), ("dxf", "DXF drawing"),
+                       ("step", "STEP 3D model (needs openconex[3d])"),
+                       ("stl", "STL 3D model (needs openconex[3d])")):
+        hss.add_argument(f"--{flag}", action="store_true", help=text)
+    hss.set_defaults(func=_hss_splice)
 
     sup = sub.add_parser("supports",
                          help="list supports and reactions exported from SAP2000 / ETABS (.xlsx)")

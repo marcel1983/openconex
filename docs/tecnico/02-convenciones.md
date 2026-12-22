@@ -61,5 +61,5 @@ Los títulos y textos de la memoria y los planos están en `i18n/es.toml` y `i18
 
 - **Cambio aditivo** (un campo nuevo con valor por defecto): basta con la entrada en `CHANGES`; los archivos viejos toman el valor por defecto.
 - **Cambio no aditivo** (renombrar o quitar un campo, cambiar su significado o su unidad por defecto): además se registra `STEPS[n]`, una función que reescribe el JSON de la versión `n − 1` como versión `n`, y se agrega a `examples/` o a las pruebas un archivo de la versión anterior que compruebe el resultado.
-- `examples/` conserva archivos de las versiones 9 a 14, así que la prueba de caracterización (`tests/test_examples_snapshot.py`) comprueba que los archivos viejos siguen dando los mismos resultados. No se actualiza el `format_version` de un ejemplo sin motivo.
+- `examples/` conserva archivos de las versiones 9 a 17, así que la prueba de caracterización (`tests/test_examples_snapshot.py`) comprueba que los archivos viejos siguen dando los mismos resultados. No se actualiza el `format_version` de un ejemplo sin motivo.
 - Dos ramas que suben la versión en paralelo deben resolverlo al fusionar: la segunda toma el número siguiente y su propia entrada en `CHANGES` (pasó con la 13 y la 14).

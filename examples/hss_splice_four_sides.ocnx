@@ -1,0 +1,33 @@
+{
+  "format_version": 17,
+  "info": {
+    "name": "Ejemplo: brida cuadrada con pernos en cuatro lados en HSS6X6X3/8 (DG24, Ej. 7.4)",
+    "number": "OC-0502",
+    "client": "OpenConex",
+    "revision": "0",
+    "date": "2026-12-22",
+    "language": "es",
+    "units": "US"
+  },
+  "hss_splice": {
+    "kind": "flange_four_sides",
+    "tube_a": "HSS6X6X3/8",
+    "flange": {
+      "bolt": {"diameter": "3/4 in"},
+      "rows_y": 2,
+      "rows_z": 2,
+      "pitch_y": "3 in",
+      "pitch_z": "3 in",
+      "b": "1.5 in",
+      "width": "12 in",
+      "depth": "12 in",
+      "thickness": "1/2 in",
+      "weld": "5/16 in"
+    }
+  },
+  "cases": [
+    {"name": "D", "type": "D", "P": "-30 kip"},
+    {"name": "L", "type": "L", "P": "-80 kip"}
+  ],
+  "combinations": {"methods": ["LRFD"]}
+}
