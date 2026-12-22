@@ -163,7 +163,8 @@ class BraceBolts:
     gage: float = 0.0
     """Between the two gage lines (``lines = 2``)."""
     gage_heel: float = 0.0
-    """From the heel of the angle to the first gage line; 0 = half the leg."""
+    """From the heel of the angle to the first gage line; 0: the lines are centred on the
+    leg."""
     end: float = 40.0
     """From the bolt nearest the work point to the end of the angle or plate."""
 
@@ -288,6 +289,18 @@ class Brace:
     def bolt_group(self) -> BraceBolts:
         """The bolts of an angle brace or of the plate of an HSS brace."""
         return required(self.bolts, "bolts")
+
+    @property
+    def heel(self) -> float:
+        """Angle: from the heel to the first gage line."""
+        b = self.bolt_group
+        return b.gage_heel or (self.section.leg - (b.lines - 1) * b.gage) / 2
+
+    @property
+    def axis_heel(self) -> float:
+        """Angle: from the heel to the axis of the brace, the middle of the gage lines."""
+        b = self.bolt_group
+        return self.heel + (b.lines - 1) * b.gage / 2
 
     @property
     def slotted(self) -> bool:
@@ -469,8 +482,7 @@ def _half_widths(brace: Brace) -> tuple[float, float]:
     sec = brace.section
     if sec.kind is BraceKind.HSS:
         return sec.height / 2, sec.height / 2
-    down = brace.bolt_group.gage_heel or sec.leg / 2
-    return sec.leg - down, down
+    return sec.leg - brace.axis_heel, brace.axis_heel
 
 
 def end_corners(brace: Brace, ec: float) -> list[Point]:
@@ -866,7 +878,7 @@ def _member_checks(brace: Brace, P: float, method: Method, combo: str,
                            combo, pre + "bolts_gusset"))
     # block shear of the angle(s): shear along the line next to the heel, tension from it
     # to the toe of the leg through the other line (Design Guide 29, Example 5.1)
-    g1 = b.gage_heel or sec.leg / 2
+    g1 = brace.heel
     lgv = b.end + (b.rows - 1) * b.pitch
     hole = dh + SIXTEENTH
     agv = n_ang * lgv * sec.t

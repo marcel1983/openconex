@@ -14,7 +14,9 @@ from openconex.connections.bracing.brace import (
     Gusset,
     Reinforcement,
     check_brace_end,
+    end_corners,
     fillet_line,
+    frame_of,
     gusset_polygon,
     interface_yield,
     net_area,
@@ -63,6 +65,20 @@ def test_design_guide_29_example_5_1_brace_end():
     lw, inside, _, _ = whitmore(angle_brace(), 8.0 * IN)
     assert lw / IN == pytest.approx(23.8, abs=0.05)
     assert inside <= lw
+
+
+def test_two_gage_lines_are_centred_on_the_axis():
+    """The axis of the brace goes through the middle of the gage lines, as the gusset does."""
+    b = angle_brace()
+    assert (b.heel, b.axis_heel) == pytest.approx((3 * IN, 4.5 * IN))
+    f = frame_of(b, 8 * IN)
+    tip = end_corners(b, 8 * IN)
+    assert tip[0] == pytest.approx(f.at(b.tip, 3.5 * IN))
+    assert tip[1] == pytest.approx(f.at(b.tip, -4.5 * IN))
+    free = replace(b, bolts=replace(b.bolts, gage_heel=0.0))
+    assert (free.heel, free.axis_heel) == pytest.approx((2.5 * IN, 4 * IN))
+    one = replace(b, bolts=replace(b.bolts, lines=1, gage_heel=0.0))
+    assert one.heel == one.axis_heel == pytest.approx(4 * IN)
 
 
 def test_design_guide_29_example_5_1_beam_edge():
