@@ -37,7 +37,8 @@ line across its axis through the farthest restrained point of the gusset. ``elli
 the brace stays out of a band 8 t wide next to the quarter of ellipse that joins the ends
 of the restrained edges, with its centre at the opposite corner (Lehman et al., 2008;
 Roeder et al., 2011). With plates or angles on the column, the gusset is taken as
-restrained up to their far edge.
+restrained up to their far edge; the same with angles on the beam. An HSS bolted through
+a plate ends, for this purpose, where its plate ends.
 
 Beam-to-column connection of an SCBF (F2.6b). Without a moment connection the assembly has
 to turn 0.025 rad as a simple connection (option (a)): this module checks that the gap at
@@ -74,7 +75,7 @@ from openconex.units import Kind
 from .brace import (
     Brace,
     BraceKind,
-    Point,
+    end_corners,
     frame_of,
     gusset_polygon,
     net_area,
@@ -369,39 +370,36 @@ def check_seismic_bracing(joint: BeamColumnBrace, frame: SeismicFrame, f: Bracin
 
 
 # --------------------------------------------------------------------------- brace end
-def restraint(joint: BeamColumnBrace, role: str) -> tuple[Brace, float, float, float, float]:
-    """(brace, ec, a, x0, b): the gusset is held along the beam up to ``u = a`` and next to
-    the column in ``u ≤ x0`` up to ``w = b`` (0: not joined to the column)."""
+def restraint(joint: BeamColumnBrace,
+              role: str) -> tuple[Brace, float, float, float, float, float]:
+    """(brace, ec, a, x0, b, y0): the gusset is held along the beam in ``w ≤ y0`` up to
+    ``u = a`` and next to the column in ``u ≤ x0`` up to ``w = b`` (0: not joined to the
+    column)."""
     side = dict(joint.sides())[role]
     brace, ec = placed_brace(joint, role)
     lb, lc = welded_edges(gusset_polygon(brace, ec))
+    y0 = 0.0
+    if side.beam_angles is not None:
+        beam: Any = side.beam_angles.connection.element
+        lb = side.beam_angles.start - side.setback + beam.length
+        y0 = side.beam_angles.connection.beam_bolt_line + beam.leh_beam - side.gap
     if isinstance(side.column, GussetWeld):
-        return brace, ec, lb, 0.0, lc
+        return brace, ec, lb, 0.0, lc, y0
     if isinstance(side.column, GussetShear):
         conn = side.column.connection
         el: Any = conn.element
         a, lines, gage = _bolt_line(conn)
         x0 = a - side.setback + (lines - 1) * gage \
             + (el.leh_beam if isinstance(el, DoubleAngle) else el.leh)
-        return brace, ec, lb, x0, side.column.bottom + el.length
-    return brace, ec, lb, 0.0, 0.0
-
-
-def _brace_corners(brace: Brace, ec: float) -> list[Point]:
-    sec, f = brace.section, frame_of(brace, ec)
-    if sec.kind is BraceKind.HSS:
-        up = down = sec.height / 2
-    else:
-        down = brace.bolt_group.gage_heel or sec.leg / 2
-        up = sec.leg - down
-    return [f.at(brace.tip, up), f.at(brace.tip, -down)]
+        return brace, ec, lb, x0, side.column.bottom - side.gap + el.length, y0
+    return brace, ec, lb, 0.0, 0.0, y0
 
 
 def linear_clearance(joint: BeamColumnBrace, role: str) -> tuple[float, float]:
     """(clear length, position of the restraint line), along the axis of the brace."""
-    brace, ec, a, x0, b = restraint(joint, role)
+    brace, ec, a, x0, b, y0 = restraint(joint, role)
     f = frame_of(brace, ec)
-    points = [(a, 0.0)] + ([(x0, b)] if b > 0 else [])
+    points = [(a, y0)] + ([(x0, b)] if b > 0 else [])
     line = max((u - f.wp[0]) * f.e[0] + (w - f.wp[1]) * f.e[1] for u, w in points)
     return brace.tip - line, line
 
@@ -409,12 +407,12 @@ def linear_clearance(joint: BeamColumnBrace, role: str) -> tuple[float, float]:
 def elliptical_clearance(joint: BeamColumnBrace, role: str) -> float:
     """Width of the widest band next to the ellipse that the end of the brace does not
     enter; 0 when it crosses the ellipse itself."""
-    brace, ec, a, x0, b = restraint(joint, role)
-    a -= x0
+    brace, ec, a, x0, b, y0 = restraint(joint, role)
+    a, b = a - x0, b - y0
     if a <= 0 or b <= 0:
         return 0.0
     # from the opposite corner of the gusset, towards the joint
-    points = [(max(a + x0 - u, 0.0), max(b - w, 0.0)) for u, w in _brace_corners(brace, ec)]
+    points = [(max(a + x0 - u, 0.0), max(b + y0 - w, 0.0)) for u, w in end_corners(brace, ec)]
 
     def clear(gap: float) -> bool:
         p, q = a - gap, b - gap
@@ -501,9 +499,9 @@ def _brace_end(joint: BeamColumnBrace, role: str, frame: SeismicFrame,
         gap = c.step(r"L_{free}", r"s_{end} - s_r", gap, Kind.LENGTH, clause)
         n = LINEAR
     else:
-        _, _, a, x0, b = restraint(joint, role)
+        _, _, a, x0, b, y0 = restraint(joint, role)
         c.step("a", r"\text{edge at the beam}", a - x0, Kind.LENGTH, clause)
-        c.step("b", r"\text{edge at the column}", b, Kind.LENGTH, clause)
+        c.step("b", r"\text{edge at the column}", b - y0, Kind.LENGTH, clause)
         gap = c.step(r"L_{free}", r"\max g:\ \left(\frac{x}{a-g}\right)^2 + "
                      r"\left(\frac{y}{b-g}\right)^2 \le 1", elliptical_clearance(joint, role),
                      Kind.LENGTH, clause)
@@ -519,7 +517,7 @@ def _gusset_welds(joint: BeamColumnBrace, side: GussetSide, method: Method,
     g, clause = side.brace.gusset, f"{SPEC} F2.6c.4"
     st = steel_grade(g.grade, joint.library)
     Ry = expected_ratios(g.grade, "plate")[0]
-    edges = [("beam_weld_ductility", side.beam_weld)]
+    edges = [("beam_weld_ductility", side.beam_weld)] if side.beam_angles is None else []
     if isinstance(side.column, GussetWeld):
         edges.append(("column_weld_ductility", side.column.size))
     out = []
@@ -546,7 +544,7 @@ def _rotation_gap(joint: BeamColumnBrace) -> CheckResult:
     for role, side in joint.sides():
         brace, ec = placed_brace(joint, role)
         if side.column is not None:
-            tops[role] += welded_edges(gusset_polygon(brace, ec))[1]
+            tops[role] += side.gap + welded_edges(gusset_polygon(brace, ec))[1]
     centre = (tops["upper"] - tops["lower"]) / 2
     parts = [(abs(sign * eb - centre), joint.beam_setback) for sign in (1, -1)]
     parts += [(abs((1 if role == "upper" else -1) * tops[role] - centre), side.setback)
