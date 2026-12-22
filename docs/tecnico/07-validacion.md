@@ -232,6 +232,7 @@ Contra ejemplos publicados de OCBF y SCBF (`tests/bracing/test_seismic_examples.
 |---|---|---|
 | Seismic Design Manual 3.ª ed., 5.2.4 (OCBF) | V_c 14,3, H_c 19,5, H_b 18,2, V_b 23,4 y M_b 41,0 con e_c en la línea de pernos; soldadura 0,823/16 in; alma de la viga 265 y 131 (LRFD y ASD) | 1 % |
 | Seismic Design Manual, 5.3.9 (SCBF, 2t, dos arriostres) | Resistencias esperadas 560/449/135 y 616/524/157, F_cre 42,1 y 44,6; las dos combinaciones de signos; sección neta 9,49 y 8,08 in²; longitudes de solape 9,00 y 9,90 por la pared y 25,1 y 27,7 por la soldadura; bloque de corte 1130 y 1220; longitud de pandeo 17,3 y 18,4, y pandeo 735 y 778 con el ancho del ejemplo; línea de restricción a 32,3 y 33,4; soldadura de ductilidad 8,89/16 in; almas de la viga y de la columna; fuerzas en los bordes con los centroides del ejemplo | 0,5 % a 1 % |
+| Seismic Design Manual, 5.3.7 y 5.3.9 (barras de refuerzo de HSS redondos) | Área neta con dos barras cuadradas de 1 1/4 y 1 1/2 in: 11,2 y 14,0 in²; U 0,900 y 0,894; A_e 10,1 y 12,5 in²; fuerza por barra 85,8/57,2 y 124/82,5; largo de filete 6,16 y 11,1 con la garganta del ejemplo | 0,3 % a 1,2 % |
 | Seismic Design Manual, 5.3.10 (SCBF, 8t) | Extremo del arriostre a 8 t = 4,0 in de la elipse (0,2 in); ancho de Whitmore 36,9; longitud de pandeo 16,5 y pandeo 589/391 con ese ancho; bloque de corte 750/500; almas 1150, 1370, 1010 y 689 | 0,6 % a 1,2 % |
 | DG29, 6.1a (SCBF) | Resistencias esperadas 1060/783 y 704/522, F_cre 41,9; λ 10,8 y λ_hd 13,8; área neta 15,1 y 25,1 y efectiva 12,7 y 20,7 in²; soldadura del arriostre 10,0/16 in; bloque de corte 1250/830; Whitmore 1350/895; pandeo 1060/703; línea de restricción a 41,0 y zona libre 2,0; placas de refuerzo para 275; alma de la viga 1210 y 1210; fuerzas en los bordes con β = β̄ | 0,5 % a 1,5 % |
 
@@ -241,7 +242,8 @@ La comparación cambió un punto del motor: el pandeo de la cartela de un SCBF u
 - 5.3.9 abre la sección de Whitmore 20° y el programa 30° dentro de la cartela: el ancho sale hasta 9 % mayor. En 5.3.10 el programa descuenta la parte que cae fuera de la cartela.
 - La soldadura larga (l > 100 w) se reduce con β (§J2.2b(d)); el Manual no lo hace en 5.3.9.
 - La cartela se suelda siempre para 0,6 R_y F_y t_g; no está la excepción de §F2.6c.4, con la que 5.3.9 baja de 9/16 a 7/16 in.
-- El HSS redondo se compara sin sus barras de refuerzo, que el programa no modela. Tampoco se comparan el giro de 0,025 rad ni la placa de alma con alas CJP; el empalme articulado de la viga queda fuera del alcance.
+- En las barras de refuerzo de los HSS redondos el Manual toma la garganta 0,707 w y desprecia la separación con el tubo; el programa descuenta la separación mayor que 1/16 in y el ángulo que abre la pared curva. Los filetes salen 11 % más largos con las barras de 1 1/4 in y 60 % más largos con las de 1 1/2 in, cuya separación (0,076 in por geometría, 0,037 en el Manual) pasa de ese límite.
+- No se comparan el giro de 0,025 rad ni la placa de alma con alas CJP; el empalme articulado de la viga queda fuera del alcance.
 
 ## Columna sobre viga (F9)
 
