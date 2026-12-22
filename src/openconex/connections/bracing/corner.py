@@ -637,8 +637,13 @@ def _joint_checks(joint: BeamColumnBrace, f: BracingForces, jf: JointForces,
 
 
 def check_bracing(joint: BeamColumnBrace, f: BracingForces, method: Method = Method.LRFD,
-                  combo: str = "") -> list[CheckResult]:
-    """All the checks of the joint for one combination, without :func:`detailing_checks`."""
+                  combo: str = "", steels: Mapping[str, SteelGrade] | None = None,
+                  ) -> list[CheckResult]:
+    """All the checks of the joint for one combination, without :func:`detailing_checks`.
+
+    ``steels`` replaces the steel of the braces, by ``upper`` and ``lower``, e.g. with
+    their expected properties (:mod:`.seismic`).
+    """
     jf = joint_forces(joint, f)
     P = {"upper": f.upper, "lower": f.lower}
     out: list[CheckResult] = []
@@ -649,7 +654,7 @@ def check_bracing(joint: BeamColumnBrace, f: BracingForces, method: Method = Met
         lb, lc = welded_edges(gusset_polygon(brace, ec))
         lengths[role] = lb - brace.gusset.clip
         out += check_brace_end(brace, P[role], ec, _column_limit(joint, side), method, combo,
-                               joint.library)
+                               joint.library, (steels or {}).get(role))
         uf, u = interface_forces(joint, role), jf.interfaces[role]
         out += _beam_flange_checks(joint, side, brace, lb, uf, u, steel, method, combo)
         out += _gusset_column_checks(joint, side, brace, lc, u, steel, method, combo)
