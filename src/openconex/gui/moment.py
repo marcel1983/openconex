@@ -63,6 +63,9 @@ END_PLATE_FIELDS = (("width", "Ancho b_p"), ("thickness", "Espesor t_p"), ("gage
                     ("pext", "p_ext: extensión de la placa"),
                     ("ps_o", "p_s,o: fila exterior al rigidizador (Tabla 3-4)"),
                     ("stiffener_thickness", "t_s del rigidizador (Tabla 3-4)"),
+                    ("stiffener_length", "Largo del rigidizador (vacío: h_st/tan 30°)"),
+                    ("stiffener_plate_weld", "Filete del rigidizador a la placa (vacío: CJP)"),
+                    ("stiffener_flange_weld", "Filete del rigidizador al ala (vacío: CJP)"),
                     ("ps", "p_s: fila al rigidizador (Tabla 3-5)"),
                     ("pretension", "Pretensión T_b (vacío: Tabla J3.1)"),
                     ("web_weld", "Filete del alma (vacío: CJP)"),
@@ -78,7 +81,8 @@ STIFFENING_FIELDS = (
     ("doubler_plate", "Doble placa del alma: espesor total"),
     ("doubler_weld", "Filete de la doble placa a las alas (vacío: CJP)"))
 FLANGE_BOLT_FIELDS = (("spacing", "Separación s"), ("gage", "Gramil g"),
-                      ("plate_lev", "l_ev de la placa"), ("beam_lev", "l_ev de la viga"))
+                      ("plate_lev", "l_ev de la placa"), ("beam_lev", "l_ev de la viga"),
+                      ("underrun", "Holgura de ancho de la placa (underrun)"))
 
 
 SEISMIC_FIELDS = [
@@ -139,6 +143,8 @@ class MomentWindow(ConnectionWindow):
         self.support.addItem("Alma de la columna (eje débil, DG13 Ap. D)", "web")
         form.addRow("Cara de la columna", self.support)
         self.support.currentIndexChanged.connect(self._update_visible)
+        self.beam_grade = self._line(form, "Material de la viga")
+        self.column_grade = self._line(form, "Material de la columna")
         self.plate_extension = self._line(form, "Prolongación de las placas (alma; vacío: 3/4 in)")
         self.grade = self._line(form, "Material de las placas")
         self.electrode = self._line(form, "Electrodo")
@@ -146,6 +152,8 @@ class MomentWindow(ConnectionWindow):
         form.addRow(self.near_end)
         self.two_sided = QCheckBox("Vigas a ambos lados de la columna")
         form.addRow(self.two_sided)
+        self.deformation = QCheckBox("Deformación en el agujero considerada")
+        form.addRow(self.deformation)
         layout.addWidget(conn)
 
         stiff = QGroupBox("Rigidización de la columna (AISC DG13)")
@@ -264,7 +272,8 @@ class MomentWindow(ConnectionWindow):
         """Every quantity field of the form with its magnitude."""
         L, T, F = Kind.LENGTH, Kind.THICKNESS, Kind.FORCE
         thick = {"thickness", "weld", "weld_to_column", "weld_to_beam", "stiffener_thickness",
-                 "web_weld", "flange_weld", "weld_reinforcement", "continuity_plate",
+                 "web_weld", "flange_weld", "weld_reinforcement", "stiffener_plate_weld",
+                 "stiffener_flange_weld", "continuity_plate",
                  "continuity_plate_weld", "continuity_plate_web_weld", "doubler_plate",
                  "doubler_weld"}
         force = {"pretension", "gravity_shear", "column_axial", "column_shear"}
@@ -314,8 +323,11 @@ class MomentWindow(ConnectionWindow):
         self.beam.setCurrentText(mc.beam if isinstance(mc.beam, str) else mc.beam.label())
         self.column.setCurrentText(mc.column if isinstance(mc.column, str)
                                    else mc.column.label())
+        self.beam_grade.setText(mc.beam_grade)
+        self.column_grade.setText(mc.column_grade)
         self.grade.setText(mc.grade)
         self.electrode.setText(mc.electrode)
+        self.deformation.setChecked(mc.deformation_considered)
         self.near_end.setChecked(mc.column_near_end)
         self.two_sided.setChecked(mc.two_sided)
         self.support.setCurrentIndex(self.support.findData(mc.support.value))
@@ -368,7 +380,9 @@ class MomentWindow(ConnectionWindow):
         self._bolt_extra = {
             key: {k: v for k, v in bolt.model_dump().items() if k in ("threads", "hole")}
             | ({"grade": bolt.grade} if key == "flange" else {})
-            for key, bolt in (("flange", mc.bolt), ("end_plate", ep and ep.bolt)) if bolt}
+            for key, bolt in (("flange", mc.bolt), ("end_plate", ep and ep.bolt))
+            if bolt} | {"web": {k: v for k, v in web.bolt.model_dump().items()
+                                if k in ("grade", "threads", "hole")}}
         self.flange_bolt.setText(_text(mc.bolt.diameter) if mc.bolt else "")
         self.flange_rows.setValue(max(mc.rows, 1))
         for key, edit in self._flange.items():
@@ -395,7 +409,10 @@ class MomentWindow(ConnectionWindow):
         connection: dict = {
             "type": detail.value, "beam": self._section(self.beam, "beam"),
             "column": self._section(self.column, "column"),
+            "beam_grade": self.beam_grade.text().strip() or "ASTM A992",
+            "column_grade": self.column_grade.text().strip() or "ASTM A992",
             "grade": self.grade.text().strip(), "electrode": self.electrode.text().strip(),
+            "deformation_considered": self.deformation.isChecked(),
             "column_near_end": self.near_end.isChecked(),
             "two_sided": self.two_sided.isChecked(),
             "support": self.support.currentData(),
@@ -418,7 +435,8 @@ class MomentWindow(ConnectionWindow):
             plate.update({k: e.text().strip() for k, e in self._ep.items() if e.text().strip()})
             connection["end_plate"] = plate
         else:
-            connection["web"] = {"bolt": {"diameter": self.web_bolt.text().strip()},
+            connection["web"] = {"bolt": {**getattr(self, "_bolt_extra", {}).get("web", {}),
+                                          "diameter": self.web_bolt.text().strip()},
                                  "rows": self.web_rows.value(),
                                  **{k: e.text().strip() for k, e in self._web.items()}}
         if self._uses_plates(detail):
@@ -448,7 +466,8 @@ class MomentWindow(ConnectionWindow):
             connection["bolt"] = {**getattr(self, "_bolt_extra", {}).get("flange", {}),
                                   "diameter": self.flange_bolt.text().strip()}
             connection["rows"] = self.flange_rows.value()
-            connection.update({k: e.text().strip() for k, e in self._flange.items()})
+            connection.update({k: e.text().strip() for k, e in self._flange.items()
+                               if e.text().strip()})
         cases = []
         for row in range(self.cases.rowCount()):
             name = (self.cases.item(row, 0) or QTableWidgetItem("")).text().strip()
