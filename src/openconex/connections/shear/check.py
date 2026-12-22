@@ -6,8 +6,8 @@ A :class:`ShearConnection` wraps one connection of the library with the beam
 and its optional cope. :func:`check_shear_connection` takes the end forces of
 one load combination in the project convention (``V2`` the vertical reaction,
 ``P`` the axial force with compression positive) and runs the limit states of
-the connection, the axial ones when the beam pulls on it, and those of the
-coped beam end. Axial compression and axial tension on connections without an
+the connection, the axial ones when the beam pulls on it or pushes it, and those of
+the coped beam end. Axial compression and axial tension on connections without an
 axial procedure give a result that does not pass, so they are never ignored.
 """
 
@@ -71,7 +71,8 @@ ELEMENTS = {
 AXIAL_TYPES = {ShearType.DOUBLE_ANGLE, ShearType.SINGLE_PLATE,
                ShearType.EXTENDED_SINGLE_PLATE}
 COMPRESSION_TYPES = {ShearType.SINGLE_PLATE, ShearType.EXTENDED_SINGLE_PLATE}
-"""Types whose plate is checked for axial compression (§J4.4, II.A-19B Comments)."""
+"""Types whose plate is checked for axial compression (§J4.4, II.A-19B Comments). An
+all-bolted double angle is too when ``ShearConnection.beam_bolt_line`` is given."""
 
 
 @dataclass(frozen=True)
@@ -94,6 +95,9 @@ class ShearConnection:
     """Double angle: beam web edge distance before the underrun (axial load)."""
     offset: float = 0.0
     """Double angle: beam centreline offset for a shared support bolt row (II.A-9)."""
+    beam_bolt_line: float = 0.0
+    """Double angle: distance from the support to the bolts in the beam web, for axial
+    compression (0: compression is not checked and does not pass)."""
 
     def __post_init__(self) -> None:
         if not isinstance(self.element, ELEMENTS[self.type]):
@@ -103,6 +107,13 @@ class ShearConnection:
     def welded_double_angle(self) -> bool:
         da = self.element
         return isinstance(da, DoubleAngle) and (da.support_weld > 0 or da.beam_weld > 0)
+
+    @property
+    def takes_compression(self) -> bool:
+        """The connection has a procedure for axial compression."""
+        if self.type is ShearType.DOUBLE_ANGLE:
+            return self.beam_bolt_line > 0 and not self.welded_double_angle
+        return self.type in COMPRESSION_TYPES
 
 
 def validate_shear_connection(conn: ShearConnection) -> None:
@@ -173,7 +184,7 @@ def check_shear_connection(conn: ShearConnection, forces: Forces, method: Method
     V = abs(forces.V2)
     N = max(-forces.P, 0.0)
     out: list[CheckResult] = []
-    plate = conn.type in COMPRESSION_TYPES
+    plate = conn.takes_compression
     C = forces.P if forces.P > 0 and plate else 0.0
     if forces.P > 0 and not plate:
         out.append(_unsupported("axial_compression", forces.P, method, combo,
@@ -186,7 +197,11 @@ def check_shear_connection(conn: ShearConnection, forces: Forces, method: Method
         N = 0.0
     if conn.type is ShearType.DOUBLE_ANGLE:
         assert isinstance(el, DoubleAngle)
-        if N > 0:
+        if C > 0:
+            out += check_double_angle_axial(el, V, C, method, conn.gage, conn.outstanding_leg,
+                                            combo, beam_leh=conn.beam_leh, beam=conn.axial_beam,
+                                            compression=True, beam_bolt_line=conn.beam_bolt_line)
+        elif N > 0:
             out += check_double_angle_axial(el, V, N, method, conn.gage, conn.outstanding_leg,
                                             combo, beam_leh=conn.beam_leh,
                                             beam=conn.axial_beam)

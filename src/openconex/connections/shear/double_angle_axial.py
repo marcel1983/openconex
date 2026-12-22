@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 The OpenConex contributors
-"""All-bolted double angle under shear and axial tension (Design Example II.A-1B).
+"""All-bolted double angle under shear and axial force (Design Example II.A-1B).
 
 Extends :func:`~openconex.connections.shear.double_angle.check_double_angle`
 for the beam shear V with an axial tension N:
@@ -35,6 +35,7 @@ from openconex.kernel.prying import prying_tension
 from openconex.units import Kind, to_internal
 
 from .double_angle import MANUAL, SPEC, DoubleAngle, _block_shear, _hole_net, _transfer
+from .plate_compression import plate_compression
 
 __all__ = ["AxialBeam", "check_double_angle_axial"]
 
@@ -104,8 +105,12 @@ def check_double_angle_axial(da: DoubleAngle, V: float, N: float, method: Method
                              gage: float, outstanding_leg: float, combo: str = "",
                              beam_leh: float | None = None,
                              underrun: float | None = None,
-                             beam: AxialBeam | None = None) -> list[CheckResult]:
-    """Limit states for the beam shear ``V`` and axial tension ``N`` (both ≥ 0).
+                             beam: AxialBeam | None = None, compression: bool = False,
+                             beam_bolt_line: float = 0.0) -> list[CheckResult]:
+    """Limit states for the beam shear ``V`` and the axial force ``N`` (both ≥ 0).
+
+    ``N`` is tension unless ``compression`` is true, which needs ``beam_bolt_line``,
+    the distance from the support to the bolts in the beam web.
 
     ``gage`` is the bolt gage across the outstanding legs, ``outstanding_leg``
     their width. ``beam_leh`` is the web edge distance (default ``leh_beam``),
@@ -122,6 +127,21 @@ def check_double_angle_axial(da: DoubleAngle, V: float, N: float, method: Method
     Fy, Fu = da.angle_Fy, da.angle_Fu
     R = math.hypot(V, N)
     anv = 2 * (L - n * hole) * t
+    if compression:
+        out = [
+            _beam_bolts(da, V, N, method, combo, web_leh),
+            _transfer(da, V, method, combo, "support"),
+            _rename("angle_shear_yielding", elements.shear_yielding(2 * L * t, Fy, V, method,
+                                                                    combo)),
+            _rename("angle_shear_rupture", elements.shear_rupture(anv, Fu, V, method, combo)),
+            plate_compression("double_angle", 2 * L, t, beam_bolt_line, Fy, N, method, combo),
+            _block_shear(da, da.leh_beam, V, method, combo, "block_shear_beam"),
+            _block_shear(da, da.leh_support, V, method, combo, "block_shear_support"),
+        ]
+        if beam is not None:
+            out.append(_rename("beam_shear_yielding", elements.shear_yielding(
+                beam.d * da.beam_tw, beam.Fy, V, method, combo)))
+        return out
 
     block_v = _block_shear(da, da.leh_beam, V, method, combo, "block_shear_beam")
     block_l = elements.block_shear(2 * da.leh_beam * t, 2 * (da.leh_beam - 0.5 * hole) * t,
