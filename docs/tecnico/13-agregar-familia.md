@@ -12,6 +12,7 @@ Una **familia** es un tipo de bloque del proyecto `.ocnx` con todo lo que el pro
 | `splice` | `openconex splice` | `report.splice.build_splice_report` | `gui/splice.py` |
 | `angle_splice` | `openconex angle-splice` | `report.angle_splice.build_angle_splice_report` | `gui/angle_splice.py` |
 | `hss_splice` | `openconex hss-splice` | `report.hss_splice.build_hss_splice_report` | `gui/hss_splice.py` |
+| `truss_support` | `openconex truss` | `report.truss_support.build_truss_support_report` | `gui/truss_support.py` |
 
 ## Pasos
 

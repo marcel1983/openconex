@@ -14,7 +14,7 @@ Run with the optional 3D and GUI extras::
 
     python tools/render_connection_thumbnails.py --set base_plate
     python tools/render_connection_thumbnails.py --set shear
-    python tools/render_connection_thumbnails.py --set splice
+    python tools/render_connection_thumbnails.py --set splice     (also truss supports)
     python tools/render_connection_thumbnails.py --set comparison
 """
 
@@ -155,6 +155,9 @@ SPLICE = (
     ("splice", "angle_2l", "splice_angle_2l", 1.0, 35.0),
     ("splice", "hss_round", "splice_hss_round", 1.8, 35.0),
     ("splice", "hss_rect", "splice_hss_rect", 1.8, 35.0),
+    ("truss", "truss_hss", "family_truss", 1.4, 215.0),
+    ("truss", "truss_hss", "truss_hss", 1.4, 215.0),
+    ("truss", "truss_w", "truss_w", 1.4, 215.0),
 )
 
 
@@ -163,7 +166,7 @@ def render_splices(app: QApplication) -> None:
     for family, subtype, asset, margin, yaw in SPLICE:
         parts = parts_3d(build_project(family, subtype))
         members = tuple(part.name for part in parts
-                        if part.name.startswith(("member_", "tube_")))
+                        if part.name.startswith(("member_", "tube_")) or part.name == "column")
         names = tuple(part.name for part in parts if part.name not in members)
         pixmap = render_parts(parts, SIZE, yaw=yaw, margin=margin,
                               hide=members, highlight=names,

@@ -157,6 +157,7 @@ Esta página se genera desde `src/openconex/i18n/help.es.toml`. Cada entrada res
 | `main.file.splice` | Abre la ventana de empalmes de viga y de columna. | Conexiones → Empalme. | Abre una ventana independiente; no cambia el proyecto actual. | — | todas |
 | `main.file.angle_splice` | Abre la ventana de empalmes apernados de angulares simples (L) y dobles (2L). | Conexiones → Empalme de angulares. | Abre una ventana independiente; no cambia el proyecto actual. | — | todas |
 | `main.file.hss_splice` | Abre la ventana de empalmes de HSS redondos, rectangulares y cuadrados. | Conexiones → Empalme de HSS. | Abre una ventana independiente; no cambia el proyecto actual. | — | todas |
+| `main.file.truss` | Abre la ventana de apoyos de armadura apernados al costado de una columna HSS rectangular o W. | Conexiones → Apoyo de armadura. | Abre una ventana independiente; no cambia el proyecto actual. | — | todas |
 | `main.file.import_csi` | Importa reacciones de un modelo CSI. | Inicio → Importar → SAP2000 / ETABS. | Crea proyectos por apoyo o por sección. | — | todas |
 | `main.file.import_table` | Importa una tabla de reacciones. | Inicio → Importar → Excel / CSV. | Crea proyectos desde una tabla. | — | todas |
 | `main.file.exit` | Cierra la aplicación. | Inicio → Salir. | No guarda automáticamente. | — | todas |

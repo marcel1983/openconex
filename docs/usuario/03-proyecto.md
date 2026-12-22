@@ -1,6 +1,6 @@
 # 3. El archivo de proyecto `.ocnx`
 
-Un proyecto es un archivo JSON con los bloques `info`, `materials` (opcional), `bolts` (opcional), `electrodes` (opcional), `sections` (opcional), `base_plate`, `shear_connection`, `moment_connection`, `splice`, `angle_splice` o `hss_splice` (uno de los seis), `cases` y `combinations`. Las cantidades se escriben como texto con su unidad (`"25 mm"`, `"3/4 in"`, `"1-1/2 in"`, `"120 kN*m"`). Un número sin unidad se interpreta en el sistema de `info.units`. Los campos opcionales pueden omitirse.
+Un proyecto es un archivo JSON con los bloques `info`, `materials` (opcional), `bolts` (opcional), `electrodes` (opcional), `sections` (opcional), `base_plate`, `shear_connection`, `moment_connection`, `splice`, `angle_splice`, `hss_splice` o `truss_support` (uno de los siete), `cases` y `combinations`. Las cantidades se escriben como texto con su unidad (`"25 mm"`, `"3/4 in"`, `"1-1/2 in"`, `"120 kN*m"`). Un número sin unidad se interpreta en el sistema de `info.units`. Los campos opcionales pueden omitirse.
 
 `format_version` indica la versión del formato con que se guardó el archivo. OpenConex abre archivos de cualquier versión anterior (los actualiza al leerlos, sin cambiar sus resultados) y los guarda en la versión actual. Un archivo de una versión más nueva que el programa se rechaza con un mensaje que pide actualizar OpenConex.
 
@@ -44,6 +44,8 @@ Ejemplos completos en `examples/`:
 | `examples/hss_splice_four_sides.ocnx` | brida cuadrada con pernos en cuatro lados en HSS6X6X3/8 (datos de la AISC DG24, Ej. 7.4) |
 | `examples/hss_splice_through_plate.ocnx` | placa pasante ranurada en HSS6.000X0.250 (datos de la AISC DG24, Ej. 7.2) |
 | `examples/hss_splice_side_plates.ocnx` | columna HSS8X8X1/2 con cubreplacas laterales en las caras ±z, viento con momento y torsión |
+| `examples/truss_support_hss.ocnx` | apoyo de armadura de techo en una columna HSS12X12X1/2 con placa de columna y atiezadores |
+| `examples/truss_support_w.ocnx` | la misma armadura apernada al ala de una columna W14X132 |
 | `examples/angle_splice_2l_chord.ocnx` | empalme de un cordón 2L6X6X3/8 con cubreplacas por angular (el empalme de cordón de `tests/splice/test_angle.py`) |
 | `examples/moment_seismic_rbs.ocnx` | opción sísmica: sección reducida de viga (RBS), pórtico especial (AISC 358-22 Cap. 5) |
 | `examples/moment_seismic_wuf_w.ocnx` | opción sísmica: ala soldada sin refuerzo y alma soldada (WUF-W, AISC 358-22 Cap. 8) |
@@ -738,6 +740,40 @@ Atiezadores (`stiffeners`, se detallan como los de placa de extremo de la Design
 Los casos de carga llevan `P` (compresión positiva: la tracción va negativa), `V` y `M` en el plano del alto H, `V_weak` y `M_weak` en el plano del ancho B y `T` (torsión). Las verificaciones están en la [referencia técnica](../tecnico/04-verificaciones.md#empalmes-de-hss-connectionssplicehsspy).
 
 Ejemplos: [`hss_splice_round_flange.ocnx`](../../examples/hss_splice_round_flange.ocnx), [`hss_splice_four_sides.ocnx`](../../examples/hss_splice_four_sides.ocnx), [`hss_splice_through_plate.ocnx`](../../examples/hss_splice_through_plate.ocnx) y [`hss_splice_side_plates.ocnx`](../../examples/hss_splice_side_plates.ocnx).
+
+## Apoyo de armadura (`truss_support`)
+
+Apoyo apernado de una armadura al costado de una columna (Manual AISC 16.ª ed., Parte 13; AISC 360-22 Capítulos J y K; AISC Design Guide 24 para las paredes de la HSS). Las barras de la armadura se sueldan a la **placa de armadura**, que se aperna a una **placa de columna** soldada a la cara de una HSS rectangular o cuadrada (con atiezadores opcionales entre las filas de pernos) o directamente al **ala** de una columna W. Se calcula con `openconex truss` o en la ventana de apoyos de armadura de la interfaz. Ejes: x normal a las placas, de la columna hacia la armadura; z hacia arriba a lo largo de la columna; y a través de las placas; origen en el centroide de los pernos.
+
+| Campo | Por defecto | Significado |
+|---|---|---|
+| `column` | (obligatorio) | Etiqueta del catálogo AISC: HSS rectangular o cuadrada (`HSS12X12X1/2`) o W (`W14X132`). |
+| `column_grade` | `ASTM A500 Gr. C (rectangular)` o `ASTM A992` | Acero de la columna. |
+| `near_end` | `false` | Columna W: termina en la junta, a menos de d de los pernos (Ec. J10-3 y J10-5). |
+| `grade` | `ASTM A572 Gr. 50` | Acero de las placas y atiezadores. |
+| `electrode` | `E70XX` | Electrodo. |
+| `bolt` | 3/4 in A325 | Pernos (`diameter`, `grade`, `threads`, `hole`). |
+| `rows`, `columns` | (obligatorio), `2` | Filas (al menos 2) y columnas de pernos. |
+| `pitch`, `gage` | (obligatorio) | Separación entre filas y gramil entre columnas. |
+| `slip_critical` | `false` | Unión de deslizamiento crítico (clase A, pretensión de la Tabla J3.1). |
+| `column_plate` | (obligatorio en HSS) | Placa de columna: `width`, `thickness`, `top` y `bottom` (del centroide de los pernos al borde superior e inferior). No va con columna W. |
+| `truss_plate` | (obligatorio) | Placa de armadura, con los mismos campos. |
+| `column_c` | (obligatorio en HSS) | HSS: de la línea de pernos a la pared lateral (panel de líneas de fluencia). W: de los pernos a la cara del alma; vacío: g/2 − t_w/2. |
+| `truss_c` | (obligatorio) | De la línea de pernos a la línea de apoyo en la placa de armadura (soldadura de las barras). |
+| `stiffener` | sin atiezadores | HSS: atiezadores entre filas, soldados a la placa de columna y a las paredes: `thickness`, `plate_leg` y `wall_leg` (largos de soldadura) y `weld` (filete). |
+| `corner_weld_length` | (obligatorio en HSS) | Largo de cada soldadura acampanada de la placa de columna a las esquinas de la HSS. |
+| `process` | `SMAW` | Proceso de las soldaduras acampanadas (Tabla J2.2). |
+| `members` | (obligatorio) | Barras soldadas a la placa de armadura (tabla de abajo). |
+| `member_forces` | `[]` | Fuerzas de los extremos de las barras por caso (tabla de abajo). |
+| `deformation_considered` | `true` | Aplastamiento con deformación en servicio considerada. |
+
+Cada barra (`members`) lleva `name` (único), `role` (`top_chord`, `bottom_chord`, `diagonal` o `vertical`), `angle` (θ en grados desde la horizontal, positivo hacia arriba, apuntando hacia la armadura), `z` (altura del punto de trabajo sobre el centroide de los pernos; negativa debajo), `x` (`0`; distancia del punto de trabajo al plano de los pernos), `section` (etiqueta AISC, da el área) o `area`, `grade` (`ASTM A36`), `weld` (filete), `weld_length` (largo total de soldadura), `weld_modulus` (módulo de las líneas de soldadura por unidad de garganta, en longitud², para M) y `U` (`1`; factor de corte diferido de la Tabla D3.1).
+
+Cada fila de `member_forces` lleva `case` (un caso de `cases`), `member` (una barra) y las fuerzas que el extremo de la barra aplica a la junta en ejes de la barra: `N` (axial, **positiva en tracción**), `V` (corte en el plano de la armadura), `V_out` (corte fuera del plano), `T` (torsión), `M` (flexión en el plano) y `M_out` (flexión fuera del plano). Se combinan con los mismos factores que los casos. Los casos (`cases`) dan solo la fuerza de la columna en la junta: `P` (compresión positiva) y `M`, que corrigen Q_f de las paredes de la HSS (§K1.3); `V`, `V_weak` y `M_weak` no se admiten.
+
+Las verificaciones están en la [referencia técnica](../tecnico/04-verificaciones.md#apoyo-de-armadura-connectionstrusssupportpy).
+
+Ejemplos: [`truss_support_hss.ocnx`](../../examples/truss_support_hss.ocnx) (armadura de techo en una HSS12X12X1/2 con atiezadores, casos de gravedad y succión) y [`truss_support_w.ocnx`](../../examples/truss_support_w.ocnx) (la misma armadura en el ala de una W14X132).
 
 ## Casos de carga (`cases`)
 

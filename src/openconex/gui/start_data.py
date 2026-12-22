@@ -294,6 +294,62 @@ SPLICE_SUBTYPES = _subtypes((
      "splice_hss_rect"),
 ))
 
+_TRUSS_MEMBERS: list[dict[str, Any]] = [
+    {"name": "top", "role": "top_chord", "angle": 0, "z": "1050 mm", "area": "4735 mm^2",
+     "weld": "5/16 in", "weld_length": "1200 mm", "weld_modulus": "60000 mm^2"},
+    {"name": "bottom", "role": "bottom_chord", "angle": 0, "z": "-1150 mm",
+     "area": "5652 mm^2", "weld": "5/16 in", "weld_length": "1200 mm",
+     "weld_modulus": "60000 mm^2"},
+    {"name": "diagonal", "role": "diagonal", "angle": 53.9, "z": "-1150 mm",
+     "area": "1219 mm^2", "grade": "ASTM A500 Gr. B (rectangular)", "weld": "1/4 in",
+     "weld_length": "600 mm", "weld_modulus": "15000 mm^2"},
+]
+_TRUSS_FORCES: list[dict[str, Any]] = [
+    {"case": "D", "member": "top", "N": "100 kN", "V": "17 kN"},
+    {"case": "D", "member": "bottom", "N": "-160 kN", "V": "-37 kN"},
+    {"case": "D", "member": "diagonal", "N": "-54 kN"},
+    {"case": "L", "member": "top", "N": "80 kN", "V": "13 kN"},
+    {"case": "L", "member": "bottom", "N": "-130 kN", "V": "-30 kN"},
+    {"case": "L", "member": "diagonal", "N": "-44 kN"},
+]
+_TRUSS_PLATE: dict[str, Any] = {"width": "800 mm", "thickness": "3/4 in", "top": "1197 mm",
+                                "bottom": "1267 mm"}
+TRUSS_SUPPORT_HSS: dict[str, Any] = {
+    "info": {"name": "Apoyo de armadura en columna HSS", "language": "es",
+             "units": "SI_kN_m"},
+    "truss_support": {
+        "column": "HSS12X12X1/2", "bolt": {"diameter": "1 1/4 in"}, "rows": 9,
+        "columns": 2, "pitch": "270 mm", "gage": "600 mm",
+        "column_plate": {"width": "800 mm", "thickness": "3/4 in", "top": "1138 mm",
+                         "bottom": "1138 mm"},
+        "truss_plate": _TRUSS_PLATE, "column_c": "147.6 mm", "truss_c": "110 mm",
+        "stiffener": {"thickness": "3/8 in", "plate_leg": "247.6 mm", "wall_leg": "250 mm",
+                      "weld": "5/16 in"},
+        "corner_weld_length": "2276 mm",
+        "members": _TRUSS_MEMBERS, "member_forces": _TRUSS_FORCES},
+    "cases": [{"name": "D", "type": "D", "P": "150 kN"},
+              {"name": "L", "type": "L", "P": "120 kN"}],
+    "combinations": {"methods": ["LRFD"]},
+}
+TRUSS_SUPPORT_W: dict[str, Any] = {
+    "info": {"name": "Apoyo de armadura en columna W", "language": "es", "units": "SI_kN_m"},
+    "truss_support": {
+        "column": "W14X132", "bolt": {"diameter": "1 1/4 in"}, "rows": 9, "columns": 2,
+        "pitch": "270 mm", "gage": "5 1/2 in", "truss_plate": _TRUSS_PLATE,
+        "truss_c": "110 mm", "members": _TRUSS_MEMBERS, "member_forces": _TRUSS_FORCES},
+    "cases": [{"name": "D", "type": "D", "P": "150 kN"},
+              {"name": "L", "type": "L", "P": "120 kN"}],
+    "combinations": {"methods": ["LRFD"]},
+}
+TRUSS_SUBTYPES = _subtypes((
+    ("truss_hss", "Apoyo en columna HSS",
+     "Placa de armadura apernada a una placa soldada a la cara de una HSS rectangular.",
+     "truss_hss"),
+    ("truss_w", "Apoyo en el ala de una columna W",
+     "Placa de armadura apernada directamente al ala de la columna.",
+     "truss_w"),
+))
+
 FAMILIES = (
     Family("base_plate", "Placa base",
            "Columna apoyada en concreto, con anclajes y placa de acero.",
@@ -310,6 +366,9 @@ FAMILIES = (
     Family("splice", "Empalmes",
            "Unión de dos tramos de viga, de columna, de angulares o de HSS.", "family_splice",
            SPLICE_SUBTYPES),
+    Family("truss", "Apoyos de armadura",
+           "Armadura apernada al costado de una columna HSS o W.", "family_truss",
+           TRUSS_SUBTYPES),
 )
 
 
@@ -356,6 +415,11 @@ def build_project(family_id: str, subtype_id: str) -> Project:
                               "angle_l": ANGLE_SPLICE_L,
                               "angle_2l": ANGLE_SPLICE_2L, "hss_round": HSS_SPLICE_ROUND,
                               "hss_rect": HSS_SPLICE_RECT}[subtype_id])
+        data["info"]["name"] = subtype.label
+        return Project.model_validate(data)
+    if family_id == "truss":
+        data = copy.deepcopy({"truss_hss": TRUSS_SUPPORT_HSS,
+                              "truss_w": TRUSS_SUPPORT_W}[subtype_id])
         data["info"]["name"] = subtype.label
         return Project.model_validate(data)
     raise ValueError(f"{family.label} todavía no está disponible")
