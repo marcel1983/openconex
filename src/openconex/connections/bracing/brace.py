@@ -75,6 +75,8 @@ GEOMETRY = "OpenConex (geometry)"
 TAN30 = math.tan(math.radians(30))
 SIXTEENTH = to_internal(1 / 16, "in", Kind.LENGTH)
 INTERFACE_YIELD = Resistance(0.90, 1.67)
+MAX_GAP = 3 * SIXTEENTH
+"""Largest gap under a fillet weld [mm] (AWS D1.1, fit-up of fillet welds)."""
 CLEARANCE = 10.0
 """Clear gap between the brace and the parts next to it adopted by the program [mm]."""
 Point = tuple[float, float]
@@ -216,11 +218,16 @@ class Reinforcement:
     """Plates welded on the brace across its reduced section (AISC 341-22 F2.5b(c)).
 
     Rectangular HSS: one plate on each wall parallel to the gusset (the walls that are
-    not slotted). Angles: one plate on the outer face of the outstanding leg of each
-    angle. Each plate is centred on its wall or leg, crosses the reduced section (the
-    end of the slot, or the bolt farthest from the work point) and is welded to the
-    brace with a fillet along each long edge: ``before`` on the gusset side of the
+    not slotted). Round HSS and pipe: one flat or square bar on each side, on the outside
+    of the tube, 90° from the slot. Angles: one plate on the outer face of the outstanding
+    leg of each angle. Each plate is centred on its wall or leg, crosses the reduced
+    section (the end of the slot, or the bolt farthest from the work point) and is welded
+    to the brace with a fillet along each long edge: ``before`` on the gusset side of the
     reduced section and ``beyond`` past it.
+
+    A slotted HSS is reduced from the end of its welds to the end of the slot, which has to
+    clear the gusset: the plate is longer by that stretch
+    (:attr:`ReinforcementLayout.overrun`), as the Seismic Design Manual does (Example 5.3.7).
     """
 
     thickness: float
@@ -234,6 +241,7 @@ class Reinforcement:
 
     @property
     def length(self) -> float:
+        """On both sides of the reduced section, without the overrun of the slot."""
         return self.before + self.beyond
 
 
@@ -648,6 +656,13 @@ def _net_brace(brace: Brace) -> tuple[float, float, float, float]:
     return an, u, sec.xbar, lj
 
 
+def _plane_xbar(brace: Brace) -> float:
+    """x̄ of the brace from the plane of the connection, from which the plates are measured
+    too. Table D3.1 measures that of a round HSS from the face of the gusset."""
+    xbar = _net_brace(brace)[2]
+    return xbar + brace.slot_plate / 2 if brace.section.round else xbar
+
+
 @dataclass(frozen=True)
 class ReinforcementLayout:
     """Where the reinforcing plates of a brace sit (see :class:`Reinforcement`)."""
@@ -660,13 +675,31 @@ class ReinforcementLayout:
     """From the plane of the connection (the gusset centre for an HSS, the back of the
     connected leg for angles) to the centroid of a plate, the x̄ of the plate."""
     flat: float
-    """Flat width of the wall (H − 3t) or the outstanding leg that receives a plate."""
+    """Flat width of the wall (H − 3t) or the outstanding leg that receives a plate;
+    0 for a round tube, which has none."""
     wall: float
     """Thickness of the wall or leg under the plate."""
     room: float
     """Length of the brace on the gusset side of the reduced section, from its end."""
     s_reduced: float
     """Reduced section along the brace axis, from the work point."""
+    overrun: float = 0.0
+    """Length of the slot past the welds: the edge of the gusset beyond them."""
+    length: float = 0.0
+    """Whole length of a plate: on both sides of the reduced section and the overrun."""
+    gap: float = 0.0
+    """Round tube: gap under the long edges of a bar, which touches the tube only at its
+    middle."""
+    tilt: float = 0.0
+    """Round tube: angle that its surface falls away from a flat wall at the long edges of
+    a bar [rad]."""
+
+    def throat(self, weld: float) -> float:
+        """Effective throat of a fillet of legs ``weld``. The gap under the bar, when it is
+        more than 1/16 in., is taken off the legs (AWS D1.1) and the surface that falls
+        away opens the angle between them."""
+        leg = weld - self.gap if self.gap > SIXTEENTH else weld
+        return max(leg, 0.0) * math.cos(math.pi / 4 + self.tilt / 2)
 
 
 def reinforcement_layout(brace: Brace) -> ReinforcementLayout | None:
@@ -676,31 +709,37 @@ def reinforcement_layout(brace: Brace) -> ReinforcementLayout | None:
         return None
     sec = brace.section
     s_red = brace.reduced_section
+    gap = tilt = 0.0
     if sec.kind is BraceKind.HSS:
-        if sec.round:
-            raise ValueError("net section reinforcement is modelled only on rectangular "
-                             "HSS and on angles")
         n = 2
         distance = sec.width / 2 + r.thickness / 2
-        flat = sec.height - 3 * sec.t
+        flat = 0.0 if sec.round else sec.height - 3 * sec.t
+        if sec.round:
+            R, half = sec.height / 2, r.width / 2
+            if half >= R:
+                raise ValueError("the reinforcing bars must be narrower than the round HSS")
+            tilt = math.asin(half / R)
+            gap = R - math.sqrt(R**2 - half**2)
     else:
         n = 2 if sec.kind is BraceKind.DOUBLE_ANGLE else 1
         distance = sec.width / 2
         flat = sec.width
+    overrun = brace.gusset.edge if brace.slotted else 0.0
     return ReinforcementLayout(n, n * r.thickness * r.width, distance, flat, sec.t,
-                               s_red - brace.section_end, s_red)
+                               s_red - brace.section_end, s_red, overrun,
+                               r.before + overrun + r.beyond, gap, tilt)
 
 
 def net_area(brace: Brace) -> tuple[float, float]:
     """(A_n, A_e) of the brace at its connection (AISC 360-22 B4.3b, D3), with the
     reinforcing plates when there are some: ``A_e = U (A_n + A_r)``, ``U = 1 − x̄/l``
     with the x̄ of the brace and the plates together."""
-    an, U, xbar, lj = _net_brace(brace)
+    an, U, _, lj = _net_brace(brace)
     lay = reinforcement_layout(brace)
     if lay is None:
         return an, U * an
     total = an + lay.area
-    xr = (an * xbar + lay.area * lay.distance) / total
+    xr = (an * _plane_xbar(brace) + lay.area * lay.distance) / total
     Ur = max(1 - xr / lj, 0.0) if lj > 0 else 0.0
     return total, Ur * total
 
@@ -708,7 +747,7 @@ def net_area(brace: Brace) -> tuple[float, float]:
 REINFORCEMENT_CLAUSE = "AISC 341-22 F2.5b(c)"
 
 
-def _reinforced_steps(c: Calc, brace: Brace, an: float, xbar: float, lj: float, ae: float,
+def _reinforced_steps(c: Calc, brace: Brace, an: float, lj: float, ae: float,
                       Fu: float, library: Library) -> tuple[float, float]:
     """Steps of the effective net area with the reinforcing plates; (A_e, F_u) of the
     reinforced section (F_u: the lesser of the brace and the plates)."""
@@ -717,12 +756,13 @@ def _reinforced_steps(c: Calc, brace: Brace, an: float, xbar: float, lj: float, 
         return ae, Fu
     r = brace.plates
     clause = f"{SPEC} §D3; {REINFORCEMENT_CLAUSE}"
+    xbar = _plane_xbar(brace)
     ar = c.step("A_r", r"n_r t_r b_r", lay.area, Kind.AREA, clause,
                 n_r=(lay.count, Kind.DIMENSIONLESS), t_r=(r.thickness, Kind.THICKNESS),
                 b_r=(r.width, Kind.LENGTH))
     xr = c.step(r"\bar{x}_r", r"\frac{A_n \bar{x} + A_r d_r}{A_n + A_r}",
                 (an * xbar + ar * lay.distance) / (an + ar), Kind.LENGTH, clause,
-                d_r=(lay.distance, Kind.LENGTH))
+                x=(xbar, Kind.LENGTH), d_r=(lay.distance, Kind.LENGTH))
     U = c.step("U_r", r"1 - \bar{x}_r/l", max(1 - xr / lj, 0.0) if lj > 0 else 0.0,
                clause=clause, l=(lj, Kind.LENGTH))
     ae = c.step("A_e", "U_r (A_n + A_r)", U * (an + ar), Kind.AREA, clause)
@@ -763,9 +803,17 @@ def reinforcement_checks(brace: Brace, P: float, method: Method, combo: str, lib
         le = c.step("l_e", r"\beta l\ (l > 100 w)",
                     kw.fillet_effective_length(r.weld, length, True), Kind.LENGTH, clause,
                     l=(length, Kind.LENGTH))
-        rn = c.step("R_n", r"2 \times 0.60 F_{EXX} (0.707 w) l_e",
-                    2 * 0.6 * FEXX * r.weld / math.sqrt(2) * le, Kind.FORCE, clause,
-                    w=(r.weld, Kind.THICKNESS))
+        if brace.section.round:
+            te = c.step("t_e", r"(w - g) \cos(45^\circ + \psi/2),\ g = 0\ (g \le 1/16\ in.)",
+                        lay.throat(r.weld), Kind.THICKNESS, clause,
+                        w=(r.weld, Kind.THICKNESS), g=(lay.gap, Kind.THICKNESS),
+                        psi=(math.degrees(lay.tilt), Kind.DIMENSIONLESS))
+            rn = c.step("R_n", r"2 \times 0.60 F_{EXX} t_e l_e", 2 * 0.6 * FEXX * te * le,
+                        Kind.FORCE, clause)
+        else:
+            rn = c.step("R_n", r"2 \times 0.60 F_{EXX} (0.707 w) l_e",
+                        2 * 0.6 * FEXX * r.weld / math.sqrt(2) * le, Kind.FORCE, clause,
+                        w=(r.weld, Kind.THICKNESS))
         out.append(c.result(pre + f"reinforcement_weld_{side}", clause, demand,
                             c.available(rn, WELD, Kind.FORCE, clause), Kind.FORCE))
         # base metal along the two fillets: the thinner of the brace wall and the plate
@@ -779,14 +827,22 @@ def reinforcement_checks(brace: Brace, P: float, method: Method, combo: str, lib
     out.extend(_rename(x, pre + "reinforcement_weld_" + x.id.split(".")[-1])
                for x in kw.fillet_size_checks(r.weld, min(r.before, r.beyond),
                                               min(lay.wall, r.thickness), r.thickness))
-    # detailing: the plate and its fillets on the flat of the wall or leg, the welds
+    # detailing: the plate and its fillets on the flat of the wall or leg (on a round tube,
+    # the gap under the edges of the bar within what a fillet admits), the welds
     # at least as long as the distance between them and the plate on the brace
     clause = GEOMETRY
     c = Calc(Method.LRFD)
-    need = c.step("b_r + 2w", r"b_r + 2 w", r.width + 2 * r.weld, Kind.LENGTH, clause,
-                  b_r=(r.width, Kind.LENGTH), w=(r.weld, Kind.THICKNESS))
-    flat = c.step("b_{flat}", (r"H - 3t" if brace.section.kind is BraceKind.HSS
-                                else r"\text{outstanding leg}"), lay.flat, Kind.LENGTH, clause)
+    if brace.section.round:
+        clause = f"{GEOMETRY}; AWS D1.1"
+        need = c.step("g", r"D/2 - \sqrt{(D/2)^2 - (b_r/2)^2}", lay.gap, Kind.LENGTH, clause,
+                      D=(brace.section.height, Kind.LENGTH), b_r=(r.width, Kind.LENGTH))
+        flat = c.step("g_{max}", r"3/16\ in.", MAX_GAP, Kind.LENGTH, clause)
+    else:
+        need = c.step("b_r + 2w", r"b_r + 2 w", r.width + 2 * r.weld, Kind.LENGTH, clause,
+                      b_r=(r.width, Kind.LENGTH), w=(r.weld, Kind.THICKNESS))
+        flat = c.step("b_{flat}", (r"H - 3t" if brace.section.kind is BraceKind.HSS
+                                    else r"\text{outstanding leg}"), lay.flat, Kind.LENGTH,
+                      clause)
     out.append(c.result(pre + "reinforcement_fit", clause, need, flat, Kind.LENGTH))
     clause = f"{SPEC} §J2.2b"
     c = Calc(Method.LRFD)
@@ -832,7 +888,7 @@ def _member_checks(brace: Brace, P: float, method: Method, combo: str,
         else:
             U = c.step("U", r"1 - \bar{x}/l", U, clause=clause, l=(brace.weld_length, Kind.LENGTH))
         ae = c.step("A_e", "U A_n", U * an, Kind.AREA, clause)
-        ae, Fu = _reinforced_steps(c, brace, an, xbar, brace.weld_length, ae, st.Fu, library)
+        ae, Fu = _reinforced_steps(c, brace, an, brace.weld_length, ae, st.Fu, library)
         rn = c.step("R_n", "F_u A_e", Fu * ae, Kind.FORCE, f"{SPEC} Eq. D2-2")
         out.append(c.result(pre + "member_rupture", clause, T,
                             c.available(rn, TENSION_RUPTURE, Kind.FORCE, clause), Kind.FORCE))
@@ -876,7 +932,7 @@ def _member_checks(brace: Brace, P: float, method: Method, combo: str,
                 0.8 if b.rows >= 4 else 0.6 if b.rows == 3 else 0.0, clause=clause)
     U = c.step("U", r"\max(U_2, U_8)", max(u2, u8), clause=clause)
     ae = c.step("A_e", "U A_n", U * an, Kind.AREA, clause)
-    ae, Fu = _reinforced_steps(c, brace, an, sec.xbar, lj, ae, st.Fu, library)
+    ae, Fu = _reinforced_steps(c, brace, an, lj, ae, st.Fu, library)
     rn = c.step("R_n", "F_u A_e", Fu * ae, Kind.FORCE, f"{SPEC} Eq. D2-2")
     out.append(c.result(pre + "member_rupture", clause, T,
                         c.available(rn, TENSION_RUPTURE, Kind.FORCE, clause), Kind.FORCE))

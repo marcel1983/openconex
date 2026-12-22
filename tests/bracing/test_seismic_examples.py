@@ -11,7 +11,8 @@ AISC Seismic Design Manual, 3rd ed. (AISC 341-16 and 360-16), numeric data only:
 * Example 5.3.9, SCBF with the linear clearance: HSS6.875x0.500 above and HSS7.500x0.500
   below a W24x146 beam stub, W12x106 column of A913 Gr. 65, 3/4 in. gussets;
 * Example 5.3.10, SCBF with the elliptical clearance: HSS6.875x0.500, W24x84 beam, W12x96
-  column, 1/2 in. gusset of 40 by 34.5 in.
+  column, 1/2 in. gusset of 40 by 34.5 in.;
+* Examples 5.3.7 and 5.3.9, square bars on the net section of the round braces.
 """
 
 import math
@@ -28,6 +29,7 @@ from openconex.connections.bracing.brace import (
     axis_length,
     fillet_line,
     net_area,
+    reinforcement_layout,
     section_of,
 )
 from openconex.connections.bracing.corner import (
@@ -306,6 +308,43 @@ def test_example_5_3_9_detailing():
     upper = joint.upper.brace
     thick = replace(upper, gusset=replace(upper.gusset, thickness=1.25 * IN))
     assert net_area(thick)[0] / IN**2 == pytest.approx(8.08, rel=0.001)
+
+
+@pytest.mark.parametrize(("section", "t", "bar", "lw", "leg", "area", "x", "U", "ae"), [
+    (HSS_6875, 1.25, 1.25, 26, 5, 11.2, 2.61, 0.900, 10.1),
+    (section_of("HSS7.500X0.500", BraceKind.HSS), 0.75, 1.5, 28, 4, 14.0, 2.96, 0.894, 12.5)])
+def test_examples_5_3_7_and_5_3_9_reinforced_net_area(section, t, bar, lw, leg, area, x, U, ae):
+    """Two square bars, 90° from the slot. The Manual takes the half tube without the slot
+    for its centroid; the program, only the net section (1 % less effective area)."""
+    brace = replace(sdm_brace(section, t, 30.0, 20.0, 35.0, lw),
+                    reinforcement=Reinforcement(bar * IN, bar * IN, 11.5 * IN, 11.5 * IN,
+                                                weld=leg * IN / 16))
+    an, eff = net_area(brace)
+    assert an / IN**2 == pytest.approx(area, rel=0.003)
+    assert eff / an == pytest.approx(U, rel=0.01)
+    assert (1 - eff / an) * lw == pytest.approx(x, rel=0.08)
+    assert eff / IN**2 == pytest.approx(ae, rel=0.012)
+    assert eff > section.area
+
+
+@pytest.mark.parametrize(("bar", "leg", "method", "force", "length"), [
+    (1.25, 5, Method.LRFD, 85.8, 6.16), (1.25, 5, Method.ASD, 57.2, 6.16),
+    (1.5, 4, Method.LRFD, 124, 11.1), (1.5, 4, Method.ASD, 82.5, 11.1)])
+def test_examples_5_3_7_and_5_3_9_welds_of_the_bars(bar, leg, method, force, length):
+    joint = example_5_3_9()
+    bars = Reinforcement(bar * IN, bar * IN, 11.5 * IN, 11.5 * IN, weld=leg * IN / 16)
+    brace = replace(joint.lower.brace, reinforcement=bars)
+    joint = replace(joint, lower=replace(joint.lower, brace=brace))
+    r = by_id(seismic_detailing(joint, FRAME, method))
+    assert r["bracing.lower.net_area"].ratio < 1
+    for end in ("near", "far"):
+        x = r[f"bracing.lower.reinforcement_weld_{end}"]
+        assert x.demand / KIP == pytest.approx(force, rel=0.003)
+        # the Manual takes the throat 0.707 w; the program takes off the gap over 1/16 in.
+        # and the angle that the tube opens at the edge of the bar
+        throat = reinforcement_layout(brace).throat(bars.weld) / (bars.weld / math.sqrt(2))
+        assert throat < 1
+        assert x.ratio * 11.5 * throat == pytest.approx(length, rel=0.004)
 
 
 @pytest.mark.parametrize(("P", "alpha", "beta", "beta_bar", "expected"), [
