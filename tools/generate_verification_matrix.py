@@ -136,7 +136,14 @@ _HSS_SEAT_PARTIAL = ("sin ejemplo resuelto de asiento sobre HSS: valores de la t
                      "y espesores mínimos (ec. 9-6) del Manual 16.ª ed., ec. 10-5 con "
                      "cálculo manual")
 
+BRACING_SEISMIC = {f"bracing.{k}" for k in (
+    "seismic_force", "ductility", "slenderness", "net_area", "reinforcement_grade",
+    "hinge_clearance", "beam_weld_ductility", "column_weld_ductility", "rotation_gap",
+    "seismic_web_bolts", "seismic_web_plate_shear_yielding", "seismic_web_plate_shear_rupture",
+    "seismic_web_plate_block_shear", "seismic_web_weld", "seismic_web_support_rupture")}
+
 TEST_OVERRIDE = {
+    **dict.fromkeys(BRACING_SEISMIC, "tests/bracing/test_seismic.py"),
     **{k: "tests/connections/test_hss_seat.py" for k in (
         "seated.hss_flat_width", "seated.hss_wall_rupture", "stiffened_seat.hss_flat_width",
         "stiffened_seat.hss_wall")},
@@ -351,6 +358,8 @@ BRACING_VALIDATED = {f"bracing.{k}" for k in (
 _BRACING_PARTIAL = ("la DG29 no da un valor comparable: cálculo manual o fórmulas del núcleo "
                     "ya validadas")
 
+_BRACING_SEISMIC_PARTIAL = "sin ejemplo publicado contrastado: cálculo manual"
+
 HIGH_FAMILIES = set(FAMILY.values()) - {"conexion_corte"}
 
 # The catalog uses a wildcard for the five stability-angle checks.
@@ -465,6 +474,7 @@ def main() -> int:
             None if status == "validado" else _ANGLE_PARTIAL if angle else _SIDE_PARTIAL
             if side else _HSS_PARTIAL
             if hss else _SPLICE_PARTIAL if family == "empalmes"
+            else _BRACING_SEISMIC_PARTIAL if check_id in BRACING_SEISMIC
             else _BRACING_PARTIAL if family == "arriostres" else None)
         if note:
             description = f"{description} ({note})"
