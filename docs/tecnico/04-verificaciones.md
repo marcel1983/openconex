@@ -82,6 +82,7 @@ Primera conexión de corte de la F5 (Manual AISC Parte 10). Integrada en el proy
 | `double_angle.angle_tension_rupture` | Rotura por tracción, A_e = A_n (U = 1) | §J4.1(b) |
 | `double_angle.block_shear_axial` | Bloque de corte axial en el lado de la viga, mínimo entre forma L y U | §J4.3 |
 | `double_angle.block_shear_interaction` | (V/R_v)² + (N/R_t)² ≤ 1 | como Manual Ec. 12-1 |
+| `double_angle.compression` | Con compresión (`beam_bolt_line` > 0): pandeo de los dos ángulos entre el apoyo y los pernos de la viga, K = 1,2. Reemplaza la tracción de los ángulos, los pernos y la viga | §J4.4; Coment. Tabla C-A-7.1(d) |
 | `double_angle.beam_shear_yielding` | Con `beam`: fluencia por corte del alma, d t_w | §J4.2(a) |
 | `double_angle.beam_tension_yielding` | Con `beam`: fluencia por tracción de la viga | §J4.1(a) |
 | `double_angle.beam_tension_rupture` | Con `beam`: rotura por tracción, U = (d − 2t_f) t_w / A_g | §J4.1(b), §D3 |
@@ -274,7 +275,7 @@ Con `stiffener: angles` el rigidizador es un par de ángulos espalda con espalda
 | `id` | Verificación | Norma |
 |---|---|---|
 | `shear_connection.beam_shear_yielding` | Fluencia por corte del alma de la viga sin destaje, 0,60 F_y d t_w; con destaje la verifica `coped_beam.shear_yielding` sobre el alma reducida | §J4.2(a); II.A-1B, II.A-17B |
-| `shear_connection.axial_compression` | Compresión axial en un tipo sin procedimiento de compresión (todos salvo la placa simple y la placa extendida): se informa con capacidad 0 (no cumple) | — |
+| `shear_connection.axial_compression` | Compresión axial en un tipo sin procedimiento de compresión (todos salvo la placa simple, la placa extendida y, con `beam_bolt_line`, el doble ángulo apernado): se informa con capacidad 0 (no cumple) | — |
 | `shear_connection.axial_unsupported` | Tracción axial en un tipo sin procedimiento axial (placa extendida, placa de extremo, asientos, doble ángulo soldado): capacidad 0 | — |
 
 ## Conexiones de momento (`connections/moment/fr_moment.py`)
@@ -759,6 +760,59 @@ Columna W o HSS (rectangular, cuadrada o redonda) sobre la cara superior de una 
 | `column_on_beam.footprint_on_face` | Columna soldada directamente: su ancho cabe en el tubo | geometría |
 
 `column_on_beam.column_weld` usa, con la columna HSS rectangular soldada directamente al tubo, el largo eficaz de §K5 (2H_b + 2b_eoi); W y redondas, el contorno completo. `column_on_beam.plate_overhang` aplica cuando la columna sobresale del ancho del tubo. No se verifican: la viga fuera de la unión ni el pandeo de la columna.
+
+## Arriostres en la unión viga-columna (`connections/bracing`)
+
+Arriostres verticales con cartela en la esquina de una viga y una columna (Manual Parte 13; Design Guide 29). Solo en el motor (`BeamColumnBrace`, `check_bracing`, `check_bracing_envelope`, `detailing_checks`); se usa desde OpenFEMConex y todavía no tiene bloque en el proyecto `.ocnx`. Uno o dos arriostres (`upper`, sobre la viga, y `lower`, debajo) a un lado de la columna, al ala o al alma. El arriostre es un HSS ranurado y soldado, un ángulo o dos ángulos empernados. La cartela va soldada a la viga y llega a la columna con placa simple, placa simple extendida, ángulos dobles empernados o filetes, o no llega (caso especial 3).
+
+**Reparto de fuerzas** (`ufm.py`): método de la fuerza uniforme. Con la unión a la columna empernada, β = β̄ y el momento que falta va a la viga (M_b); con las dos soldadas, α y β salen de la excentricidad mínima (Manual Ec. 13-25 a 13-27). Caso especial 1 (punto de trabajo fuera de los ejes) con η de la DG29 §4.2.2; caso 2 (`transfer`, fracción de V_b que pasa a la columna); caso 3 (cartela solo a la viga; al ala de la columna exige una conexión de momento, que recibe V_b e_c). En el alma de la columna, e_c = 0. La unión de la viga recibe V = R − V_b,sup + V_b,inf y T = N_viga + ΣH_b.
+
+Los resultados llevan el id `bracing.upper.<clave>` o `bracing.lower.<clave>`, `bracing.beam_column.<clave>` en la unión de la viga y `bracing.<clave>` en las del nudo, con los títulos de la tabla. La unión a la columna agrega las verificaciones de su tipo con sus propios títulos (`bracing.upper.column.single_plate.bolts`, `bracing.beam_column.moment.web_bolts`, …).
+
+### Arriostres: extremo del arriostre y cartela (`connections/bracing/brace.py`)
+
+| `id` | Verificación | Norma |
+|---|---|---|
+| `bracing.member_yield` | Fluencia del arriostre, F_y A_g | §J4.1(a), §D2(a) |
+| `bracing.member_rupture` | Rotura del arriostre, F_u U A_n. HSS ranurado: A_n = A_g − 2t(t_g + holgura) y U del caso 5 de la Tabla D3.1; ángulos: el mayor entre 1 − x̄/l y el caso 8; con placas de refuerzo, x̄ del conjunto | §D2(b), §D3, Tabla D3.1 |
+| `bracing.brace_weld` | Cuatro filetes (HSS ranurado) a lo largo del arriostre | §J2.4 |
+| `bracing.hss_wall_shear` | Rotura por corte de las paredes del HSS junto a los filetes, 0,6 F_u 4 t l | §J4.2(b) |
+| `bracing.gusset_shear_yield`, `bracing.gusset_shear_rupture` | Fluencia y rotura por corte de la cartela junto a los filetes, dos planos | §J4.2 |
+| `bracing.weld_min_size`, `bracing.weld_min_length` | Filetes del arriostre: tamaño y longitud mínimos | §J2.2b |
+| `bracing.bolts_angle`, `bracing.bolts_gusset` | Ángulos: corte, aplastamiento y desgarre de los pernos en el arriostre y en la cartela, con la distancia real al contorno de la cartela | §J3.7, §J3.11 |
+| `bracing.angle_block_shear` | Bloque de corte de los ángulos | §J4.3 |
+| `bracing.bolt_min_spacing`, `bracing.bolt_max_spacing`, `bracing.bolt_min_edge`, `bracing.bolt_max_edge`, `bracing.gusset_bolt_min_edge` | Separación y distancias al borde de los pernos del arriostre | §J3.3 a §J3.5 |
+| `bracing.whitmore_yield`, `bracing.whitmore_rupture` | Fluencia y rotura de la cartela en la sección de Whitmore (30°, solo la parte dentro de la cartela) | §J4.1; Manual Parte 9 |
+| `bracing.whitmore_buckling` | Arriostre en compresión: pandeo de la sección de Whitmore con la longitud media de Thornton, K = 0,65 (editable) | §J4.4; Manual Parte 9 |
+| `bracing.gusset_block_shear` | Bloque de corte de la cartela en la unión del arriostre | §J4.3 |
+| `bracing.joint_inside`, `bracing.clearance` | La unión queda dentro de la cartela y el arriostre se separa al menos 10 mm de la viga y de la columna (o de sus alas, si no cabe entre ellas) | geometría |
+| `bracing.reinforcement_weld_near`, `bracing.reinforcement_weld_far`, `bracing.reinforcement_base_metal_near`, `bracing.reinforcement_base_metal_far` | Placas de refuerzo de la sección neta: filetes y metal base a cada lado de la sección reducida, con la parte de P que toma cada placa por área | §J2.4, §J4.2(b); AISC 341-22 §F2.5b |
+| `bracing.reinforcement_weld_min_size`, `bracing.reinforcement_weld_max_size`, `bracing.reinforcement_weld_min_length`, `bracing.reinforcement_weld_vs_width`, `bracing.reinforcement_fit`, `bracing.reinforcement_on_brace` | Placas de refuerzo: detallado de los filetes y geometría | §J2.2b; geometría |
+
+### Arriostres: bordes de la cartela y viga (`connections/bracing/corner.py`)
+
+| `id` | Verificación | Norma |
+|---|---|---|
+| `bracing.beam_weld`, `bracing.column_weld` | Filetes de la cartela a la viga y a la columna: N, V y M en la línea, demanda máx(R_máx; 1,25 R_prom) con las dos mitades de la soldadura (4M/L) | §J2.4; Manual Parte 13; DG29 Ej. 5.7 y Apéndice B |
+| `bracing.beam_weld_min_size`, `bracing.beam_weld_min_length`, `bracing.column_weld_min_size`, `bracing.column_weld_min_length` | Tamaño y longitud mínimos de esos filetes | §J2.2b |
+| `bracing.gusset_beam_edge`, `bracing.gusset_column_edge` | Fluencia de la cartela en el borde: M/M_p + (N/N_p)² + (V/V_p)⁴ ≤ 1. En una unión empernada a la columna, M = V × distancia a la última línea de pernos | Manual Ec. 9-1; DG29 Ej. 5.1 |
+| `bracing.beam_web_yielding`, `bracing.beam_web_crippling` | Alma de la viga bajo la cartela con la fuerza equivalente V_b + 4 M_b/L (Ec. J10-3 si el centro queda a menos de d del extremo; Ec. J10-5 a menos de d/2) | §J10.2, §J10.3; DG29 Ej. 5.7 |
+| `bracing.beam_web_buckling` | Dos cartelas que empujan a la vez: pandeo del alma con la menor de las dos fuerzas | §J10.5 |
+| `bracing.gusset_column_rupture` | Rotura por corte de la cartela en la línea de pernos | §J4.2(b) |
+| `bracing.gusset_column_block_shear`, `bracing.gusset_column_block_shear_axial`, `bracing.gusset_column_block_shear_interaction` | Bloque de corte de la cartela en los pernos por V_c, por H_c en tracción e interacción (V/R_v)² + (N/R_t)² ≤ 1 | §J4.3; como Manual Ec. 12-1 |
+| `bracing.beam_web_block_shear_axial` | Bloque de corte del alma de la viga por la fuerza axial en la placa simple | §J4.3 |
+| `bracing.gusset_column_bolt_min_spacing`, `bracing.gusset_column_bolt_max_spacing`, `bracing.gusset_column_bolt_min_edge`, `bracing.gusset_column_bolt_max_edge`, `bracing.beam_web_bolt_min_spacing`, `bracing.beam_web_bolt_max_spacing`, `bracing.beam_web_bolt_min_edge`, `bracing.beam_web_bolt_max_edge` | Pernos a la columna: separación y distancia al borde en la cartela y en el alma de la viga | §J3.3 a §J3.5 |
+| `bracing.column_bolts_inside`, `bracing.clearance_connection`, `bracing.fits_beam_web`, `bracing.beam_fits_column` | Los pernos caen dentro de la cartela, el arriostre no choca con la placa o los ángulos, estos caben en el alma de la viga y la viga cabe entre las alas de la columna | geometría; Manual Parte 1 |
+
+### Arriostres: columna (`connections/bracing/corner.py`)
+
+| `id` | Verificación | Norma |
+|---|---|---|
+| `bracing.column_web_yielding`, `bracing.column_web_crippling` | Unión al ala: alma de la columna con la fuerza normal de cada cartela y de la viga (extremo de la columna con `column_near_end`) | §J10.2, §J10.3 |
+| `bracing.column_flange_prying` | Ángulos dobles al ala, en tracción: ala de la columna como T con efecto palanca | Manual Parte 9; DG29 Ej. 5.1 |
+| `bracing.column_web_shear` | Unión al ala: corte del alma de la columna, V_col + máx H_c | §J10.6 |
+| `bracing.column_web_yield_line` | Unión al alma por un solo lado: líneas de fluencia, 8 m_p[√(2h/(h − g)) + l/(2(h − g))]; con `web_backed` no se verifica | DG29 Ej. 5.5 (Tamboli, 2010) |
+| `bracing.angles_without_prying` | Unión al alma con ángulos en tracción: espesor de los ángulos sin contar con el efecto palanca, si la resistencia del alma es menor que 10 veces la fuerza | Manual Parte 9; DG29 Ej. 5.5 |
 
 ## Paredes de HSS (`kernel/hss.py`, `kernel/yield_line.py`, AISC 360-22 Cap. K)
 

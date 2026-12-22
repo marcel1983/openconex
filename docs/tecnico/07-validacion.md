@@ -206,6 +206,22 @@ Los empalmes de angulares (`connections/splice/angle.py`) no tienen ejemplo publ
 
 Los empalmes de HSS (`connections/splice/hss.py`) se validan con la AISC Design Guide 24, 2.ª ed. (`tests/splice/test_hss.py` y `tests/kernel/test_hss_flange.py`, solo datos numéricos): ejemplo 7.3 (brida circular, HSS6.625×0.375, seis pernos de 7/8 in Grupo 120, P_u = 150 kips: t_p ≥ 0,610 in, n ≥ 5,58 en LRFD y 5,57 en ASD, soldadura ≥ 0,446 in para desarrollar la pared; OpenConex reproduce las tres al 1 %, la diferencia viene del redondeo de k_1 y k_3 en la guía), ejemplo 7.4 (brida cuadrada con pernos en cuatro lados, HSS6×6×3/8, ocho pernos de 3/4 in: p = 4,18 in, p_max = 7,36 in, t_c = 0,742 in, t ≥ 0,458 in, α' = 0,932 y soldadura ≥ 0,307 in con L_w = 2(B + H)) y ejemplo 7.2 (HSS6.000×0.250 ranurado con cartela de 3/8 × 7 in: fluencia 190 kips, rotura 152 kips con U = 0,811, fluencia de la placa 119 kips y soldaduras 101 kips). Las propiedades de sección se comparan con la Tabla 1-12 del Manual (HSS6×6×3/8: A, I, S, Z y C al 1 %) y la tracción de pernos en dos ejes con la solución de un eje de `kernel/bolt_normal.py` y con el equilibrio. La brida con pernos en dos lados, la soldadura directa, la placa intermedia, la placa pasante en cruz, la torsión y las bridas con momento no tienen ejemplo publicado: se comprueban por comportamiento y con cálculos a mano; en la matriz figuran como parciales.
 
+## Arriostres en la unión viga-columna (F10)
+
+Contra AISC Design Guide 29 (`tests/bracing/`, solo datos numéricos, en kip e in):
+
+| Ejemplo | Qué se compara | Tolerancia |
+|---|---|---|
+| 5.1 (ala, caso general, P = 840) | V_c 302, H_c 176, V_b 269, H_b 440; unión de la viga 319 y 276 con la transferencia de 100; soldadura 6,20/16 in (LRFD y ASD); interacción 0,0829 en el borde de la cartela; alma de la viga 897/598 y 766/511; 2L8×6×1: fluencia 849, rotura 879, pernos 856, bloque de corte de los ángulos 938 y de la cartela 855, Whitmore 23,8 in | 0,5 % a 1,5 % |
+| 5.2 (caso especial 1) | Momentos de la viga (998) y de la columna (801) con η = 0,384 | 1 % |
+| 5.3 (caso especial 2) | V_c 404, V_b 167, M_b 1790, unión de la viga 217 | 1 % |
+| 5.4 (caso especial 3) | H_b 86,3, V_b 50,5, M_b 123, momento 308 y corte 80,5 en la unión de la viga | 2 % |
+| 5.5 (alma de la columna) | V_b 124, V_c 38,3, unión de la viga 184 y 37,5; líneas de fluencia del alma 307/204 | 2 % |
+| 5.6 (caso especial 1 en el alma) | V_c 162, V_b 0, momento de la viga 2010 | 1 % |
+| 5.7 (caso especial 2 en el alma) | V_c 93, V_b 69, M_b 782; soldadura 2,81/16 in; alma de la viga 504 y 322 | 1 % |
+
+Los ejemplos usan una placa de extremo o ángulos soldados a la cartela en la unión a la columna; aquí se comparan las fuerzas y los estados límite comunes, y las uniones empernadas usan las conexiones de corte ya validadas con los Design Examples. Diferencias: la Guía suma al ancho de Whitmore la parte que cae en el alma de la viga, y OpenConex solo cuenta la que queda dentro de la cartela; el pandeo usa K = 0,65 en vez del 0,50 de la Guía. El extremo de un HSS ranurado, las placas de refuerzo, el detallado y la geometría se comprueban con cálculos a mano, y el equilibrio de la cartela y del nudo, en todos los casos. La compresión del doble ángulo usa el modelo de la placa simple (II.A-19B) y se comprueba a mano.
+
 ## Columna sobre viga (F9)
 
 `local.web_sidesway_buckling` (§J10.4) se compara en `tests/kernel/test_local.py` con las Ec. J10-6 y J10-7 evaluadas a mano en kip-in para un W18×50 (ala restringida y libre, C_r a la mitad con M_r ≥ M_y, y los límites 2,3 y 1,7 en que deja de aplicar); no hay ejemplo publicado en el proyecto. La columna sobre viga (`connections/column_on_beam/support.py`) no tiene ejemplo publicado del apoyo completo: `tests/column_on_beam/test_support.py` comprueba con cálculos manuales el reparto de la tracción entre pernos (concéntrica y con M_x), el corte con torsión, la geometría de los dos T-stub de palanca, las resultantes de la presión lineal bajo una columna soldada, la soldadura sobre el contorno de una HSS cuadrada y redonda (con y sin extremo fresado), el aplastamiento del extremo fresado, el voladizo de la placa, los rigidizadores (columna con franja de alma, aplastamiento y soldadura), §J10.5 con columna arriba y abajo, la torsión de la viga y el detallado. Las verificaciones del núcleo que usa (§J10.1 a §J10.3, pernos, palanca, soldaduras y elementos) ya están validadas en sus familias. En la matriz figuran como parciales.

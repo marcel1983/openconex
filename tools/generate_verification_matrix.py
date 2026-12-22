@@ -54,6 +54,7 @@ FAMILY = {
     "Empalmes": "empalmes",
     "Apoyo de armadura": "apoyo_armadura",
     "Columna sobre viga": "columna_sobre_viga",
+    "Arriostres": "arriostres",
     "Paredes de HSS": "hss",
     "Anclajes": "anclajes",
     "Pernos": "pernos",
@@ -87,6 +88,7 @@ REFERENCE = {
                        "grupo de pernos y líneas de fluencia con cálculo manual"),
     "columna_sobre_viga": ("sin ejemplo publicado: §J10, pernos, palanca y soldaduras con "
                            "cálculo manual"),
+    "arriostres": "AISC DG29 (2014), ejemplos 5.1 a 5.7",
     "hss": "AISC DG24 2.ª ed., ejemplos 3.2, 3.3, 4.1 y 8.3",
     "anclajes": "ACI 318-19 Cap. 17; DG1 4.7-3 a 4.7-6 y 4.7-15",
     "pernos": "AISC 360-22 §J3; Manual Tablas 7-6 a 7-14 y 14-2",
@@ -118,6 +120,7 @@ TEST = {
     "empalmes": "tests/splice/test_splice.py",
     "apoyo_armadura": "tests/truss/test_support.py",
     "columna_sobre_viga": "tests/column_on_beam/test_support.py",
+    "arriostres": "tests/bracing/test_corner.py; tests/bracing/test_brace.py",
     "hss": "tests/kernel/test_hss_dg24.py",
     "anclajes": "tests/kernel/test_anchors.py",
     "pernos": "tests/kernel/test_bolts.py",
@@ -184,6 +187,8 @@ PARTIAL: dict[str, str] = {
     **{k: _HSS_SEAT_PARTIAL for k in (
         "seated.hss_flat_width", "seated.hss_wall_rupture", "stiffened_seat.hss_flat_width",
         "stiffened_seat.hss_wall")},
+    "double_angle.compression": ("sin ejemplo publicado: modelo de la placa simple en "
+                                 "compresión (II.A-19B) con cálculo manual"),
     "local.web_sidesway_buckling": ("sin ejemplo publicado en el proyecto: Ec. J10-6 y "
                                     "J10-7 contrastadas con cálculo manual"),
     "plate.yield_line": ("sin ejemplo publicado: mecanismo de líneas de fluencia "
@@ -338,6 +343,14 @@ DETAIL = (
     "anchor_lug_clearance", "anchor_rebar_clearance", "a2_over_a1",
 )
 
+# Bracing checks whose value is compared with an example of Design Guide 29.
+BRACING_VALIDATED = {f"bracing.{k}" for k in (
+    "member_yield", "member_rupture", "bolts_gusset", "angle_block_shear",
+    "gusset_block_shear", "beam_weld", "gusset_beam_edge", "beam_web_yielding",
+    "beam_web_crippling", "column_web_yield_line")}
+_BRACING_PARTIAL = ("la DG29 no da un valor comparable: cálculo manual o fórmulas del núcleo "
+                    "ya validadas")
+
 HIGH_FAMILIES = set(FAMILY.values()) - {"conexion_corte"}
 
 # The catalog uses a wildcard for the five stability-angle checks.
@@ -402,6 +415,8 @@ def status_of(check_id: str, family: str) -> str:
         return "validado"
     if _stiffener_rule(check_id):
         return "validado"
+    if family == "arriostres":
+        return "validado" if check_id in BRACING_VALIDATED else "parcial"
     if check_id in PARTIAL or family in {"empalmes", "apoyo_armadura",
                                          "columna_sobre_viga"}:
         return "parcial"
@@ -449,7 +464,8 @@ def main() -> int:
             _PANEL_PARTIAL if check_id.startswith("hss_splice.stiffened_panel") else None) or (
             None if status == "validado" else _ANGLE_PARTIAL if angle else _SIDE_PARTIAL
             if side else _HSS_PARTIAL
-            if hss else _SPLICE_PARTIAL if family == "empalmes" else None)
+            if hss else _SPLICE_PARTIAL if family == "empalmes"
+            else _BRACING_PARTIAL if family == "arriostres" else None)
         if note:
             description = f"{description} ({note})"
         notes = NOTES.get(check_id, "")
