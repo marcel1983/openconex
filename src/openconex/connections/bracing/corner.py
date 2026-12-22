@@ -74,12 +74,11 @@ from .brace import (
     BraceKind,
     Point,
     _inside,
+    brace_outline,
     check_brace_end,
     fillet_line,
-    frame_of,
     gusset_polygon,
     interface_yield,
-    joint_of,
     steel_grade,
     welded_edges,
 )
@@ -88,6 +87,7 @@ from .ufm import GussetForces, uniform_forces
 __all__ = [
     "BeamColumnBrace",
     "BracingForces",
+    "GussetAngles",
     "GussetShear",
     "GussetSide",
     "GussetWeld",
@@ -136,6 +136,23 @@ class GussetWeld:
 
 
 @dataclass(frozen=True)
+class GussetAngles:
+    """Gusset bolted to the beam flange with two angles.
+
+    ``connection`` is a double angle bolted on both legs: the gusset takes the place of the
+    beam web and the beam flange that of the support, so ``beam_bolt_line`` goes from the
+    flange to the bolts of the gusset and ``gage`` is across the outstanding legs. The
+    thickness and the steel of the gusset and of the flange replace those given there.
+    """
+
+    connection: ShearConnection
+    start: float
+    """From the column face to the near end of the angles."""
+    gap: float
+    """From the beam flange to the edge of the gusset."""
+
+
+@dataclass(frozen=True)
 class GussetSide:
     """One brace with its gusset and the interfaces of the gusset."""
 
@@ -152,6 +169,13 @@ class GussetSide:
     work_point: tuple[float, float] | None = None
     """(x, y) of the work point from the corner of the column face and the beam flange,
     towards the column axis and the beam axis (Special Case 1); None: on both axes."""
+    beam_angles: GussetAngles | None = None
+    """Gusset bolted to the beam flange; ``beam_weld`` is not used."""
+
+    @property
+    def gap(self) -> float:
+        """From the beam flange to the edge of the gusset."""
+        return self.beam_angles.gap if self.beam_angles is not None else 0.0
 
 
 @dataclass(frozen=True)
@@ -204,6 +228,21 @@ class BeamColumnBrace:
                 raise ValueError(f"{role} gusset: a gusset welded only to the beam at a column "
                                  "flange needs a moment connection of the beam (AISC Manual "
                                  "Part 13, Special Case 3)")
+            if side.beam_angles is not None:
+                conn = side.beam_angles.connection
+                _check_shear_type(conn)
+                if conn.type is not ShearType.DOUBLE_ANGLE:
+                    raise ValueError(f"{role} gusset: it is bolted to the beam with double "
+                                     "angles")
+                if conn.element.rows < 2:  # type: ignore[union-attr]
+                    raise ValueError(f"{role} gusset: the angles on the beam need at least "
+                                     "two bolts in each line")
+                if side.beam_angles.gap <= 0:
+                    raise ValueError(f"{role} gusset: bolted to the beam, it needs a gap to "
+                                     "the flange")
+                if side.beam_angles.start < self.beam_setback:
+                    raise ValueError(f"{role} gusset: the angles start before the end of the "
+                                     "beam")
             if not 0.0 <= side.transfer <= 1.0:
                 raise ValueError(f"{role} gusset: the transfer must be between 0 and 1")
 
@@ -293,17 +332,22 @@ def _work_point(conn: BeamColumnBrace, side: GussetSide) -> tuple[float, float]:
 
 
 def placed_brace(conn: BeamColumnBrace, role: str) -> tuple[Brace, float]:
-    """The brace of ``role`` with its work point set, and the distance from the work point
-    to the gusset edge next to the column (``ec`` of :mod:`.brace`)."""
+    """The brace of ``role`` with its work point set, from the edge of the gusset next to
+    the beam, and the distance from the work point to the edge next to the column (``ec``
+    of :mod:`.brace`)."""
     side = dict(conn.sides())[role]
     x, y = _work_point(conn, side)
-    return replace(side.brace, face=role, eb=y), x + side.setback
+    return replace(side.brace, face=role, eb=y + side.gap), x + side.setback
+
+
+def _length_of(conn: ShearConnection) -> float:
+    el: Any = conn.element
+    return el.length
 
 
 def _length(side: GussetSide) -> float:
     assert isinstance(side.column, GussetShear)
-    el: Any = side.column.connection.element
-    return el.length
+    return _length_of(side.column.connection)
 
 
 def interface_forces(conn: BeamColumnBrace, role: str) -> GussetForces:
@@ -314,12 +358,16 @@ def interface_forces(conn: BeamColumnBrace, role: str) -> GussetForces:
     lb, lc = welded_edges(gusset_polygon(brace, ec_gusset))
     # column web: the distances start at the column axis, where the web is, and ec = 0
     ec, origin = (0.0, conn.ec) if conn.on_web else (conn.ec, 0.0)
-    a_bar = origin + side.setback + (g.clip + lb) / 2
+    if side.beam_angles is None:
+        a_bar = origin + side.setback + (g.clip + lb) / 2
+    else:
+        el: Any = side.beam_angles.connection.element
+        a_bar = origin + side.beam_angles.start + el.length / 2
     b_bar: float | None = None
     if isinstance(side.column, GussetShear):
         b_bar = side.column.bottom + _length(side) / 2
     elif isinstance(side.column, GussetWeld):
-        b_bar = (g.clip + lc) / 2
+        b_bar = side.gap + (g.clip + lc) / 2
     x, y = _work_point(conn, side)
     e = (conn.eb - y) * math.sin(th) - (conn.ec - x) * math.cos(th)
     return uniform_forces(th, ec, conn.eb, a_bar, b_bar, isinstance(side.column, GussetWeld),
@@ -458,19 +506,19 @@ def column_web_yield_line(column: IShape, depth: float, gage: float, demand: flo
                     c.available(rn, FLEXURE, Kind.FORCE, clause), Kind.FORCE)
 
 
-def _flange_prying(joint: BeamColumnBrace, conn: ShearConnection, V: float, T: float,
-                   method: Method, combo: str, prefix: str) -> CheckResult:
-    """Column flange as a tee under the tension of the outstanding legs (Manual Part 9)."""
+def _flange_prying(col: IShape, conn: ShearConnection, V: float, T: float, method: Method,
+                   combo: str, prefix: str, key: str) -> CheckResult:
+    """Flange of ``col`` (column or beam) as a tee under the tension of the outstanding
+    legs (Manual Part 9)."""
     el = conn.element
     assert isinstance(el, DoubleAngle)
-    col, n, bolt = joint.column, 2 * el.rows, el.bolt
+    n, bolt = 2 * el.rows, el.bolt
     B = kb.bolt_tension_shear(bolt, T / n, abs(V), method, planes=n, combo=combo)
     legs = (2 * conn.outstanding_leg + el.beam_tw - conn.gage) / 2
     r = prying_tension(B.capacity, col.tf, (conn.gage - col.tw) / 2,
                        min((col.bf - conn.gage) / 2, legs), el.spacing, bolt.diameter,
                        bolt.hole_dimensions[0], col.material.Fu, T / n, method, combo)
-    return _named(r.model_copy(update={"steps": B.steps + r.steps}), prefix,
-                  "column_flange_prying")
+    return _named(r.model_copy(update={"steps": B.steps + r.steps}), prefix, key)
 
 
 def _support_checks(joint: BeamColumnBrace, conn: ShearConnection, V: float, T: float,
@@ -502,25 +550,94 @@ def _support_checks(joint: BeamColumnBrace, conn: ShearConnection, V: float, T: 
         out.append(_named(kl.web_local_crippling(col, depth, -T, method, joint.column_near_end,
                                                  combo), prefix, "column_web_crippling"))
     elif T > 0 and angles:
-        out.append(_flange_prying(joint, conn, V, T, method, combo, prefix))
+        out.append(_flange_prying(col, conn, V, T, method, combo, prefix,
+                                  "column_flange_prying"))
     return out
 
 
 # --------------------------------------------------------------------------- gusset
+def _worst(results: Iterable[CheckResult]) -> list[CheckResult]:
+    """The governing result of each identifier."""
+    best: dict[str, CheckResult] = {}
+    for r in results:
+        if r.id not in best or (r.applicable and r.ratio > best[r.id].ratio):
+            best[r.id] = r
+    return list(best.values())
+
+
+def _beam_angle_checks(joint: BeamColumnBrace, side: GussetSide, angles: GussetAngles,
+                       brace: Brace, lb: float, u: Mapping[str, float], steel: SteelGrade,
+                       method: Method, combo: str) -> list[CheckResult]:
+    """Double angles between the gusset and the beam flange.
+
+    The moment of the edge goes to the bolts in proportion to their distance to the
+    middle of the line, y: the outermost takes N/n + |M| y_max/Σy². The connection is
+    checked for the normal forces n times that value at each end, N_e = N ± n |M| y_max/Σy²,
+    exact for the outermost bolt and on the safe side for the angles.
+    """
+    beam, prefix, t = joint.beam, brace.prefix, brace.gusset.thickness
+    N, V, M = u["Vb"], u["Hb"], u["Mb"]
+    given: Any = angles.connection.element
+    el = replace(given, beam_tw=t, beam_Fu=steel.Fu, support_t=beam.tf,
+                 support_Fu=beam.material.Fu)
+    leh = angles.connection.beam_bolt_line - angles.gap
+    conn = replace(angles.connection, element=el, beam=None, support=beam,
+                   support_element="flange", axial_beam=None, offset=0.0, beam_leh=leh)
+    n, y = el.rows, (el.rows - 1) * el.spacing / 2
+    inertia = sum((y - i * el.spacing) ** 2 for i in range(n))
+    clause = f"{SPEC} §J3; {MANUAL}, Part 7 (elastic bolt line)"
+    cases: list[tuple[float, tuple[Any, ...]]] = []
+    for sign, name in ((1.0, "+"), (-1.0, "-")):
+        c = Calc(method, combo)
+        ne = c.step("N_e", rf"N {name} n |M| \frac{{y_{{max}}}}{{\Sigma y^2}}",
+                    N + sign * n * abs(M) * y / inertia, Kind.FORCE, clause, N=(N, Kind.FORCE),
+                    M=(M, Kind.MOMENT), y_max=(y, Kind.LENGTH), n=(n, Kind.DIMENSIONLESS))
+        if (ne, V) != (0.0, 0.0) and not any(ne == other for other, _ in cases):
+            cases.append((ne, tuple(c.steps)))
+    out: list[CheckResult] = []
+    for ne, steps in cases or [(0.0, ())]:
+        part = _prefixed(check_shear_connection(conn, Forces(P=-ne, V2=V), method, combo),
+                         f"{prefix}.beam")
+        part += _connected_web(prefix, "gusset_beam", conn, V, ne, steel, t, leh,
+                               min(_free_ends(side, angles, lb)), method, combo)
+        if ne > 0:
+            part.append(_flange_prying(beam, conn, V, ne, method, combo, prefix,
+                                       "beam_flange_prying"))
+        out += [r.model_copy(update={"steps": steps + r.steps}) for r in part]
+    out.append(_named(interface_yield(N, V, abs(M) + abs(V) * conn.beam_bolt_line, lb, t,
+                                      steel.Fy, method, combo, "x"), prefix, "gusset_beam_edge"))
+    hole = el.bolt.hole_dimensions[0] + SIXTEENTH
+    out.append(_named(ke.shear_rupture((lb - n * hole) * t, steel.Fu, abs(V), method, combo),
+                      prefix, "gusset_beam_rupture"))
+    return _worst(out)
+
+
+def _free_ends(side: GussetSide, angles: GussetAngles, lb: float) -> tuple[float, float]:
+    """From the first and last bolts on the gusset to the ends of its edge at the beam."""
+    el: Any = angles.connection.element
+    first = angles.start + el.lev - side.setback
+    return first, lb - first - (el.rows - 1) * el.spacing
+
+
 def _beam_flange_checks(joint: BeamColumnBrace, side: GussetSide, brace: Brace, lb: float,
                         uf: GussetForces, u: Mapping[str, float], steel: SteelGrade,
                         method: Method, combo: str) -> list[CheckResult]:
-    """Weld of the gusset to the beam, the gusset along it and the beam web."""
+    """Weld or angles of the gusset on the beam, the gusset along them and the beam web."""
     g, beam, prefix = brace.gusset, joint.beam, brace.prefix
-    L = lb - g.clip
     N, V, M = u["Vb"], u["Hb"], u["Mb"]
-    FEXX = ELECTRODES[brace.electrode].FEXX
-    out = [
-        _named(fillet_line(N, V, M, L, side.beam_weld, FEXX, method, combo, "x"),
-               prefix, "beam_weld"),
-        _named(interface_yield(N, V, M, L, g.thickness, steel.Fy, method, combo, "x"),
-               prefix, "gusset_beam_edge"),
-    ]
+    if side.beam_angles is not None:
+        L = _length_of(side.beam_angles.connection)
+        out = _beam_angle_checks(joint, side, side.beam_angles, brace, lb, u, steel, method,
+                                 combo)
+    else:
+        L = lb - g.clip
+        FEXX = ELECTRODES[brace.electrode].FEXX
+        out = [
+            _named(fillet_line(N, V, M, L, side.beam_weld, FEXX, method, combo, "x"),
+                   prefix, "beam_weld"),
+            _named(interface_yield(N, V, M, L, g.thickness, steel.Fy, method, combo, "x"),
+                   prefix, "gusset_beam_edge"),
+        ]
     end = uf.alpha_bar - (joint.ec if joint.on_web else 0.0) - joint.beam_setback
     clause = f"{SPEC} §J10.2; {DG29}, Example 5.1 (equivalent force)"
     c = Calc(method, combo)
@@ -583,7 +700,7 @@ def _gusset_column_checks(joint: BeamColumnBrace, side: GussetSide, brace: Brace
     hole = el.bolt.hole_dimensions[0] + SIXTEENTH
     out.append(_named(ke.shear_rupture((lc - el.rows * hole) * g.thickness, steel.Fu, abs(V),
                                        method, combo), prefix, "gusset_column_rupture"))
-    top = lc - (side.column.bottom + el.length - el.lev)
+    top = lc + side.gap - (side.column.bottom + el.length - el.lev)
     out += _connected_web(prefix, "gusset_column", conn, V, N, steel, g.thickness,
                           a - side.setback, top, method, combo)
     return out + _support_checks(joint, conn, V, N, method, combo, prefix)
@@ -652,7 +769,8 @@ def check_bracing(joint: BeamColumnBrace, f: BracingForces, method: Method = Met
         brace, ec = placed_brace(joint, role)
         steel = steel_grade(brace.gusset.grade, joint.library)
         lb, lc = welded_edges(gusset_polygon(brace, ec))
-        lengths[role] = lb - brace.gusset.clip
+        lengths[role] = (lb - brace.gusset.clip if side.beam_angles is None
+                         else _length_of(side.beam_angles.connection))
         out += check_brace_end(brace, P[role], ec, _column_limit(joint, side), method, combo,
                                joint.library, (steels or {}).get(role))
         uf, u = interface_forces(joint, role), jf.interfaces[role]
@@ -667,7 +785,8 @@ def _brace_width(brace: Brace) -> float:
     """Width of the brace across the plane of the gusset."""
     sec = brace.section
     if sec.kind is BraceKind.HSS:
-        return sec.width
+        # the gusset may be off the axis of the brace, next to its plate
+        return sec.width if brace.lap is None else sec.width + 2 * brace.gusset.thickness
     legs = 2 if sec.kind is BraceKind.DOUBLE_ANGLE else 1
     return legs * sec.width + brace.gusset.thickness
 
@@ -704,15 +823,10 @@ def _polygon_gap(p: list[Point], q: list[Point]) -> float:
                for i in range(len(p)) for j in range(len(q)))
 
 
-def _brace_outline(brace: Brace, ec: float) -> list[Point]:
-    sec, f, j = brace.section, frame_of(brace, ec), joint_of(brace)
-    if sec.kind is BraceKind.HSS:
-        up = down = sec.height / 2
-    else:
-        down = brace.bolt_group.gage_heel or sec.leg / 2
-        up = sec.leg - down
-    far = j.s_start + 5 * (up + down)
-    return [f.at(brace.tip, up), f.at(brace.tip, -down), f.at(far, -down), f.at(far, up)]
+def _outline(brace: Brace, ec: float) -> list[Point]:
+    """Brace in elevation, well past its joint."""
+    sec = brace.section
+    return brace_outline(brace, ec, 5 * (sec.height or sec.leg))
 
 
 def _shear_detailing(prefix: str, part: str, bolt: BoltSpec, spacing: float, edge: float,
@@ -721,14 +835,61 @@ def _shear_detailing(prefix: str, part: str, bolt: BoltSpec, spacing: float, edg
             for r in kb.bolt_spacing_checks(bolt, spacing, edge, t)]
 
 
+def _angle_zone(side: GussetSide, angles: GussetAngles) -> list[Point]:
+    """Legs of the angles of the beam on the gusset, in its coordinates."""
+    el: Any = angles.connection.element
+    u0, w0 = angles.start - side.setback, -angles.gap
+    top = angles.connection.beam_bolt_line + el.leh_beam - angles.gap
+    return [(u0, w0), (u0 + el.length, w0), (u0 + el.length, top), (u0, top)]
+
+
+def _beam_angle_detailing(joint: BeamColumnBrace, side: GussetSide, angles: GussetAngles,
+                          brace: Brace, ec: float, poly: list[Point]) -> list[CheckResult]:
+    """Bolts of the angles on the gusset and on the beam flange, and their clearances."""
+    conn, beam, prefix = angles.connection, joint.beam, brace.prefix
+    el: Any = conn.element
+    first = _free_ends(side, angles, 0.0)[0]
+    w = conn.beam_bolt_line - angles.gap
+    bolts = [(first + i * el.spacing, w) for i in range(el.rows)]
+    outside = sum(not _inside(poly, p) for p in bolts)
+    edge = 0.0 if outside else min(
+        _segment_gap(p, p, poly[i - 1], poly[i]) for p in bolts for i in range(len(poly)))
+    out = _shear_detailing(prefix, "gusset_beam", el.bolt, el.spacing, edge,
+                           brace.gusset.thickness)
+    flange = min((beam.bf - conn.gage) / 2, angles.start + el.lev - joint.beam_setback)
+    out += _shear_detailing(prefix, "beam_flange", el.bolt, el.spacing, flange, beam.tf)
+    c = Calc(Method.LRFD)
+    c.step(r"n_{out}", r"\text{bolts outside the gusset}", outside, clause=GEOMETRY)
+    out.append(_named(c.result("x", GEOMETRY, float(outside > 0), float(outside == 0),
+                               Kind.DIMENSIONLESS), prefix, "beam_bolts_inside"))
+    c = Calc(Method.LRFD)
+    gap = c.step("g_c", r"\text{brace to the angles on the beam}",
+                 _polygon_gap(_outline(brace, ec), _angle_zone(side, angles)), Kind.LENGTH,
+                 GEOMETRY)
+    out.append(_named(c.result("x", GEOMETRY, CLEARANCE, gap, Kind.LENGTH), prefix,
+                      "clearance_beam_connection"))
+    # room for the nut next to the fillet of the beam, about one diameter from the bolt
+    c = Calc(Method.LRFD)
+    need = c.step("g_{min}", "t_w + 2 (k_{des} - t_f + d)",
+                  beam.tw + 2 * (beam.k_des - beam.tf + el.bolt.diameter), Kind.LENGTH, GEOMETRY,
+                  d=(el.bolt.diameter, Kind.LENGTH))
+    out.append(_named(c.result("x", GEOMETRY, need, conn.gage, Kind.LENGTH), prefix,
+                      "beam_flange_gage"))
+    return out
+
+
 def _gusset_detailing(joint: BeamColumnBrace, role: str, side: GussetSide) -> list[CheckResult]:
     brace, ec = placed_brace(joint, role)
     g, prefix = brace.gusset, brace.prefix
     poly = gusset_polygon(brace, ec)
     lb, lc = welded_edges(poly)
-    out = [_named(r, prefix, f"beam_weld_{r.id.split('.')[-1]}")
-           for r in kw.fillet_size_checks(side.beam_weld, lb - g.clip,
-                                          min(g.thickness, joint.beam.tf))]
+    out: list[CheckResult] = []
+    if side.beam_angles is None:
+        out += [_named(r, prefix, f"beam_weld_{r.id.split('.')[-1]}")
+                for r in kw.fillet_size_checks(side.beam_weld, lb - g.clip,
+                                               min(g.thickness, joint.beam.tf))]
+    else:
+        out += _beam_angle_detailing(joint, side, side.beam_angles, brace, ec, poly)
     if isinstance(side.column, GussetWeld):
         part = joint.column.tw if joint.on_web else joint.column.tf
         out += [_named(r, prefix, f"column_weld_{r.id.split('.')[-1]}")
@@ -738,7 +899,8 @@ def _gusset_detailing(joint: BeamColumnBrace, role: str, side: GussetSide) -> li
         el: Any = side.column.connection.element
         a, lines, gage = _bolt_line(side.column.connection)
         first = a - side.setback
-        w0 = side.column.bottom + el.lev
+        bottom = side.column.bottom - side.gap  # from the edge of the gusset
+        w0 = bottom + el.lev
         out += _shear_detailing(prefix, "gusset_column", el.bolt, el.spacing,
                                 min(first, lc - w0 - (el.rows - 1) * el.spacing), g.thickness)
         last = first + (lines - 1) * gage
@@ -749,14 +911,21 @@ def _gusset_detailing(joint: BeamColumnBrace, role: str, side: GussetSide) -> li
         out.append(_named(c.result("x", GEOMETRY, float(outside > 0), float(outside == 0),
                                    Kind.DIMENSIONLESS), prefix, "column_bolts_inside"))
         tip = last + (el.leh_beam if isinstance(el, DoubleAngle) else el.leh)
-        b0 = side.column.bottom
+        b0 = bottom
         zone = [(-side.setback, b0), (tip, b0), (tip, b0 + el.length),
                 (-side.setback, b0 + el.length)]
         c = Calc(Method.LRFD)
         gap = c.step("g_c", r"\text{brace to the plate or angles}",
-                     _polygon_gap(_brace_outline(brace, ec), zone), Kind.LENGTH, GEOMETRY)
+                     _polygon_gap(_outline(brace, ec), zone), Kind.LENGTH, GEOMETRY)
         out.append(_named(c.result("x", GEOMETRY, CLEARANCE, gap, Kind.LENGTH), prefix,
                           "clearance_connection"))
+        if side.beam_angles is not None:
+            c = Calc(Method.LRFD)
+            gap = c.step("g_c", r"\text{angles on the beam to the column connection}",
+                         _polygon_gap(_angle_zone(side, side.beam_angles), zone), Kind.LENGTH,
+                         GEOMETRY)
+            out.append(_named(c.result("x", GEOMETRY, CLEARANCE, gap, Kind.LENGTH), prefix,
+                              "clearance_angles"))
     return out
 
 
