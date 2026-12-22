@@ -65,8 +65,11 @@ from openconex.io.shear_project import (
     ShearConnectionInput,
 )
 from openconex.io.splice_project import (
+    BEAM_JOINTS,
+    COLUMN_JOINTS,
     FlangeSpliceInput,
     SpliceInput,
+    SpliceJoint,
     SpliceType,
     WebSpliceInput,
 )
@@ -76,7 +79,7 @@ from openconex.units import PRESETS, Kind, UnitSystem, format_value, parse, to_i
 if TYPE_CHECKING:
     from openconex.connections.moment.fr_moment import MomentConnection
     from openconex.connections.shear.check import ShearConnection
-    from openconex.connections.splice.splice import BeamSplice, ColumnSplice
+    from openconex.io.splice_project import SpliceModel
 
 __all__ = [
     "FORMAT_VERSION",
@@ -113,7 +116,7 @@ __all__ = [
     "save_project",
 ]
 
-FORMAT_VERSION = 14
+FORMAT_VERSION = 15
 Quantity = str | float
 
 
@@ -973,11 +976,19 @@ class Project(_Input):
 
     def _validate_splice(self) -> None:
         sp = self.require_splice()
+        joints = BEAM_JOINTS if sp.type is SpliceType.BEAM else COLUMN_JOINTS
+        if sp.joint not in joints:
+            raise ValueError(f"{sp.type.value} splices take joint "
+                             f"{', '.join(j.value for j in joints)}, not {sp.joint.value}")
         missing = sp.missing()
         if missing:
-            raise ValueError(f"{sp.type.value} splice needs {', '.join(missing)}")
-        _check_dimensions(sp, "splice", positive=("thickness", "width", "height", "diameter",
-                                                  "lev_member", "lev_plate", "leh_plate"))
+            raise ValueError(f"{sp.type.value} splice ({sp.joint.value}) needs "
+                             f"{', '.join(missing)}")
+        _check_dimensions(sp, "splice", positive=(
+            "thickness", "width", "height", "diameter", "lev_member", "lev_plate", "leh_plate",
+            "size", "length", "depth", "weld_upper", "weld_lower", "flange_throat"))
+        if sp.electrode not in self.electrode_library():
+            raise ValueError(f"unknown electrode: {sp.electrode!r}")
         library = self.material_library()
         for grade in (sp.grade, sp.beam_grade, sp.column_grade):
             if grade not in library:
@@ -987,7 +998,7 @@ class Project(_Input):
                     section.grade not in library:
                 raise ValueError(f"unknown section material: {section.grade!r}")
         bolts = self.bolt_library()
-        for bolt in (sp.flange.bolt, sp.web.bolt if sp.web else None):
+        for bolt in (sp.flange.bolt if sp.flange else None, sp.web.bolt if sp.web else None):
             if bolt is not None and bolt.grade not in bolts:
                 raise ValueError(f"unknown bolt grade: {bolt.grade!r}")
         F, M = Kind.FORCE, Kind.MOMENT
@@ -1001,14 +1012,18 @@ class Project(_Input):
         else:
             if sp.beam is not None:
                 raise ValueError("column splices take upper and lower, not beam")
-            if sp.flange.inner_width is not None:
+            if sp.flange is not None and sp.flange.inner_width is not None:
                 raise ValueError("column splices take no inner flange plates")
-            if sp.web is None and any(self.quantity(c.V, F) for c in self.cases):
+            web_welded = sp.joint in (SpliceJoint.CJP, SpliceJoint.BUTT_PLATE) or (
+                sp.joint is SpliceJoint.PJP and sp.web_throat is not None)
+            if sp.web is None and not web_welded and \
+                    any(self.quantity(c.V, F) for c in self.cases):
                 raise ValueError("column splice with strong-axis shear V needs web plates "
-                                 "(web)")
+                                 "(web) or a welded web")
 
-    def splice_model(self) -> BeamSplice | ColumnSplice:
-        """Engine model of the splice (:class:`BeamSplice` or :class:`ColumnSplice`)."""
+    def splice_model(self) -> SpliceModel:
+        """Engine model of the splice: bolted (:class:`BeamSplice`, :class:`ColumnSplice`)
+        or welded (:class:`WeldedBeamSplice`, :class:`WeldedColumnSplice`)."""
         from openconex.io.splice_project import splice_model
         return splice_model(self)
 
