@@ -1,6 +1,6 @@
 # 3. El archivo de proyecto `.ocnx`
 
-Un proyecto es un archivo JSON con los bloques `info`, `materials` (opcional), `bolts` (opcional), `electrodes` (opcional), `sections` (opcional), `base_plate`, `shear_connection`, `moment_connection`, `splice`, `angle_splice`, `hss_splice` o `truss_support` (uno de los siete), `cases` y `combinations`. Las cantidades se escriben como texto con su unidad (`"25 mm"`, `"3/4 in"`, `"1-1/2 in"`, `"120 kN*m"`). Un número sin unidad se interpreta en el sistema de `info.units`. Los campos opcionales pueden omitirse.
+Un proyecto es un archivo JSON con los bloques `info`, `materials` (opcional), `bolts` (opcional), `electrodes` (opcional), `sections` (opcional), `base_plate`, `shear_connection`, `moment_connection`, `splice`, `angle_splice`, `hss_splice`, `truss_support` o `column_on_beam` (uno de los ocho), `cases` y `combinations`. Las cantidades se escriben como texto con su unidad (`"25 mm"`, `"3/4 in"`, `"1-1/2 in"`, `"120 kN*m"`). Un número sin unidad se interpreta en el sistema de `info.units`. Los campos opcionales pueden omitirse.
 
 `format_version` indica la versión del formato con que se guardó el archivo. OpenConex abre archivos de cualquier versión anterior (los actualiza al leerlos, sin cambiar sus resultados) y los guarda en la versión actual. Un archivo de una versión más nueva que el programa se rechaza con un mensaje que pide actualizar OpenConex.
 
@@ -46,6 +46,9 @@ Ejemplos completos en `examples/`:
 | `examples/hss_splice_side_plates.ocnx` | columna HSS8X8X1/2 con cubreplacas laterales en las caras ±z, viento con momento y torsión |
 | `examples/truss_support_hss.ocnx` | apoyo de armadura de techo en una columna HSS12X12X1/2 con placa de columna y atiezadores |
 | `examples/truss_support_w.ocnx` | la misma armadura apernada al ala de una columna W14X132 |
+| `examples/column_on_beam_bolted.ocnx` | columna W10X49 apernada sobre una viga W18X50 (A-1) |
+| `examples/column_on_beam_through.ocnx` | viga W18X50 entre dos columnas HSS8X8X1/2 con atiezadores (A-4) |
+| `examples/column_on_beam_hss.ocnx` | columna HSS6X6X1/2 soldada sobre una viga HSS12X8X1/2 (B-1) |
 | `examples/angle_splice_2l_chord.ocnx` | empalme de un cordón 2L6X6X3/8 con cubreplacas por angular (el empalme de cordón de `tests/splice/test_angle.py`) |
 | `examples/moment_seismic_rbs.ocnx` | opción sísmica: sección reducida de viga (RBS), pórtico especial (AISC 358-22 Cap. 5) |
 | `examples/moment_seismic_wuf_w.ocnx` | opción sísmica: ala soldada sin refuerzo y alma soldada (WUF-W, AISC 358-22 Cap. 8) |
@@ -775,6 +778,48 @@ Las verificaciones están en la [referencia técnica](../tecnico/04-verificacion
 
 Ejemplos: [`truss_support_hss.ocnx`](../../examples/truss_support_hss.ocnx) (armadura de techo en una HSS12X12X1/2 con atiezadores, casos de gravedad y succión) y [`truss_support_w.ocnx`](../../examples/truss_support_w.ocnx) (la misma armadura en el ala de una W14X132).
 
+## Columna sobre viga (`column_on_beam`)
+
+Columna W o HSS (rectangular, cuadrada o redonda) apoyada sobre el ala superior de una viga W (configuraciones A-1 a A-4) o sobre la cara superior de una viga HSS rectangular o cuadrada (B-1) (AISC 360-22 Capítulos J y K; Manual AISC 16.ª ed., Partes 7, 9 y 14; Design Guides 9, 13 y 24). Se calcula con `openconex column-on-beam` o en la ventana de columnas sobre viga de la interfaz. El tipo de viga sale de la etiqueta de `beam`. Ejes: x a lo largo de la viga, y a través de ella, z hacia arriba; origen en la cara superior de la viga, en el plano del alma (W) o en el eje del tubo (HSS).
+
+| Configuración | Viga | Qué se da |
+|---|---|---|
+| A-1 | W | `plate` y `bolts`: columna soldada a una placa base apernada a través del ala |
+| A-2 | W | A-1 con `stiffeners` (atiezadores de apoyo a ambos lados del alma) |
+| A-3 | W | sin `plate` ni `bolts`: columna soldada directamente al ala |
+| A-4 | W | `through: true` con `plate` y `bolts`: otra columna abajo, mismo detalle en las dos alas |
+| B-1 | HSS | columna soldada a la cara del tubo, o a una `plate` (con `weld`) soldada al tubo |
+
+| Campo | Por defecto | Significado |
+|---|---|---|
+| `beam` | (obligatorio) | Etiqueta del catálogo AISC: W o HSS rectangular o cuadrada. |
+| `beam_grade` | `ASTM A992` o `ASTM A500 Gr. C (rectangular)` | Acero de la viga. |
+| `column` | (obligatorio) | Etiqueta AISC: W o HSS (rectangular, cuadrada o redonda). |
+| `column_grade` | `ASTM A992` o `ASTM A500 Gr. C` | Acero de la columna. |
+| `web_along_beam` | `true` | El alto d de la columna corre a lo largo de la viga; `false` la gira 90°. |
+| `eccentricity` | `0` | Viga W: desplazamiento del eje de la columna respecto del alma, a través de la viga (con signo). |
+| `milled` | `false` | Extremo de la columna fresado (§J1.4): la compresión pasa por contacto y la soldadura toma solo la tracción. |
+| `grade` | `ASTM A572 Gr. 50` | Acero de las placas y atiezadores. |
+| `electrode` | `E70XX` | Electrodo. |
+| `weld` | filete | Soldadura de la columna: `kind` (`fillet` o `cjp`; la CJP iguala al metal base y no se verifica) y `size` (filete, obligatorio con `fillet`). |
+| `plate` | sin placa | `length` (a lo largo de la viga), `width` y `thickness`; en viga HSS también `weld` (filete de la placa al tubo). |
+| `bolts` | sin pernos | Viga W, con `plate`: `bolt`, `rows` (`2`, a lo largo de la viga), `columns` (`2`, a través, al menos 2), `pitch`, `gage` y `slip_critical` (`false`). Centrados en el eje de la columna; las filas quedan fuera de su huella. |
+| `stiffeners` | sin atiezadores | Viga W: `thickness`, `width` (de cada atiezador desde el alma), `pairs` (`2`: bajo cada cara de la columna que cruza la viga; `1`: bajo su eje), `clip` (`0`), `weld` (filete al alma; vacío: no se verifica) y `full_depth` (`true`). |
+| `through` | `false` | Viga W: columna inferior (A-4). |
+| `lower_column` | igual que `column` | Columna inferior (A-4). |
+| `end_distance` | en el tramo | Del eje de la columna al extremo de la viga. |
+| `flanges_braced_at_load` | `false` | Viga W: alas arriostradas lateralmente en la columna (no se verifica §J10.4). |
+| `unbraced_length` | — | Viga W: largo no arriostrado l de las alas (§J10.4); obligatorio si las alas no están arriostradas (salvo en A-4). |
+| `loaded_flange_restrained` | `true` | Viga W: ala cargada restringida al giro (Ec. J10-6; si no, J10-7). |
+| `torsion_span`, `torsion_position` | — | Viga W: distancia entre las restricciones torsionales a ambos lados y de una de ellas a la columna (vacío: al centro); obligatorias si hay torsión en la viga. |
+| `beam_forces` | `[]` | Por caso (`case`): `M` de la viga en la columna (C_r de §J10.4; Q_f en viga HSS) y `N` (fuerza axial de la viga HSS, tracción positiva). |
+| `lower_forces` | `[]` | A-4, por caso: fuerzas del extremo superior de la columna inferior, con los mismos campos que los casos (`P`, `V`, `V_weak`, `M`, `M_weak`, `T`); sin filas, las de la columna superior. |
+| `deformation_considered` | `true` | Aplastamiento con deformación en servicio considerada. |
+
+Los casos de carga dan las fuerzas del extremo de la columna en la cara superior de la placa (o del ala o del tubo si se suelda directo), en ejes de la viga: `P` (compresión positiva), `V` a lo largo de la viga, `V_weak` a través de ella, `M` en el plano de la viga, `M_weak` alrededor del eje de la viga y `T` (torsión alrededor del eje de la columna). `beam_forces` y `lower_forces` se combinan con los mismos factores que los casos. Las verificaciones están en la [referencia técnica](../tecnico/04-verificaciones.md#columna-sobre-viga-connectionscolumn_on_beamsupportpy).
+
+Ejemplos: [`column_on_beam_bolted.ocnx`](../../examples/column_on_beam_bolted.ocnx) (A-1, W10X49 sobre W18X50, con viento), [`column_on_beam_through.ocnx`](../../examples/column_on_beam_through.ocnx) (A-4 con atiezadores, HSS8X8X1/2 arriba y abajo de una W18X50, LRFD y ASD) y [`column_on_beam_hss.ocnx`](../../examples/column_on_beam_hss.ocnx) (B-1, HSS6X6X1/2 sobre HSS12X8X1/2).
+
 ## Casos de carga (`cases`)
 
 Cada caso es un conjunto de fuerzas sin mayorar en la base de la columna (o en el extremo de la viga, para una conexión de corte):
@@ -788,7 +833,7 @@ Cada caso es un conjunto de fuerzas sin mayorar en la base de la columna (o en e
 | `M` | `0` | Momento del eje fuerte. |
 | `V_weak` | `0` | Corte en la dirección de B (eje débil). En empalmes de columna, corte paralelo a las alas. |
 | `M_weak` | `0` | Momento del eje débil; si no es cero, la placa se verifica a flexión biaxial. |
-| `T` | `0` | Torsión alrededor del eje del miembro; solo en empalmes de HSS (`hss_splice`). |
+| `T` | `0` | Torsión alrededor del eje del miembro; solo en empalmes de HSS (`hss_splice`) y en columnas sobre viga (`column_on_beam`). |
 | `column_V` | `0` | Conexiones de momento con `panel_zone`: corte de piso de la columna sobre el nudo, que descuenta la fuerza de ala en la zona de panel. |
 | `column_P` | `0` | Conexiones de momento con `panel_zone`: carga axial de la columna (§J10.6). |
 

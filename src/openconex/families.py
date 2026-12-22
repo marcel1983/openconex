@@ -3,7 +3,8 @@
 """Registry of connection families.
 
 A family is one kind of project block (``base_plate``, ``shear_connection``,
-``moment_connection``, ``splice``, ``angle_splice``, ``hss_splice``, ``truss_support``) with
+``moment_connection``, ``splice``, ``angle_splice``, ``hss_splice``, ``truss_support``,
+``column_on_beam``) with
 everything the program does with it: the command, the calculation report, the
 DXF drawing, the 3D parts, the batch label and the desktop window. The command,
 the report builder, the batch calculation, the exports and the GUI go through
@@ -226,6 +227,17 @@ FAMILIES: tuple[ConnectionFamily, ...] = (
         parts=_parts("truss_model", "openconex.geometry3d.truss_support:truss_support_parts"),
         members=lambda project: project.require_truss_support().column,
         window="openconex.gui.truss_support:TrussSupportWindow"),
+    ConnectionFamily(
+        key="column_on_beam", command="column-on-beam", label="column on beam",
+        name_es="la columna sobre viga",
+        report="openconex.report.column_on_beam:build_column_on_beam_report",
+        dxf=_dxf("column_on_beam_model",
+                 "openconex.drawing.column_on_beam:write_column_on_beam_dxf",
+                 "openconex.drawing.column_on_beam:ColumnOnBeamDrawing"),
+        parts=_parts("column_on_beam_model",
+                     "openconex.geometry3d.column_on_beam:column_on_beam_parts"),
+        members=lambda project: project.require_column_on_beam().column,
+        window="openconex.gui.column_on_beam:ColumnOnBeamWindow"),
 )
 """Every family, in the order of the commands and of the menus."""
 
