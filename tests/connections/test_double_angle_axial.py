@@ -1,12 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 The OpenConex contributors
-"""Double angle under shear and axial tension against AISC Design Example II.A-1B (v16.1)."""
+"""Double angle under shear and axial force against AISC Design Example II.A-1B (v16.1)."""
+
+import math
+from dataclasses import replace
 
 import pytest
 
+from openconex.connections.shear.check import (
+    ShearConnection,
+    ShearType,
+    check_shear_connection,
+)
 from openconex.connections.shear.double_angle import DoubleAngle
 from openconex.connections.shear.double_angle_axial import AxialBeam, check_double_angle_axial
-from openconex.core.loads import Method
+from openconex.core.loads import Forces, Method
 from openconex.core.model import BoltSpec
 from openconex.units import Kind, to_internal
 
@@ -64,3 +72,33 @@ def test_example_ii_a_1b(method, V, N, col):
     assert results["double_angle.block_shear_interaction"].demand == pytest.approx(0.0531,
                                                                                    abs=0.002)
     assert all(r.status.value == "ok" for r in results.values())
+
+
+def test_compression_buckles_the_angles_and_leaves_the_bolts_without_tension():
+    """The two angles as a plate between the support and the beam bolts, K = 1.2 (§J4.4)."""
+    conn = ShearConnection(ShearType.DOUBLE_ANGLE, EX, gage=inch(7.5), outstanding_leg=inch(5),
+                           axial_beam=BEAM, beam_leh=inch(1.75), beam_bolt_line=inch(9))
+    results = {r.id: r for r in check_shear_connection(
+        conn, Forces(P=kip(60), V2=kip(75)), Method.LRFD)}
+    t, L = 0.625, 2 * 14.5
+    slender = 1.2 * 9 * math.sqrt(12) / t
+    fe = math.pi**2 * 29000 / slender**2
+    capacity = 0.9 * 50 * 0.658 ** (50 / fe) * L * t
+    assert slender > 25
+    r = results["double_angle.compression"]
+    assert r.capacity == pytest.approx(kip(capacity), rel=2e-3)
+    assert r.demand == pytest.approx(kip(60))
+    assert results["double_angle.bolts_beam"].demand == pytest.approx(kip(math.hypot(75, 60)))
+    assert results["double_angle.bolts_support"].demand == pytest.approx(kip(75))
+    assert not {"double_angle.bolts_tension", "double_angle.angle_tension_rupture",
+                "double_angle.beam_block_shear"} & set(results)
+
+
+def test_compression_without_the_bolt_line_does_not_pass():
+    conn = ShearConnection(ShearType.DOUBLE_ANGLE, EX, gage=inch(7.5), outstanding_leg=inch(5))
+    assert not conn.takes_compression
+    assert not replace(conn, element=replace(EX, support_weld=6.0),
+                       beam_bolt_line=inch(2)).takes_compression
+    results = {r.id: r for r in check_shear_connection(
+        conn, Forces(P=kip(60), V2=kip(75)), Method.LRFD)}
+    assert results["shear_connection.axial_compression"].status.value == "ng"
