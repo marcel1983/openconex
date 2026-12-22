@@ -220,7 +220,7 @@ def test_width_to_thickness_of_round_and_angle_braces():
     r = ratio(pipe)
     assert r.demand == pytest.approx(5 / 0.465, rel=0.001)
     # R_y F_y with the yield stress of the grade
-    assert r.capacity == pytest.approx(0.053 * 29000 / (1.3 * 50), rel=0.09)
+    assert r.capacity == pytest.approx(0.053 * 29000 / (1.3 * 50), rel=0.001)
     legs = Brace("", 45.0, section_of("L4X4X1/2", BraceKind.DOUBLE_ANGLE),
                  Gusset(0.625 * IN, 20 * IN, 17 * IN), 30 * IN, grade="ASTM A572 Gr. 50",
                  bolts=BraceBolts(BOLT, 4, pitch=3 * IN))
