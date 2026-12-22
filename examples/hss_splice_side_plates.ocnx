@@ -1,0 +1,58 @@
+{
+  "format_version": 17,
+  "info": {
+    "name": "Ejemplo: empalme de columna HSS8X8X1/2 con cubreplacas laterales en las caras ±z",
+    "number": "OC-0504",
+    "client": "OpenConex",
+    "revision": "0",
+    "date": "2026-12-22",
+    "language": "es",
+    "units": "US"
+  },
+  "hss_splice": {
+    "kind": "side_plates",
+    "tube_a": "HSS8X8X1/2",
+    "side": {
+      "bolt": {
+        "diameter": "3/4 in"
+      },
+      "plates_z": {
+        "thickness": "1/2 in",
+        "width": "6 in",
+        "rows": 3,
+        "spacing": "3 in",
+        "lev_member": "1.5 in",
+        "lev_plate": "1.5 in",
+        "lines": 2,
+        "gage": "3 in"
+      }
+    }
+  },
+  "cases": [
+    {
+      "name": "D",
+      "type": "D",
+      "P": "100 kip",
+      "V_weak": "3 kip"
+    },
+    {
+      "name": "L",
+      "type": "L",
+      "P": "60 kip",
+      "V_weak": "4 kip"
+    },
+    {
+      "name": "W",
+      "type": "W",
+      "P": "-40 kip",
+      "V_weak": "10 kip",
+      "M": "30 kip*ft",
+      "T": "5 kip*ft"
+    }
+  ],
+  "combinations": {
+    "methods": [
+      "LRFD"
+    ]
+  }
+}

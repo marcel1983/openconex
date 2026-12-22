@@ -1,0 +1,29 @@
+{
+  "format_version": 17,
+  "info": {
+    "name": "Ejemplo: brida circular empernada en HSS6.625X0.375 (DG24, Ej. 7.3)",
+    "number": "OC-0501",
+    "client": "OpenConex",
+    "revision": "0",
+    "date": "2026-12-22",
+    "language": "es",
+    "units": "US"
+  },
+  "hss_splice": {
+    "kind": "round_flange",
+    "tube_a": "HSS6.625X0.375",
+    "flange": {
+      "bolt": {"diameter": "7/8 in"},
+      "count": 6,
+      "b": "1.5 in",
+      "width": "12.625 in",
+      "thickness": "3/4 in",
+      "weld": "1/2 in"
+    }
+  },
+  "cases": [
+    {"name": "D", "type": "D", "P": "-25 kip"},
+    {"name": "L", "type": "L", "P": "-75 kip"}
+  ],
+  "combinations": {"methods": ["LRFD"]}
+}

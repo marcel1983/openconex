@@ -1,0 +1,40 @@
+{
+  "format_version": 17,
+  "info": {
+    "name": "Ejemplo: placa pasante ranurada en HSS6.000X0.250 (DG24, Ej. 7.2)",
+    "number": "OC-0503",
+    "client": "OpenConex",
+    "revision": "0",
+    "date": "2026-12-22",
+    "language": "es",
+    "units": "US"
+  },
+  "hss_splice": {
+    "kind": "through_plate",
+    "tube_a": "HSS6.000X0.250",
+    "through": {
+      "thickness": "3/8 in",
+      "width": "7 in",
+      "weld": "3/16 in",
+      "weld_length": "6 in",
+      "gap": "1 in"
+    }
+  },
+  "cases": [
+    {
+      "name": "D",
+      "type": "D",
+      "P": "-20 kip"
+    },
+    {
+      "name": "L",
+      "type": "L",
+      "P": "-47.5 kip"
+    }
+  ],
+  "combinations": {
+    "methods": [
+      "LRFD"
+    ]
+  }
+}
