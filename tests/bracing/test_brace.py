@@ -140,8 +140,33 @@ def test_round_hss_shear_lag():
     x = R * math.sin(th) / th - 8.0
     an, ae = net_area(b)
     assert ae / an == pytest.approx((1 + (x / 250) ** 3.2) ** -10)
-    with pytest.raises(ValueError, match="rectangular"):
-        reinforcement_layout(replace(b, reinforcement=Reinforcement(10, 60, 100, 100)))
+
+
+def test_net_section_reinforcement_of_a_round_hss():
+    bars = Reinforcement(thickness=25.0, width=25.0, before=150.0, beyond=180.0)
+    b = hss_brace(section=section_of("HSS6.625X0.375", BraceKind.HSS), reinforcement=bars)
+    R = b.section.height / 2
+    lay = reinforcement_layout(b)
+    assert lay.count == 2 and lay.distance == pytest.approx(R + 12.5)
+    assert lay.gap == pytest.approx(R - math.sqrt(R**2 - 12.5**2))
+    # the slot runs past the welds as far as the gusset
+    assert lay.length == pytest.approx(150.0 + b.gusset.edge + 180.0)
+    r = keyed(check_brace_end(b, 600e3, 0.0))
+    # the wall leaves the edge of the bar at 90° + asin(12.5/R): a thinner throat
+    throat = 8 * math.cos((math.pi / 2 + math.asin(12.5 / R)) / 2)
+    assert throat < 8 / math.sqrt(2)
+    assert r["reinforcement_weld_near"].capacity == pytest.approx(
+        0.75 * 2 * 0.6 * 70 * KSI * throat * 150, rel=1e-3)
+    assert r["reinforcement_fit"].demand == pytest.approx(lay.gap)
+    assert r["reinforcement_fit"].ratio < 1
+    # a wide bar: its edges are too far from the tube for a fillet, that loses the gap
+    wide = replace(b, reinforcement=replace(bars, width=80.0))
+    assert keyed(check_brace_end(wide, 600e3, 0.0))["reinforcement_fit"].ratio > 1
+    assert reinforcement_layout(wide).throat(8.0) == pytest.approx(
+        max(8 - reinforcement_layout(wide).gap, 0)
+        * math.cos((math.pi / 2 + math.asin(40 / R)) / 2))
+    with pytest.raises(ValueError, match="narrower"):
+        reinforcement_layout(replace(b, reinforcement=replace(bars, width=2.1 * R)))
 
 
 def test_net_section_reinforcement_of_an_hss():
