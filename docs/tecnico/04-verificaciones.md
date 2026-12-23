@@ -748,7 +748,7 @@ Fuera de un límite de aplicación las resistencias no valen y el nudo no cumple
 
 ## Viga sobre columna (`connections/beam_on_column/support.py`)
 
-Viga W o armada, continua sobre una columna W o HSS (rectangular, cuadrada o redonda). Solo en el motor (`BeamOnColumn`, `check_beam_on_column`, `check_beam_on_column_envelope`, `detailing_checks`); se usa desde OpenFEMConex. Configuraciones: VC-1 placa superior empernada con cuatro pernos, VC-2 con rigidizadores, VC-3 soldada (con o sin placa) y VC-4 cerca del extremo de la viga.
+Viga W o armada, continua sobre una columna W o HSS (rectangular, cuadrada o redonda). Solo en el motor (`BeamOnColumn`, `check_beam_on_column`, `check_beam_on_column_envelope`, `detailing_checks`); se usa desde OpenFEMConex. Configuraciones: VC-1 placa superior empernada con cuatro pernos, VC-2 con rigidizadores, VC-3 soldada (con o sin placa) y VC-4 cerca del extremo de la viga. VC-5 es cualquiera de ellas con la viga inclinada (`slope`, hasta 15°).
 
 `SupportForces` lleva el corte que cada lado de la viga baja a la columna, el momento de la viga a cada lado (positivo tracciona el ala inferior), la carga sobre el ala superior en la columna y las fuerzas horizontales. `column_forces` saca por equilibrio la compresión y los momentos en la cabeza de la columna.
 
@@ -804,7 +804,15 @@ Viga W o armada, continua sobre una columna W o HSS (rectangular, cuadrada o red
 
 **Interpretaciones del programa.** Los pernos giran sobre la cara de la columna, como en el ejemplo 6.1 de la DG24, y no sobre un eje neutro elástico: con la placa rígida hasta su borde la tracción de ese ejemplo saldría menos de la mitad. Un par de rigidizadores en el eje de una columna HSS queda entre sus paredes: sirve de sujeción, pero no releva al alma sobre las paredes. En una columna W girada 90°, sin rigidizadores solo trabaja una franja de su alma. En el alma de la viga, k_1 es t_w/2 + (k_des − t_f) si no se da.
 
-**Fuera del alcance.** Más de una fila de pernos por lado, viga con pendiente, quiebres del ala inferior en vigas variables o acarteladas, almas armadas no compactas (§F4, §F5), sismo y bloque en el proyecto `.ocnx`.
+**Viga inclinada (VC-5).** La viga sube hacia +x con el ángulo θ (`slope`, de −15° a 15°); la placa superior sigue a la viga y la columna, vertical, se corta en bisel. `SupportForces` va en ejes de la viga, en el punto donde se cruzan los ejes de la viga y de la columna; `from_vertical` pasa a esos ejes los cortes y `P_top` verticales y la fuerza `Hx` horizontal. Lo que cambia:
+
+- Una reacción vertical R deja R cos θ perpendicular a la placa y R sen θ a lo largo de ella: esta parte pasa por el corte de los pernos, el aplastamiento y las soldaduras. `column_forces` da además la compresión `N` y el corte `V` en ejes de la columna; con carga vertical, V y el momento en el eje de la columna son cero.
+- La huella de la columna en la placa crece 1/cos θ a lo largo de la viga (los pernos deben quedar fuera de ella y debe caber en la placa). La HSS redonda conserva su círculo, menor que la elipse del corte.
+- La pared de la columna toma C_n/cos θ, donde C_n es la fuerza perpendicular a la placa. La sección de la columna y el Apéndice 6 usan N.
+- El filete de la columna tiene la garganta de una unión en T oblicua, con ángulo agudo ψ = 90° − |θ|: w sen(ψ/2) en una HSS y el promedio de los dos lados, w [cos(ψ/2) + sen(ψ/2)]/2, en una W (AWS D1.1). Se aplica a todo el contorno, también a las caras paralelas a la viga.
+- Los rigidizadores se suponen perpendiculares a las alas. La torsión en la columna por la fuerza lateral del ala superior, F d sen θ, no se suma.
+
+**Fuera del alcance.** Más de una fila de pernos por lado, viga con pendiente mayor de 15°, quiebres del ala inferior en vigas variables o acarteladas, almas armadas no compactas (§F4, §F5), sismo y bloque en el proyecto `.ocnx`.
 
 ## Nudos de armadura con cartela (`connections/truss/gusset_joint.py`)
 

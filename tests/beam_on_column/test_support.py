@@ -20,6 +20,7 @@ from openconex.connections.beam_on_column.support import (
     check_beam_on_column_envelope,
     column_forces,
     detailing_checks,
+    from_vertical,
 )
 from openconex.connections.column_on_beam.support import (
     BasePlate,
@@ -300,6 +301,72 @@ def test_built_up_section():
     assert all(math.isfinite(x.ratio) for x in r)
 
 
+# ---------------------------------------------------------------- sloped beam (VC-5)
+
+@pytest.mark.parametrize("slope", [-15.0, -6.0, 10.0])
+def test_vertical_reaction_on_a_sloped_beam(slope):
+    """A vertical reaction goes down the column axis: no shear and no moment in it, and
+    R sin(theta) along the plate."""
+    f = from_vertical(SupportForces(V_left=60e3, V_right=80e3, P_top=10e3), slope)
+    t = column_forces(dg24(slope=slope), f)
+    a = math.radians(slope)
+    assert t.N == pytest.approx(150e3)
+    assert t.V == pytest.approx(0, abs=1e-6)
+    assert t.My == pytest.approx(0, abs=1e-3)
+    assert t.P == pytest.approx(150e3 * math.cos(a))
+    assert t.Vx == pytest.approx(-150e3 * math.sin(a))
+
+
+def test_horizontal_force_on_a_sloped_beam():
+    """The lever arm is the height of the beam axis over the plate, along the column."""
+    slope, H = 12.0, 9e3
+    t = column_forces(dg24(slope=slope), from_vertical(SupportForces(Hx=H), slope))
+    assert (t.N, t.V) == (pytest.approx(0, abs=1e-6), pytest.approx(H))
+    assert t.My == pytest.approx(H * W18.d / 2 / math.cos(math.radians(slope)))
+
+
+def test_slope_changes_the_joint_by_hand():
+    slope, cos = 15.0, math.cos(math.radians(15))
+    flat, tilt = dg24(milled=False), dg24(milled=False, slope=slope)
+    assert tilt.footprint.length == pytest.approx(8 * IN / cos)
+    assert tilt.footprint.width == pytest.approx(8 * IN)
+    # HSS welded from outside: throat of the obtuse side, 105 degrees between faces
+    assert tilt.weld_throat == pytest.approx(IN / 8 * math.cos(math.radians(105 / 2)))
+    assert flat.weld_throat == pytest.approx(IN / 8 / math.sqrt(2))
+    f = SupportForces(V_left=100e3, V_right=100e3, M_left=-20e6, M_right=-20e6)
+    r = by_id(check_beam_on_column(tilt, from_vertical(f, slope), LRFD))
+    assert r["bolt_shear"].demand == pytest.approx(
+        math.hypot(200e3 * math.sin(math.radians(slope)), 0.01 * 200e3) / 4)
+    # each wall takes half of the vertical reaction
+    assert r["column_wall_yielding"].demand == pytest.approx(100e3)
+    s = {x.symbol: x.value for x in r["column_section"].steps}
+    assert s["P"] == pytest.approx(200e3)
+    base = by_id(check_beam_on_column(flat, f, LRFD))
+    assert r["column_weld"].ratio > base["column_weld"].ratio
+
+
+@pytest.mark.parametrize("column", [W10, HSS8, PIPE])
+@pytest.mark.parametrize("along", [True, False])
+def test_slope_tends_to_the_level_beam(column, along):
+    kw = {"column": column, "along": along, "stiffeners": STIFF, "stiffener_flange_weld": 6.0,
+          "plate": replace(PLATE, width=11 * IN)}
+    f = SupportForces(V_left=60e3, V_right=90e3, M_left=-50e6, M_right=-30e6, Hx=4e3, Hy=2e3)
+    flat = by_id(check_beam_on_column(dg24(**kw), f, LRFD))
+    tiny = by_id(check_beam_on_column(dg24(slope=1e-4, **kw), from_vertical(f, 1e-4), LRFD))
+    assert flat.keys() == tiny.keys()
+    for key, r in flat.items():
+        assert tiny[key].ratio == pytest.approx(r.ratio, rel=1e-3, abs=1e-4), key
+
+
+def test_mirrored_slope_gives_the_same_joint():
+    f = SupportForces(V_left=60e3, V_right=90e3, M_left=-50e6, M_right=-30e6, Hx=4e3)
+    g = SupportForces(V_left=90e3, V_right=60e3, M_left=-30e6, M_right=-50e6, Hx=-4e3)
+    a = by_id(check_beam_on_column(dg24(slope=8), from_vertical(f, 8), LRFD))
+    b = by_id(check_beam_on_column(dg24(slope=-8), from_vertical(g, -8), LRFD))
+    for key, r in a.items():
+        assert b[key].ratio == pytest.approx(r.ratio), key
+
+
 def test_invalid_geometry():
     with pytest.raises(ValueError, match="need a cap plate"):
         dg24(plate=None)
@@ -309,6 +376,8 @@ def test_invalid_geometry():
         dg24(plate=replace(PLATE, width=7 * IN))
     with pytest.raises(ValueError, match="outside the column"):
         dg24(bolts=replace(BOLTS, spacing=7 * IN))
+    with pytest.raises(ValueError, match="limited to 15"):
+        dg24(slope=16)
     with pytest.raises(ValueError, match="must be positive"):
         dg24(beam=replace(BEAM, flange_brace_spacing=0.0))
 
