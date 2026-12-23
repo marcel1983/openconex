@@ -245,6 +245,21 @@ La comparación cambió un punto del motor: el pandeo de la cartela de un SCBF u
 - En las barras de refuerzo de los HSS redondos el Manual toma la garganta 0,707 w y desprecia la separación con el tubo; el programa descuenta la separación mayor que 1/16 in y el ángulo que abre la pared curva. Los filetes salen 11 % más largos con las barras de 1 1/4 in y 60 % más largos con las de 1 1/2 in, cuya separación (0,076 in por geometría, 0,037 en el Manual) pasa de ese límite.
 - No se comparan el giro de 0,025 rad ni la placa de alma con alas CJP; el empalme articulado de la viga queda fuera del alcance.
 
+## Arriostres en chevron (F10)
+
+`tests/bracing/test_chevron.py`, solo datos numéricos, en kip e in:
+
+| Ejemplo | Qué se compara | Tolerancia |
+|---|---|---|
+| DG29, 5.9 (V invertida, W27×114, ±289) | V 408, N 0 y M 5560 en la viga; V' 30,3 en el centro; soldadura 2,98/16 in; bloque de corte 698; Whitmore 21,9 in. Con los dos arriostres en compresión, N 408, N' 204, M' 1350 y borde libre 37,3 contra 30,2 ksi con 3/4 in (no cumple) y 32,0 contra 34,5 con 7/8 in | 0,5 % a 2 % |
+| Seismic Design Manual 3.ª ed., 5.3.4 y 5.3.7 (X de dos pisos, W21×147) | Las dos combinaciones de capacidad: N, V y M de las dos cartelas (V hasta 713, M hasta 7910); corte de la viga 452 y 314 contra 477 y momento 2780 y 9600; N', V' y M' en el centro; interacción 0,310 en el borde; φM_n 1400 y φP_n 1640; interacción de la viga 0,820 | 0,5 % a 2 %; V' ± 1 kip, M' ± 20 kip-in y soldadura 8 % |
+| Sabelli y Saxey (2021), W24×94 con dos cartelas | Método de tensiones concentradas: V 782 y 703, M 9500 y 8550, R_z 195, z 7,38 in por la cartela, soldadura de los extremos 0,474 in, corte de la viga 375 | 0,2 % a 1,5 % |
+| McManus y Puckett (2025), ejemplo 1, W18×40 | V 400, M 3580, fuerza local 143 y aplastamiento del alma 264, corte de la viga 169 | 0,5 %; aplastamiento 4 % |
+
+Además, el equilibrio de la cartela por el otro lado, los diagramas de la viga contra una integración numérica, un nudo asimétrico contra su espejo y los atiezadores y los ángulos con cálculos a mano. La barra W (`tests/kernel/test_w_member.py`) se compara con los Design Examples v15.0 (E.1A, E.1B, F.1-2B, F.1-3B, F.3B y G.1B).
+
+Diferencias con los ejemplos: el Manual sísmico y la DG29 verifican el alma con toda la longitud de la cartela y N + 4M/L; el programa usa la mitad de la longitud con N/2 + 2M/L, como la Parte 13 del Manual 16.ª ed. La soldadura del Manual sísmico (3,45 y 6,33/16 in) sale hasta 8 % distinta por el factor direccional del ángulo de la carga. La Guía suma al ancho de Whitmore la parte que cae en el alma de la viga y el programa no.
+
 ## Columna sobre viga (F9)
 
 `local.web_sidesway_buckling` (§J10.4) se compara en `tests/kernel/test_local.py` con las Ec. J10-6 y J10-7 evaluadas a mano en kip-in para un W18×50 (ala restringida y libre, C_r a la mitad con M_r ≥ M_y, y los límites 2,3 y 1,7 en que deja de aplicar); no hay ejemplo publicado en el proyecto. La columna sobre viga (`connections/column_on_beam/support.py`) no tiene ejemplo publicado del apoyo completo: `tests/column_on_beam/test_support.py` comprueba con cálculos manuales el reparto de la tracción entre pernos (concéntrica y con M_x), el corte con torsión, la geometría de los dos T-stub de palanca, las resultantes de la presión lineal bajo una columna soldada, la soldadura sobre el contorno de una HSS cuadrada y redonda (con y sin extremo fresado), el aplastamiento del extremo fresado, el voladizo de la placa, los rigidizadores (columna con franja de alma, aplastamiento y soldadura), §J10.5 con columna arriba y abajo, la torsión de la viga y el detallado. Las verificaciones del núcleo que usa (§J10.1 a §J10.3, pernos, palanca, soldaduras y elementos) ya están validadas en sus familias. En la matriz figuran como parciales.
