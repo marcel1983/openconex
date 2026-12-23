@@ -155,7 +155,7 @@ def test_column_must_fit():
 def test_applicability_and_end_distance():
     d = by_id(hss_beam_detailing_checks(conn(end=100.0)))
     assert d["hss_applicability"].ratio == pytest.approx(max(12 / T / 35, 50 / 52), rel=1e-6)
-    need = 3 * IN + 8 * IN * (1 - 0.75)
+    need = 3 * IN + 8 * IN * math.sqrt(1 - 0.75)
     assert d["hss_end_distance"].demand == pytest.approx(need)
     assert d["hss_end_distance"].ratio > 1.0
 
