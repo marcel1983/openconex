@@ -304,6 +304,23 @@ Diferencias con los ejemplos:
 - ACI 349.2R (B2) no agrega ψ_h,V, posterior, ni descuenta la cabeza de h_ef.
 - La Fig. R17.7.2.1.2 anota ψ_ed,V = 0,98; con la Ec. 17.7.2.4.1b sale 0,89, que es lo que usa el programa.
 
+## Viga sobre columna (F13)
+
+`tests/beam_on_column/test_support.py` reproduce el ejemplo 6.1 de la AISC Design Guide 24 (2.ª ed.): viga W18×40 sobre HSS8×8×1/4, placa superior de 1/2 in y cuatro pernos de 3/4 in, LRFD (P = 45 kip, M = 27 kip-ft) y ASD (30 kip, 18 kip-ft).
+
+| Resultado | Guía LRFD | Guía ASD | Tolerancia |
+|---|---|---|---|
+| Tracción por perno (kip) | 7,60 | 5,05 | 0,5 % |
+| Compresión en una cara (kip) | 60,2 | 40,1 | 0,5 % |
+| Alma: fluencia y aplastamiento (kip) | 116 y 113 | 77,3 y 75,0 | 1 % |
+| Pared de la HSS: fluencia y aplastamiento (kip) | 78,6 y 79,5 | 52,4 y 53,0 | 1 % |
+| Espesor sin palanca, ala y placa (in) | 0,338 y 0,366 | | 1 % |
+| Soldadura junto al perno (kip/in) | 2,17 | | 0,5 % |
+
+Diferencias: el ejemplo no hace pasar la compresión por la soldadura; el programa solo lo admite con el extremo fresado (`milled`), que es como corre la prueba. La distribución elástica de P y M en el contorno pide un poco más de soldadura (0,86 contra 0,78 de un filete de 1/8 in).
+
+El ejemplo no calcula la sujeción lateral. Esa parte (fuerza y rigidez del Apéndice 6, rigidez de los rigidizadores con la columna), la columna W girada, la redonda, la succión, el extremo de viga y la unión soldada se comprueban con cálculos a mano y equilibrio.
+
 ## Columna sobre viga (F9)
 
 `local.web_sidesway_buckling` (§J10.4) se compara en `tests/kernel/test_local.py` con las Ec. J10-6 y J10-7 evaluadas a mano en kip-in para un W18×50 (ala restringida y libre, C_r a la mitad con M_r ≥ M_y, y los límites 2,3 y 1,7 en que deja de aplicar); no hay ejemplo publicado en el proyecto. La columna sobre viga (`connections/column_on_beam/support.py`) no tiene ejemplo publicado del apoyo completo: `tests/column_on_beam/test_support.py` comprueba con cálculos manuales el reparto de la tracción entre pernos (concéntrica y con M_x), el corte con torsión, la geometría de los dos T-stub de palanca, las resultantes de la presión lineal bajo una columna soldada, la soldadura sobre el contorno de una HSS cuadrada y redonda (con y sin extremo fresado), el aplastamiento del extremo fresado, el voladizo de la placa, los rigidizadores (columna con franja de alma, aplastamiento y soldadura), §J10.5 con columna arriba y abajo, la torsión de la viga y el detallado. Las verificaciones del núcleo que usa (§J10.1 a §J10.3, pernos, palanca, soldaduras y elementos) ya están validadas en sus familias. En la matriz figuran como parciales.
