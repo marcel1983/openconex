@@ -102,6 +102,8 @@ ICONS: dict[str, str] = {
     "splice": f'<path {_S} d="M2 8h9 M2 16h9 M13 8h9 M13 16h9 M11 8v8 M13 8v8"/>'
               f'<rect x="7" y="5.5" width="10" height="2.5" {_F}/>'
               f'<rect x="7" y="16" width="10" height="2.5" {_F}/>',
+    "truss": f'<path {_S} d="M3 2.5v19 M7 2.5v19 M7 6h14 M7 18h14 M7 18 14 6 21 18 M14 6v12"/>'
+             f'<path {_A} d="M7 8v8"/>',
     "sections": f'<path {_S} d="M5 3.5h14 M5 20.5h14 M12 3.5v17"/>'
                 f'<path {_A} d="M5 3.5h14v2.5H5z M5 18h14v2.5H5z"/>',
     "materials": f'<path {_S} d="M12 3 21 7.5 12 12 3 7.5z M3 12l9 4.5 9-4.5"/>'

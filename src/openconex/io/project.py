@@ -75,6 +75,7 @@ from openconex.io.splice_project import (
     SpliceType,
     WebSpliceInput,
 )
+from openconex.io.truss_project import TrussSupportInput
 from openconex.kernel.anchors import Edges
 from openconex.units import PRESETS, Kind, UnitSystem, format_value, parse, to_internal
 
@@ -83,6 +84,7 @@ if TYPE_CHECKING:
     from openconex.connections.shear.check import ShearConnection
     from openconex.connections.splice.angle import AngleSplice
     from openconex.connections.splice.hss import HSSSplice
+    from openconex.connections.truss.support import TrussSupport
     from openconex.io.splice_project import SpliceModel
 
 __all__ = [
@@ -120,7 +122,7 @@ __all__ = [
     "save_project",
 ]
 
-FORMAT_VERSION = 17
+FORMAT_VERSION = 18
 Quantity = str | float
 
 
@@ -577,9 +579,11 @@ class Project(_Input):
     angle_splice: AngleSpliceInput | None = None
     """Bolted splice of a single angle (L) or of two angles back to back (2L). A project
     holds exactly one of ``base_plate``, ``shear_connection``, ``moment_connection``,
-    ``splice``, ``angle_splice`` and ``hss_splice``."""
+    ``splice``, ``angle_splice``, ``hss_splice`` and ``truss_support``."""
     hss_splice: HSSSpliceInput | None = None
     """Splice of two round, rectangular or square HSS."""
+    truss_support: TrussSupportInput | None = None
+    """Truss bolted to a column through two plates."""
     cases: list[LoadCaseInput]
     combinations: CombinationOptions = Field(default_factory=CombinationOptions)
 
@@ -594,7 +598,8 @@ class Project(_Input):
          "moment_connection": self._validate_moment,
          "splice": self._validate_splice,
          "angle_splice": self._validate_angle_splice,
-         "hss_splice": self._validate_hss_splice}[key]()
+         "hss_splice": self._validate_hss_splice,
+         "truss_support": self._validate_truss_support}[key]()
         return self
 
     # -- connection blocks ---------------------------------------------------------------
@@ -617,6 +622,10 @@ class Project(_Input):
     def require_angle_splice(self) -> AngleSpliceInput:
         """The ``angle_splice`` block; ``ValueError`` if the project holds another one."""
         return _required(self.angle_splice, "angle_splice")
+
+    def require_truss_support(self) -> TrussSupportInput:
+        """The ``truss_support`` block; ``ValueError`` if the project holds another one."""
+        return _required(self.truss_support, "truss_support")
 
     def require_hss_splice(self) -> HSSSpliceInput:
         """The ``hss_splice`` block; ``ValueError`` if the project holds another one."""
@@ -1111,6 +1120,59 @@ class Project(_Input):
             self.hss_splice_model()
         except ValueError as error:          # the engine's own consistency checks
             raise ValueError(f"hss_splice: {error}") from error
+
+    def _validate_truss_support(self) -> None:
+        from openconex.io.truss_project import column_grade, column_kind
+        sp = self.require_truss_support()
+        try:
+            kind = column_kind(sp.column)
+        except (LookupError, ValueError) as error:
+            raise ValueError(f"truss_support: {error}") from error
+        missing = sp.missing(kind == "hss")
+        if missing:
+            raise ValueError(f"truss support needs {', '.join(missing)}")
+        _check_dimensions(sp, "truss_support", positive=(
+            "diameter", "pitch", "gage", "width", "thickness", "top", "bottom", "truss_c",
+            "column_c", "plate_leg", "wall_leg", "weld", "weld_length", "weld_modulus",
+            "corner_weld_length", "area"))
+        names = [m.name for m in sp.members]
+        repeated = _repeated(names)
+        if repeated:
+            raise ValueError(f"duplicate truss member names: {repeated}")
+        for m in sp.members:
+            if m.section is not None:
+                try:
+                    aisc_shapes().get(m.section)["A"]
+                except LookupError as error:
+                    raise ValueError(f"truss member {m.name}: unknown section "
+                                     f"{m.section!r}") from error
+        library = self.material_library()
+        for grade in (sp.grade, column_grade(sp), *(m.grade for m in sp.members)):
+            if grade not in library:
+                raise ValueError(f"unknown material: {grade!r}")
+        if sp.electrode not in self.electrode_library():
+            raise ValueError(f"unknown electrode: {sp.electrode!r}")
+        if sp.bolt.grade not in self.bolt_library():
+            raise ValueError(f"unknown bolt grade: {sp.bolt.grade!r}")
+        cases = {c.name for c in self.cases}
+        seen = set()
+        for f in sp.member_forces:
+            if f.case not in cases:
+                raise ValueError(f"member_forces: unknown load case {f.case!r}")
+            if f.member not in names:
+                raise ValueError(f"member_forces: unknown member {f.member!r}")
+            if (f.case, f.member) in seen:
+                raise ValueError(f"member_forces: {f.member!r} repeated in case {f.case!r}")
+            seen.add((f.case, f.member))
+        if any(self.quantity(c.V, Kind.FORCE) or self.quantity(c.V_weak, Kind.FORCE) or
+               self.quantity(c.M_weak, Kind.MOMENT) for c in self.cases):
+            raise ValueError("truss supports take the column P and M in the load cases; "
+                             "the member forces go in member_forces")
+
+    def truss_model(self) -> TrussSupport:
+        """Engine model of the truss support (:class:`TrussSupport`)."""
+        from openconex.io.truss_project import truss_model
+        return truss_model(self)
 
     def hss_splice_model(self) -> HSSSplice:
         """Engine model of the HSS splice (:class:`HSSSplice`)."""

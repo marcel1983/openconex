@@ -39,12 +39,12 @@ from openconex.io.project import Project
 from openconex.kernel.bolts import SlipClass
 from openconex.units import Kind
 
-__all__ = ["HSSSpliceWindow"]
+__all__ = ["HSSSpliceWindow", "fields_for"]
 
 K = HSSSpliceKind
 L, T, F = Kind.LENGTH, Kind.THICKNESS, Kind.FORCE
 
-# (key, label, type): "L"/"T"/"F" quantity of that kind, "int:a:b" spin box, "bool"
+# (key, label, type): "L"/"T"/"F"/"A"/"M" quantity of that kind, "int:a:b" spin box, "bool"
 # check box, "text" free text, "float:a:b" decimal, "choice:a|b" combo box.
 STIFFENER_FIELDS = (
     ("thickness", "Espesor", "T"),
@@ -108,6 +108,7 @@ BLIND_FIELDS = (
     ("omega", "Ω", "float:1:5"),
     ("min_spacing", "Separación mínima (vacío: §J3.3)", "L"),
     ("min_edge", "Distancia mínima al borde (vacío: §J3.4)", "L"))
+QUANTITY_KINDS = {"L": L, "T": T, "F": F, "A": Kind.AREA, "M": Kind.MOMENT}
 CASE_COLUMNS = (("P", "P", F), ("V", "V", F), ("M", "M", Kind.MOMENT),
                 ("V_weak", "V débil", F), ("M_weak", "M débil", Kind.MOMENT),
                 ("T", "T", Kind.MOMENT))
@@ -167,8 +168,38 @@ class _Fields:
 
     def quantities(self) -> Iterator[tuple[QLineEdit, Kind]]:
         for widget, kind in self.widgets.values():
-            if isinstance(widget, QLineEdit) and kind in ("L", "T", "F"):
-                yield widget, {"L": L, "T": T, "F": F}[kind]
+            if isinstance(widget, QLineEdit) and kind in QUANTITY_KINDS:
+                yield widget, QUANTITY_KINDS[kind]
+
+
+def fields_for(group: QGroupBox, spec) -> _Fields:
+    """Widgets of ``spec`` (key, label, type) in a form layout on ``group``."""
+    form = QFormLayout(group)
+    widgets: dict[str, tuple[QWidget, str]] = {}
+    for key, label, kind in spec:
+        widget: QWidget
+        if kind == "bool":
+            widget = QCheckBox(label)
+            form.addRow(widget)
+        else:
+            if kind.startswith("int:"):
+                _, low, top = kind.split(":")
+                widget = QSpinBox()
+                widget.setRange(int(low), int(top))
+            elif kind.startswith("float:"):
+                _, low, top = kind.split(":")
+                widget = QDoubleSpinBox()
+                widget.setDecimals(2)
+                widget.setSingleStep(0.05)
+                widget.setRange(float(low), float(top))
+            elif kind.startswith("choice:"):
+                widget = QComboBox()
+                widget.addItems(kind.split(":", 1)[1].split("|"))
+            else:
+                widget = QLineEdit()
+            form.addRow(label, widget)
+        widgets[key] = (widget, kind)
+    return _Fields(form, widgets)
 
 
 class HSSSpliceWindow(ConnectionWindow):
@@ -187,32 +218,7 @@ class HSSSpliceWindow(ConnectionWindow):
                  lambda: self.new_project(HSS_SPLICE_RECT), "", "menu.file.new")]
 
     def _fields(self, group: QGroupBox, spec) -> _Fields:
-        form = QFormLayout(group)
-        widgets: dict[str, tuple[QWidget, str]] = {}
-        for key, label, kind in spec:
-            widget: QWidget
-            if kind == "bool":
-                widget = QCheckBox(label)
-                form.addRow(widget)
-            else:
-                if kind.startswith("int:"):
-                    _, low, top = kind.split(":")
-                    widget = QSpinBox()
-                    widget.setRange(int(low), int(top))
-                elif kind.startswith("float:"):
-                    _, low, top = kind.split(":")
-                    widget = QDoubleSpinBox()
-                    widget.setDecimals(2)
-                    widget.setSingleStep(0.05)
-                    widget.setRange(float(low), float(top))
-                elif kind.startswith("choice:"):
-                    widget = QComboBox()
-                    widget.addItems(kind.split(":", 1)[1].split("|"))
-                else:
-                    widget = QLineEdit()
-                form.addRow(label, widget)
-            widgets[key] = (widget, kind)
-        return _Fields(form, widgets)
+        return fields_for(group, spec)
 
     def _group(self, layout, title: str, spec, checkable: bool = False
                ) -> tuple[QGroupBox, _Fields]:

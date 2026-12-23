@@ -2051,6 +2051,14 @@ how = "Conexiones → Empalme de HSS."
 effect = "Abre una ventana independiente; no cambia el proyecto actual."
 
 [[base.ui]]
+key = "main.file.truss"
+label = "Conexiones → Apoyo de armadura"
+group = "Ribbon principal"
+what = "Abre la ventana de apoyos de armadura apernados al costado de una columna HSS rectangular o W."
+how = "Conexiones → Apoyo de armadura."
+effect = "Abre una ventana independiente; no cambia el proyecto actual."
+
+[[base.ui]]
 key = "main.file.import_csi"
 label = "Inicio → SAP2000 / ETABS"
 group = "Ribbon principal"

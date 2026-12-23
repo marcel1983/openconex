@@ -22,6 +22,11 @@ moment_of_inertia = "Momento de inercia"
 dimensionless = "Adimensional"
 
 [report]
+subtitle_truss = "Apoyo de armadura en columna"
+assumption_truss = "La armadura se suelda a una placa apernada a la columna. Las fuerzas de los extremos de las barras (N de tracción positiva, cortes, torsión y momentos en ejes de barra) se reducen al centroide del grupo de pernos. Los pernos toman las tracciones elásticas con el eje neutro por equilibrio (Manual AISC Parte 7, Caso II) más el momento fuera del plano repartido entre las columnas de pernos, y el corte y la torsión por el método elástico (§J3.6 a §J3.11, deslizamiento §J3.9 si corresponde). Cada placa alrededor de un perno trabaja como un mecanismo de líneas de fluencia entre atiezadores (o como T-stub de la Parte 9 sin ellos). Las barras se verifican en su extremo: soldaduras (elástico) y fluencia y rotura por tracción (§J4.1). Cargas del proyecto: P (compresión positiva) y M de la columna en la junta en los casos; las fuerzas de las barras en member_forces, combinadas con los mismos factores."
+assumption_truss_hss = "Columna HSS rectangular: la compresión de la zona de contacto y la tracción de los pernos llegan a ambas paredes laterales en el largo de apoyo más 5 t_p (§K2.3, §J10.2, §J10.3, Q_f de §K1.3). Cada atiezador lleva la tracción de un perno a una pared: soldaduras a la placa y a la pared, fluencia local (Ec. K1-1) y plastificación de la pared bajo la mitad traccionada de la soldadura (análisis racional, §J3.13). La placa de columna se suelda a las esquinas con soldaduras de bisel abocinado (Tabla J2.2) que toman V y H."
+assumption_truss_w = "Columna W: la placa de armadura se aperna al ala, que hace de placa de columna (T-stub de la Parte 9 con b hasta la cara del alma, aplastamiento y desgarro de los pernos en el ala); la compresión de la zona de contacto y la tracción de los pernos llegan al alma (§J10.2, §J10.3). Sin placas de continuidad ni zona de panel."
+assumption_truss_scope = "Se verifican el apoyo y los extremos de las barras; no se verifican la columna ni las barras como miembros. El panel de placa entre atiezadores usa un mecanismo de líneas de fluencia sin ejemplo publicado."
 subtitle_hss_splice = "Empalme de HSS"
 assumption_hss_splice = "Dos tubos (A abajo o a la izquierda, B arriba o a la derecha), que pueden ser de distinto tamaño, unidos extremo con extremo. Cargas del proyecto: P de compresión positiva (N = −P); V y M en el plano del peralte H; V_weak y M_weak en el del ancho B; T la torsión. La sección de cada tubo en la junta se verifica con §H1.1 y §H3.2 usando resistencias de sección (pandeo local, sin pandeo del miembro)."
 assumption_hss_splice_flange = "Bridas apernadas: las tracciones de los pernos salen del método elástico con las placas en contacto donde se aprietan (Manual AISC Parte 7, extendido a dos ejes); la compresión pasa por contacto. El efecto palanca sigue la Design Guide 24 (desarrollada para tracción axial; con momento se aplica al perno más cargado, fuera del rango validado). Corte y torsión van a los pernos por el método elástico. Las soldaduras tubo-placa toman la tensión elástica N/L + M c/I con el corte V/L y T r/J; con extremos fresados el tubo apoya en la placa y las soldaduras solo toman la tracción."
@@ -729,6 +734,10 @@ embedded_uplift_breakout = "Arrancamiento del concreto por levantamiento de la b
 embedded_uplift_pullout = "Extracción de la placa embebida por levantamiento"
 
 [input]
+column_plate = "Placa de columna"
+truss_plate = "Placa de armadura"
+truss_stiffeners = "Atiezadores (espesor; filete × largo en placa / en pared)"
+truss_member = "Barra"
 hss_splice_kind = "Configuración"
 tube_a = "Tubo A (inferior o izquierdo)"
 tube_b = "Tubo B (superior o derecho)"
@@ -891,6 +900,7 @@ doubler_plate = "Dobles placas del alma (espesor total)"
 weld_reinforcement = "Refuerzo de la soldadura CJP"
 
 [drawing]
+truss_plate_face = "CARA DE LA PLACA DE ARMADURA"
 section = "CORTE"
 plan = "PLANTA"
 elevation = "ELEVACIÓN"
@@ -1453,3 +1463,9 @@ column_butt_plate = "Empalme de columna con placa de tope"
 [splice.type]
 beam = "Empalme de viga con cubreplacas apernadas"
 column = "Empalme de columna con cubreplacas apernadas"
+
+[truss.role]
+top_chord = "cordón superior"
+bottom_chord = "cordón inferior"
+diagonal = "diagonal"
+vertical = "montante"

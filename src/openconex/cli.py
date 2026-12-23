@@ -165,6 +165,12 @@ def _hss_splice(args: argparse.Namespace) -> int:
     return 2 if project is None else _write_outputs(args, project)
 
 
+def _truss(args: argparse.Namespace) -> int:
+    """Check a truss support project and write the requested outputs."""
+    project = _load(args, "truss_support")
+    return 2 if project is None else _write_outputs(args, project)
+
+
 def _supports(args: argparse.Namespace) -> int:
     """List the supports, columns and governing reactions of a SAP2000 / ETABS export."""
     import math
@@ -401,6 +407,20 @@ def build_parser() -> argparse.ArgumentParser:
                        ("stl", "STL 3D model (needs openconex[3d])")):
         hss.add_argument(f"--{flag}", action="store_true", help=text)
     hss.set_defaults(func=_hss_splice)
+
+    tru = sub.add_parser("truss",
+                         help="check a truss support on a column project (.ocnx) and write "
+                              "outputs")
+    tru.add_argument("project", help="project file (.ocnx)")
+    tru.add_argument("-o", "--output", help="output path without extension")
+    tru.add_argument("--lang", choices=["es", "en"], help="report language")
+    tru.add_argument("--units", choices=sorted(PRESETS), help="unit system of the outputs")
+    for flag, text in (("html", "HTML report"), ("docx", "Word report"),
+                       ("pdf", "PDF report (needs openconex[pdf])"), ("dxf", "DXF drawing"),
+                       ("step", "STEP 3D model (needs openconex[3d])"),
+                       ("stl", "STL 3D model (needs openconex[3d])")):
+        tru.add_argument(f"--{flag}", action="store_true", help=text)
+    tru.set_defaults(func=_truss)
 
     sup = sub.add_parser("supports",
                          help="list supports and reactions exported from SAP2000 / ETABS (.xlsx)")

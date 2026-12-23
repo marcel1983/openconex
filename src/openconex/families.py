@@ -3,7 +3,7 @@
 """Registry of connection families.
 
 A family is one kind of project block (``base_plate``, ``shear_connection``,
-``moment_connection``, ``splice``, ``angle_splice``, ``hss_splice``) with
+``moment_connection``, ``splice``, ``angle_splice``, ``hss_splice``, ``truss_support``) with
 everything the program does with it: the command, the calculation report, the
 DXF drawing, the 3D parts, the batch label and the desktop window. The command,
 the report builder, the batch calculation, the exports and the GUI go through
@@ -217,6 +217,15 @@ FAMILIES: tuple[ConnectionFamily, ...] = (
         parts=_parts("hss_splice_model", "openconex.geometry3d.hss_splice:hss_splice_parts"),
         members=_hss_members,
         window="openconex.gui.hss_splice:HSSSpliceWindow"),
+    ConnectionFamily(
+        key="truss_support", command="truss", label="truss support",
+        name_es="el apoyo de armadura",
+        report="openconex.report.truss_support:build_truss_support_report",
+        dxf=_dxf("truss_model", "openconex.drawing.truss_support:write_truss_support_dxf",
+                 "openconex.drawing.truss_support:TrussDrawing"),
+        parts=_parts("truss_model", "openconex.geometry3d.truss_support:truss_support_parts"),
+        members=lambda project: project.require_truss_support().column,
+        window="openconex.gui.truss_support:TrussSupportWindow"),
 )
 """Every family, in the order of the commands and of the menus."""
 

@@ -22,6 +22,11 @@ moment_of_inertia = "Moment of inertia"
 dimensionless = "Dimensionless"
 
 [report]
+subtitle_truss = "Truss support on a column"
+assumption_truss = "The truss is welded to a plate bolted to the column. The member end forces (N positive in tension, shears, torsion and moments in member axes) are reduced to the bolt-group centroid. The bolts take the elastic tensions with the neutral axis from equilibrium (AISC Manual Part 7, Case II) plus the out-of-plane moment shared by the bolt columns, and the shear and torsion by the elastic method (§J3.6 to §J3.11, slip §J3.9 when given). Each plate around a bolt works as a yield-line mechanism between stiffeners (or as a Part 9 T-stub without them). The members are checked at their end: welds (elastic) and tensile yielding and rupture (§J4.1). Project loads: the column P (compression positive) and M at the joint in the load cases; the member forces in member_forces, combined with the same factors."
+assumption_truss_hss = "Rectangular HSS column: the compression of the contact zone and the bolt tension reach both sidewalls over the bearing length plus 5 t_p (§K2.3, §J10.2, §J10.3, Q_f from §K1.3). Each stiffener carries the tension of one bolt to a sidewall: welds to the plate and to the wall, local yielding (Eq. K1-1) and plastification of the wall under the tension half of the weld (rational analysis, §J3.13). The column plate is welded to the corners with flare-bevel groove welds (Table J2.2) that carry V and H."
+assumption_truss_w = "W column: the truss plate is bolted to the flange, which takes the place of the column plate (Part 9 T-stub with b to the face of the web, bearing and tearout of the bolts on the flange); the compression of the contact zone and the bolt tension reach the web (§J10.2, §J10.3). No continuity plates and no panel zone check."
+assumption_truss_scope = "The support and the member ends are checked; the column and the members are not checked as members. The plate panel between stiffeners uses a yield-line mechanism without a published example."
 subtitle_hss_splice = "HSS splice"
 assumption_hss_splice = "Two tubes (A below or left, B above or right), which may differ in size, joined end to end. Project loads: P positive in compression (N = −P); V and M in the plane of the depth H; V_weak and M_weak in the plane of the width B; T the torsion. The section of each tube at the joint is checked with §H1.1 and §H3.2 using cross-section strengths (local buckling, no member buckling)."
 assumption_hss_splice_flange = "Bolted end plates: the bolt tensions come from the elastic method with the plates in contact where they are pressed together (AISC Manual Part 7, extended to two axes); compression goes by contact. Prying follows Design Guide 24 (developed for axial tension; with moment it is applied to the most loaded bolt, beyond the validated range). Shear and torsion go to the bolts by the elastic method. The tube-to-plate welds take the elastic stress N/L + M c/I with the shear V/L and T r/J; with finished ends the tube bears on the plate and the welds take only the tension."
@@ -729,6 +734,10 @@ embedded_uplift_breakout = "Concrete breakout from uplift of the embedded base"
 embedded_uplift_pullout = "Pullout of the embedded base plate from uplift"
 
 [input]
+column_plate = "Column plate"
+truss_plate = "Truss plate"
+truss_stiffeners = "Stiffeners (thickness; fillet × length on plate / on wall)"
+truss_member = "Member"
 hss_splice_kind = "Configuration"
 tube_a = "Tube A (lower or left)"
 tube_b = "Tube B (upper or right)"
@@ -891,6 +900,7 @@ doubler_plate = "Web doubler plates (total thickness)"
 weld_reinforcement = "CJP weld reinforcement"
 
 [drawing]
+truss_plate_face = "TRUSS PLATE FACE"
 section = "SECTION"
 plan = "PLAN"
 elevation = "ELEVATION"
@@ -1453,3 +1463,9 @@ column_butt_plate = "Column splice with butt plate"
 [splice.type]
 beam = "Bolted beam splice with flange and web plates"
 column = "Bolted column splice with flange plates"
+
+[truss.role]
+top_chord = "top chord"
+bottom_chord = "bottom chord"
+diagonal = "diagonal"
+vertical = "vertical"
