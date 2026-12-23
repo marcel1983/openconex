@@ -41,6 +41,7 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any
 
+from openconex.connections.bracing.wbrace import side_width
 from openconex.connections.moment.fr_moment import (
     ColumnFace,
     FlangeDetail,
@@ -794,6 +795,8 @@ def _brace_width(brace: Brace) -> float:
     if sec.kind is BraceKind.HSS:
         # the gusset may be off the axis of the brace, next to its plate
         return sec.width if brace.lap is None else sec.width + 2 * brace.gusset.thickness
+    if sec.kind is BraceKind.W:
+        return side_width(brace)
     legs = 2 if sec.kind is BraceKind.DOUBLE_ANGLE else 1
     return legs * sec.width + brace.gusset.thickness
 
