@@ -276,7 +276,7 @@ Diferencias con los ejemplos: el Manual sísmico y la DG29 verifican el alma con
 
 El Manual usa F_y = 46 ksi en los HSS redondos; la prueba lo toma así. La longitud de los arriostres, 144 in, es la que da las dos compresiones del Manual, así que esos dos valores comprueban una sola longitud, no dos resultados independientes. No se encontró un ejemplo publicado de chevron OCBF ni de la Excepción (d) de §F2.3: se verifican con cálculos a mano.
 
-## Placa embebida en concreto (F10c)
+## Placa embebida en concreto (F10d)
 
 `tests/kernel/test_studs.py` y `tests/embedded_plate/`, solo datos numéricos, en kip e in. Las dos guías usan las ecuaciones del Capítulo 17 (entonces Apéndice D); de ACI 349.2R se comparan resistencias nominales porque sus φ son otros.
 
@@ -285,6 +285,7 @@ El Manual usa F_y = 46 ksi en los HSS redondos; la prueba lo toma así. La longi
 | ACI 349.2R-07, A2 y A3 (un perno) | V_sa = N_sa 12,74 y 19,96; arrancamiento a corte 15,62 y 25,19; N_cb 25,95; N_pn 29,44; N_sb 116,5 | 0,5 % |
 | ACI 349.2R-07, B1(b) y B2(a) (cuatro pernos) | N_cbg 61,7; fila de atrás con c_a1 = 23: A_Vc 1332 in², V_b 59,8, V_cbg 33,5; tracción del par con M = 70 kip-in: 15,2 contra 14,0 | 0,5 % a 1 %; tracción +9 % |
 | ACI 355.3R-11, 10 (placa de 24 × 24 con ocho pernos, V = 20, M = 360 kip-in) | φN_cbg 45,9; φV_cbg 33,2; pernos de arriba 6,02 contra 6,20; relaciones 0,58 y 0,58 contra 0,51 y 0,60; interacción 1,16 contra 1,12 | 1 % en resistencias |
+| ACI 355.3R-11, 12 (sísmico, seis pernos de 3/4 in a 8 in, h_ef = 14, cuatro a tracción con 8,18 cada uno) | φN_sa 86,2/4 por perno; 0,75 φN_cbg con φN_cbg 100,03; 0,75 φN_pn con φN_pn 105,3/4; el acero gobierna antes que el concreto, aquí con 1,2 N_sa de §17.10.5.3(a): 0,229 contra 0,237 | 0,5 % |
 | ACI 318, Fig. R17.7.2.1.2 | c_a1' 5,33 in, A_Vc 168 in², A_Vco 128 in² | 0,2 % |
 | Ensayos de Smithaniuk (2022), Universidad de Alberta: cuatro pernos de 16 mm a 150 mm del borde, V a 65 mm de la placa | Los seis ensayos con rotura del concreto (254 a 287 kN) dan 1,51 a 1,71 veces la resistencia nominal calculada, 168 kN sin φ y con concreto no fisurado; el modo previsto, corte hacia el borde, es el observado | ensayo/cálculo entre 1,45 y 1,75 |
 
