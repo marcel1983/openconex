@@ -746,6 +746,58 @@ Fuera de un límite de aplicación las resistencias no valen y el nudo no cumple
 
 **Interpretaciones del programa.** El momento de la excentricidad no entra en Q_f mientras e/H esté dentro de los límites de una K (Guía §9.2); si el nudo actúa como dos Y, entra la mitad a cada lado. Q_f usa toda la fuerza del cordón en todas las partes de la diagonal (la Guía, en el ejemplo 9.5, separa la de cada parte). Dos diagonales que empujan o tiran a la vez en la misma cara se verifican por separado y juntas, con la huella combinada (Guía, ejemplo 9.3); en cordón redondo se suman las utilizaciones. Con 0,85 < β < 1 la plastificación se interpola hasta la fluencia de las paredes (CIDECT DG3) y también se verifican las paredes. Si una diagonal trabaja como K y como Y o X, o si hay traslape, la soldadura usa la menor longitud efectiva. La Ec. 10-3 con diagonales inclinadas puede dar menos que las dos paredes en el plano, que son efectivas: esa es la resistencia mínima. La diagonal que se traslapa no puede ser más ancha que la otra, aunque la tabla no lo escribe. Una soldadura de diagonal redonda con momento debe desarrollar la pared.
 
+## Nudos de armadura con cartela (`connections/truss/gusset_joint.py`)
+
+Una, dos o tres barras que llegan a una cartela unida a un cordón continuo: nudos en K, N, KT y T. Solo en el motor (`GussetJoint`, `check_gusset_joint`, `check_gusset_joint_envelope`, `gusset_joint_detailing`, `edge_forces`, `chord_right`); no hay bloque en el proyecto `.ocnx`.
+
+**Barras** (`JointMember`, a la izquierda, a la derecha y perpendicular al cordón en el medio). Cada una se da como un arriostre: L o 2L empernados o soldados, y HSS ranurado y soldado o con placa empernada. El ala de los ángulos unida a la cartela es la larga y su punta queda del lado del cordón.
+
+**Cordón.** `AngleChord`: dos ángulos con la cartela entre las alas verticales, con filetes en las puntas (y en los talones) o con pernos. `TeeChord`: T con la cartela soldada a tope al borde del alma, con CJP o PJP. `HSSChord`: tubo rectangular con la cartela soldada con filetes al centro de una cara, o pasante (`through`).
+
+**Fuerzas.** La cartela entrega al cordón la resultante de las barras y no la fuerza que el cordón ya lleva: N = Σ P sen γ, V = Σ ± P cos γ y el momento M en el borde de la cartela, que está en la punta de las alas, en el borde del alma o en la cara del tubo. El otro lado del cordón sale por equilibrio, con la carga aplicada en el nudo (`load_normal`, `load_axial`). Cada barra tira por su centroide: si los ejes no se cruzan en un punto (`offset`, `work_point`) o los pernos no están en el centroide del ángulo, el momento que resulta entra en la cartela, en su unión y, por mitades, en el cordón a cada lado del nudo. En el grupo de pernos o de filetes de la propia barra no se cuenta (§J1.7).
+
+**Plano parcial de corte.** En una cartela compacta, la zona junto a una diagonal comprimida puede fluir por corte a lo largo del cordón o de la barra vecina antes de que pandee la sección de Whitmore. Lo estudió el proyecto NCHRP 12-84 en cartelas de puentes; no está con ese nombre en AISC 360-22. Se toma el plano que forma el menor ángulo θ con la diagonal (si son iguales, el menos resistente): a lo largo del cordón, desde el extremo de la cartela hasta la sección entre las barras, o esa sección. P_n = 0,60 F_y L t/cos θ, con φ = 0,90 y Ω = 1,67, los de compresión: es una interpretación del programa, porque el informe usa otros factores. Cuenta en el veredicto.
+
+Los resultados llevan el id `gusset_joint.<barra>.<clave>` en cada barra (`gusset_joint.right.whitmore_yield`), `gusset_joint.<barra>_<barra>.<clave>` en la sección entre dos barras, `gusset_joint.chord_left.<clave>` y `gusset_joint.chord_right.<clave>` en la sección del cordón y `gusset_joint.<clave>` en lo demás. Las verificaciones del extremo de cada barra son las de los arriostres, con el título de una barra.
+
+| id | Verificación | Cláusula |
+|---|---|---|
+| `gusset_joint.member_yield`, `gusset_joint.member_rupture` | Extremo de la barra: fluencia, y rotura con el rezago de corte (casos 2, 4, 5 y 8) | §D2, §D3, Tabla D3.1 |
+| `gusset_joint.brace_weld`, `gusset_joint.hss_wall_shear`, `gusset_joint.angle_base_metal` | Filetes de la barra a la cartela y metal base del tubo o de los ángulos | §J2.4, §J4.2(b) |
+| `gusset_joint.gusset_shear_yield`, `gusset_joint.gusset_shear_rupture` | Corte de la cartela junto a los filetes de la barra | §J4.2 |
+| `gusset_joint.weld_min_size`, `gusset_joint.weld_max_size`, `gusset_joint.weld_min_length` | Filetes de la barra: tamaño y longitud | §J2.2b |
+| `gusset_joint.bolts_angle`, `gusset_joint.bolts_gusset`, `gusset_joint.bolts_lap` | Pernos de la barra: corte, aplastamiento y desgarre en los ángulos, en la cartela y en la placa del HSS | §J3.7, §J3.11 |
+| `gusset_joint.angle_block_shear`, `gusset_joint.lap_block_shear`, `gusset_joint.gusset_block_shear` | Bloque de corte de los ángulos, de la placa del HSS y de la cartela | §J4.3 |
+| `gusset_joint.lap_shear_yield`, `gusset_joint.lap_shear_rupture`, `gusset_joint.lap_yield`, `gusset_joint.lap_rupture` | Placa del HSS: corte junto a la ranura y tracción | §J4.1, §J4.2 |
+| `gusset_joint.lap_eccentric`, `gusset_joint.gusset_eccentric` | HSS con placa, en compresión: flexión por la excentricidad del traslapo | §H1.1, §J4.4; ASI Tech Note TN003 |
+| `gusset_joint.bolt_min_spacing`, `gusset_joint.bolt_max_spacing`, `gusset_joint.bolt_min_edge`, `gusset_joint.bolt_max_edge`, `gusset_joint.bolt_gage_min_spacing`, `gusset_joint.bolt_gage_max_spacing`, `gusset_joint.gusset_bolt_min_edge` | Pernos de la barra: separación y distancias al borde | §J3.3 a §J3.5 |
+| `gusset_joint.whitmore_yield`, `gusset_joint.whitmore_rupture` | Cartela en la sección de Whitmore; en los ángulos soldados, 30° desde el inicio de cada filete | §J4.1; Manual Parte 9 |
+| `gusset_joint.whitmore_buckling` | Pandeo de la cartela bajo una barra comprimida, K = 0,65 (editable) y la mayor entre la longitud sobre el eje y el promedio de Thornton | §J4.4; Manual Parte 9; DG29 Apéndice C |
+| `gusset_joint.partial_shear` | Plano parcial de corte junto a una diagonal comprimida | NCHRP 12-84; §J4.2(a) |
+| `gusset_joint.gusset_chord_edge` | Cartela a lo largo del cordón con N, V y M: M/M_p + (N/N_p)² + (V/V_p)⁴ ≤ 1 | Manual Ec. 9-1 |
+| `gusset_joint.gusset_chord_rupture` | Cartela empernada al cordón: rotura por corte en la fila de pernos con √(V² + (N + 4M/L)²) | §J4.2(b) |
+| `gusset_joint.gusset_middle` | Sección vertical de la cartela entre cada dos barras, con N, V y M del equilibrio | Manual Ec. 9-1; DG29 Fig. 4-5 a 4-7 |
+| `gusset_joint.gusset_free_edge` | Pandeo del borde libre entre dos barras | DG29 Apéndice C.4 |
+| `gusset_joint.chord_weld` | Unión soldada al cordón. 2L y PJP de la T: grupo de filetes por el método elástico, sin aumento direccional. HSS: el mayor entre el máximo y 1,25 veces el promedio | §J2.4; Manual Partes 8 y 13 |
+| `gusset_joint.chord_base_metal` | Cordón 2L soldado: rotura del ala del ángulo o de media cartela junto al filete más cargado | §J4.2(b) |
+| `gusset_joint.chord_bolts` | Cordón 2L empernado: perno más cargado (método elástico) contra el menor entre corte doble, aplastamiento y desgarre con la menor distancia libre | §J3.7, §J3.11; Manual Parte 7 |
+| `gusset_joint.chord_weld_min_size`, `gusset_joint.chord_weld_max_size`, `gusset_joint.chord_weld_min_length`, `gusset_joint.chord_weld_fit` | Soldadura al cordón: tamaño y longitud; cabe en la cartela (PJP: garganta hasta el espesor más delgado) | §J2.1a, §J2.2b |
+| `gusset_joint.chord_bolt_min_spacing`, `gusset_joint.chord_bolt_max_spacing`, `gusset_joint.chord_bolt_min_edge`, `gusset_joint.chord_bolt_max_edge`, `gusset_joint.chord_bolt_gage_min_spacing`, `gusset_joint.chord_bolt_gage_max_spacing` | Pernos del cordón: separación y distancias al borde | §J3.3 a §J3.5 |
+| `gusset_joint.chord_stem_edge` | Cordón T: el alma junto a la cartela con N, V y M | Manual Ec. 9-1 |
+| `gusset_joint.chord_wall_shear` | Cordón HSS: corte de la pared a los dos lados de la cartela con la mayor fuerza por longitud | §J4.2 |
+| `gusset_joint.chord_plastification` | Cordón HSS: plastificación de la cara por N, F_y t² [2(l_b/B)/(1 − β) + 4/√(1 − β)] Q_f, con β = t_p/B; el doble con cartela pasante | DG24 Tabla 8-2 (estados 7 y 10), Ec. K1-3 |
+| `gusset_joint.chord_plastification_ip` | Cordón HSS: plastificación de la cara por M en el plano; la cartela pasante no la aumenta, porque la Guía no da ese valor | DG24 Tabla 8-2, Ec. 2-6 |
+| `gusset_joint.chord_face` | Cordón HSS: suma de las dos utilizaciones de la cara | DG24 Tabla 8-2 (interacción lineal) |
+| `gusset_joint.chord_section` | Sección del cordón a cada lado del nudo con N y M, sin pandeo de la barra. En 2L y T, momento de fluencia con el borde del lado de la cartela en compresión y ancho efectivo en compresión | §H1.1, §E7, §F7, §F9, §F10 |
+| `gusset_joint.chord_shear` | Corte del cordón. En T y HSS se suma el corte local 2M/L que deja el momento de la cartela | §G3, §G4; Manual Parte 13 |
+| `gusset_joint.chord_rupture` | Cordón 2L empernado: sección neta con la fuerza que pasa de largo más la que entra por las alas verticales, esta última entre U | §D2(b), Tabla D3.1 |
+| `gusset_joint.limit_chord_slenderness`, `gusset_joint.limit_material` | Cordón HSS: B/t ≤ 40, F_y ≤ 52 ksi y F_y/F_u ≤ 0,8 (se acepta el A500) | DG24 Tabla 8-2A |
+| `gusset_joint.chord_end_distance` | Cordón HSS: distancia de la cartela al extremo abierto, B√(1 − β) | Ec. K1-7 |
+| `gusset_joint.joint_inside`, `gusset_joint.clearance`, `gusset_joint.clearance_members`, `gusset_joint.tube_clearance`, `gusset_joint.lap_width` | La unión queda dentro de la cartela y las barras se separan al menos 10 mm del cordón y entre sí; geometría del HSS con placa | geometría |
+| `gusset_joint.connector_spacing` | Barra 2L: a/r_i de los conectores entre los ángulos hasta ¾ de L_c/r, si se dan la separación y la longitud | §E6.2 |
+
+El corte 2M/L se compara con el cordón solo, sin contar la cartela que lo acompaña: es lo que el Manual hace con el alma de una viga y queda del lado de la seguridad. Alargar la cartela lo reduce. Se revisa solo la zona del nudo: el pandeo de las barras y del cordón sale del modelo de la armadura.
+
 ## Columna sobre viga (`connections/column_on_beam/support.py`)
 
 Columna W o HSS (rectangular, cuadrada o redonda) apoyada sobre el ala superior de una viga W. Solo en el motor (`ColumnOnBeam`, `check_column_on_beam`, `check_column_on_beam_envelope`, `detailing_checks`); se usa desde OpenFEMConex y todavía no tiene bloque en el proyecto `.ocnx`. Configuraciones: A-1 columna soldada a una placa base apernada al ala, A-2 la misma con rigidizadores de apoyo a ambos lados del alma (`BearingStiffeners`, un par bajo cada cara de la columna que cruza la viga o un par bajo el eje), A-3 columna soldada directamente al ala, A-4 viga entre una columna arriba y otra abajo (`through=True`, mismo detalle en las dos alas, columna inferior opcional `lower_column`). La columna puede girar 90° (`ColumnSection.web_along_beam`) y quedar desplazada del alma (`eccentricity`). Ejes: x a lo largo de la viga, y transversal, z hacia arriba; las fuerzas de la columna (`ColumnBaseForces`: N en tracción positiva, V_x, V_y, M_x alrededor del eje de la viga, M_y en el plano de la viga, T) se dan en la cara superior de la placa y se trasladan a la cara de contacto. La columna inclinada es una fase posterior.
@@ -824,11 +876,12 @@ Los resultados llevan el id `bracing.upper.<clave>` o `bracing.lower.<clave>`, `
 | `id` | Verificación | Norma |
 |---|---|---|
 | `bracing.member_yield` | Fluencia del arriostre, F_y A_g | §J4.1(a), §D2(a) |
-| `bracing.member_rupture` | Rotura del arriostre, F_u U A_n. HSS ranurado: A_n = A_g − 2t(t_g + holgura) y U del caso 5 de la Tabla D3.1; ángulos: el mayor entre 1 − x̄/l y el caso 8; con placas de refuerzo, U = 1 − x̄/l con el x̄ del conjunto (en un HSS redondo con barras también, y no la fórmula del caso 5) | §D2(b), §D3, Tabla D3.1 |
-| `bracing.brace_weld` | Cuatro filetes (HSS ranurado) a lo largo del arriostre | §J2.4 |
+| `bracing.member_rupture` | Rotura del arriostre, F_u U A_n. HSS ranurado: A_n = A_g − 2t(t_g + holgura) y U del caso 5 de la Tabla D3.1; ángulos empernados: el mayor entre 1 − x̄/l y el caso 8; ángulos soldados (`Brace.fillets`): caso 4, 3l²/(3l² + b²)(1 − x̄/l) con l el promedio de los filetes del talón y de la punta, o caso 2 si hay también filete transversal; con placas de refuerzo, U = 1 − x̄/l con el x̄ del conjunto (en un HSS redondo con barras también, y no la fórmula del caso 5) | §D2(b), §D3, Tabla D3.1 |
+| `bracing.brace_weld` | Cuatro filetes (HSS ranurado) a lo largo del arriostre, o los de los ángulos soldados: máx(R_l + R_t, 0,85R_l + 1,5R_t). No se cuenta la excentricidad entre los filetes y el centroide de los ángulos (§J1.7, carga estática) | §J2.4 |
+| `bracing.angle_base_metal` | Ángulos soldados: rotura por corte de las alas junto a los filetes del talón y de la punta, con su parte de la fuerza por longitud | §J4.2(b) |
 | `bracing.hss_wall_shear` | Rotura por corte de las paredes del HSS junto a los filetes, 0,6 F_u 4 t l | §J4.2(b) |
-| `bracing.gusset_shear_yield`, `bracing.gusset_shear_rupture` | Fluencia y rotura por corte de la cartela junto a los filetes, dos planos | §J4.2 |
-| `bracing.weld_min_size`, `bracing.weld_min_length` | Filetes del arriostre: tamaño y longitud mínimos | §J2.2b |
+| `bracing.gusset_shear_yield`, `bracing.gusset_shear_rupture` | Fluencia y rotura por corte de la cartela junto a los filetes, dos planos (en ángulos soldados, uno en el talón y otro en la punta) | §J4.2 |
+| `bracing.weld_min_size`, `bracing.weld_max_size`, `bracing.weld_min_length` | Filetes del arriostre: tamaño y longitud mínimos y, en los ángulos, tamaño máximo | §J2.2b |
 | `bracing.bolts_angle`, `bracing.bolts_gusset` | Ángulos: corte, aplastamiento y desgarre de los pernos en el arriostre y en la cartela, con la distancia real al contorno de la cartela | §J3.7, §J3.11 |
 | `bracing.bolts_lap` | HSS con placa: los mismos estados de los pernos, en corte simple, en la placa (`bolts_gusset` en la cartela) | §J3.7, §J3.11 |
 | `bracing.lap_shear_yield`, `bracing.lap_shear_rupture` | HSS con placa: corte de la placa junto a los filetes de la ranura, dos planos | §J4.2 |

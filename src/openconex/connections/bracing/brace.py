@@ -16,7 +16,8 @@ in AISC Manual Part 13.
 Checks:
 
 * brace end: tension yielding (§D2), rupture of the net section with the shear lag factor
-  of Table D3.1 (slotted HSS, Case 5; angles, Cases 2 and 8), the brace-to-gusset welds
+  of Table D3.1 (slotted HSS, Case 5; bolted angles, Cases 2 and 8; welded angles, Cases
+  2 and 4), the brace-to-gusset welds
   (§J2) or bolts (§J3.7, §J3.11) and block shear of the angles (§J4.3);
 * plate of a bolted HSS: shear along its welds (§J4.2), yielding, rupture and block shear
   (§J4.1, §J4.3), bolts in single shear and, in compression, the bending of the plate and
@@ -66,7 +67,7 @@ if TYPE_CHECKING:
     from openconex.connections.bracing.wbrace import WEnd
 
 __all__ = [
-    "Brace", "BraceBolts", "BraceKind", "BraceSection", "Frame", "Gusset", "Joint",
+    "AngleWelds", "Brace", "BraceBolts", "BraceKind", "BraceSection", "Frame", "Gusset", "Joint",
     "LapPlate", "Reinforcement", "ReinforcementLayout", "axis_length", "bolt_strength",
     "brace_outline",
     "check_brace_end",
@@ -93,9 +94,9 @@ class BraceKind(StrEnum):
     """Rectangular or round HSS (or pipe) slotted and welded, over the gusset or over a
     plate that is bolted to one side of the gusset (:class:`LapPlate`)."""
     ANGLE = "angle"
-    """Single angle bolted to one side of the gusset by its long leg."""
+    """Single angle bolted or welded to one side of the gusset by its long leg."""
     DOUBLE_ANGLE = "double_angle"
-    """Two angles back to back, the gusset between them, bolted."""
+    """Two angles back to back, the gusset between them, bolted or welded."""
     W = "w"
     """W shape with its web in the plane of the gusset, joined by tees or angles
     (:class:`.wbrace.WEnd`)."""
@@ -121,6 +122,8 @@ class BraceSection:
     """Angle: connected (long) leg."""
     xbar: float = 0.0
     """Angle: distance from the back of the connected leg to the centroid."""
+    ybar: float = 0.0
+    """Angle: distance from the heel to the centroid, along the connected leg."""
     r: float = 0.0
     """Least radius of gyration: HSS and W, min(r_x, r_y); one angle, r_z."""
     i_long: float = 0.0
@@ -168,7 +171,8 @@ def section_of(label: str, kind: BraceKind | str) -> BraceSection:
     xbar, i_long, i_short = p["x"], p["Iy"], p["Ix"]
     n = 2 if kind is BraceKind.DOUBLE_ANGLE else 1
     return BraceSection(s.label, kind, n * p["A"], p["t"], width=min(p["d"], p["b"]),
-                        leg=long_leg, xbar=xbar, r=p["rz"], i_long=i_long, i_short=i_short)
+                        leg=long_leg, xbar=xbar, ybar=p["y"], r=p["rz"], i_long=i_long,
+                        i_short=i_short)
 
 
 @dataclass(frozen=True)
@@ -187,6 +191,27 @@ class BraceBolts:
     leg."""
     end: float = 40.0
     """From the bolt nearest the work point to the end of the angle or plate."""
+
+
+@dataclass(frozen=True)
+class AngleWelds:
+    """Fillets of an angle brace to the gusset, the same on each angle: along the heel and
+    along the toe of the connected leg, from the end of the angle, and across that end when
+    ``end``. Their size is :attr:`Brace.weld`."""
+
+    heel: float
+    """Length of the fillet along the heel."""
+    toe: float
+    """Length of the fillet along the toe of the leg."""
+    end: bool = False
+    """A transverse fillet across the end of the leg too."""
+    axis: float = 0.0
+    """From the heel to the axis of the brace; 0: the centroid of the angle."""
+
+    @property
+    def mean(self) -> float:
+        """l of Table D3.1, Case 4: the average of the two longitudinal fillets."""
+        return (self.heel + self.toe) / 2
 
 
 @dataclass(frozen=True)
@@ -281,7 +306,7 @@ class Brace:
     """From the work point to the end of the brace, along its axis."""
     grade: str = "ASTM A500 Gr. C (rectangular)"
     weld: float = 8.0
-    """HSS: fillet size of the four welds to the gusset."""
+    """HSS and welded angles: size of the fillets to the gusset."""
     weld_length: float = 200.0
     """HSS: length of each weld along the slot."""
     slot_gap: float = 3.0
@@ -301,6 +326,8 @@ class Brace:
     """HSS: plate in the slot, bolted to the gusset; ``tip`` is the end of the plate."""
     w_end: WEnd | None = None
     """W: the parts that join it to the gusset; ``tip`` is the end of those parts."""
+    fillets: AngleWelds | None = None
+    """Angles welded to the gusset instead of bolted."""
 
     def __post_init__(self) -> None:
         if (self.section.kind is BraceKind.W) != (self.w_end is not None):
@@ -318,11 +345,23 @@ class Brace:
         elif self.section.kind is not BraceKind.HSS:
             if self.lap is not None:
                 raise ValueError("only an HSS brace has a plate in its slot")
-            if self.bolts is None:
-                raise ValueError("an angle brace needs its bolts")
+            if (self.bolts is None) == (self.fillets is None):
+                raise ValueError("an angle brace needs its bolts or its welds, not both")
+            if self.fillets is not None:
+                if min(self.fillets.heel, self.fillets.toe, self.weld) <= 0:
+                    raise ValueError("a welded angle needs a fillet along its heel and "
+                                     "another along its toe")
+                if self.reinforcement is not None:
+                    raise ValueError("the reinforcing plates of angles go with bolts")
         elif (self.lap is None) != (self.bolts is None):
             raise ValueError("an HSS brace is bolted through the plate in its slot: give "
                              "both the plate and the bolts, or neither")
+        if self.fillets is not None and self.section.kind not in (
+                BraceKind.ANGLE, BraceKind.DOUBLE_ANGLE):
+            raise ValueError("only angle braces have fillets along their heel and toe")
+        self._check_angle()
+
+    def _check_angle(self) -> None:
         if not 0.0 < self.angle < 90.0:
             raise ValueError("the brace angle must be between 0 and 90 degrees")
 
@@ -344,7 +383,10 @@ class Brace:
 
     @property
     def axis_heel(self) -> float:
-        """Angle: from the heel to the axis of the brace, the middle of the gage lines."""
+        """Angle: from the heel to the axis of the brace: the middle of the gage lines or,
+        welded, the centroid unless another is given."""
+        if self.fillets is not None:
+            return self.fillets.axis or self.section.ybar
         b = self.bolt_group
         return self.heel + (b.lines - 1) * b.gage / 2
 
@@ -369,7 +411,8 @@ class Brace:
 
     @property
     def reduced_section(self) -> float:
-        """Reduced section, from the work point: end of the slot or farthest bolt."""
+        """Reduced section, from the work point: end of the slot, farthest bolt or end of
+        the longest fillet of welded angles."""
         if self.w_end is not None:
             from openconex.connections.bracing import wbrace
 
@@ -521,7 +564,7 @@ class Joint:
     """Half width of the region of the gusset covered by the joint."""
     strips: tuple[tuple[float, float], ...] = ()
     """Parts of the Whitmore section, across the brace, of a joint made of several groups of
-    bolts; empty: one that spreads from ``width0``."""
+    bolts or that is not centred on the axis; empty: one that spreads from ``width0``."""
 
 
 def joint_of(brace: Brace) -> Joint:
@@ -532,6 +575,11 @@ def joint_of(brace: Brace) -> Joint:
         return wbrace.w_joint(brace)
     if brace.slotted:
         return Joint(brace.tip + brace.weld_length, brace.tip, sec.height, sec.height / 2)
+    if brace.fillets is not None:
+        w, heel = brace.fillets, brace.axis_heel
+        toe = sec.leg - heel
+        return Joint(brace.tip + max(w.heel, w.toe), brace.tip, sec.leg, max(heel, toe),
+                     ((-heel - w.heel * TAN30, toe + w.toe * TAN30),))
     b = brace.bolt_group
     s1 = brace.tip + b.end
     spread = (b.lines - 1) * b.gage
@@ -583,13 +631,14 @@ def whitmore(brace: Brace, ec: float) -> tuple[float, float, float, float]:
     lw = j.width0 + 2 * (j.s_start - j.s_end) * TAN30
     if j.strips:
         lw = sum(hi - lo for lo, hi in j.strips)
-    reach = j.strips[-1][1] if j.strips else lw / 2
+    reach_up = j.strips[-1][1] if j.strips else lw / 2
+    reach_down = -j.strips[0][0] if j.strips else lw / 2
     c = f.at(j.s_end)
     if not _inside(poly, c):
         # the brace reaches the plate or the column: flagged by the detail checks
         return lw, 0.0, 0.0, 0.0
-    up = min(_exit(poly, c, f.n), reach)
-    down = min(_exit(poly, c, (-f.n[0], -f.n[1])), reach)
+    up = min(_exit(poly, c, f.n), reach_up)
+    down = min(_exit(poly, c, (-f.n[0], -f.n[1])), reach_down)
     back = (-f.e[0], -f.e[1])
     lengths = [_exit(poly, f.at(j.s_end, t), back) for t in (0.0, up, -down)]
     inside = up + down
@@ -703,6 +752,14 @@ def _hss_shear_lag(brace: Brace, tg: float) -> tuple[float, float]:
     return 1 - xbar / lj, xbar
 
 
+def _angle_weld_lag(brace: Brace) -> float:
+    """U of a welded angle: Table D3.1, Case 4 with longitudinal fillets only and Case 2
+    with a transverse one too."""
+    w, sec = required(brace.fillets, "fillets"), brace.section
+    U = max(1 - sec.xbar / w.mean, 0.0)
+    return U if w.end else 3 * w.mean**2 / (3 * w.mean**2 + sec.leg**2) * U
+
+
 def _net_brace(brace: Brace) -> tuple[float, float, float, float]:
     """(A_n, U, x̄, l) of the brace alone at its reduced section (B4.3b, D3). A W shape has
     no plates that need x̄ and l: 0."""
@@ -716,6 +773,9 @@ def _net_brace(brace: Brace) -> tuple[float, float, float, float]:
         an = sec.area - 2 * sec.t * (brace.slot_plate + brace.slot_gap)
         U, xbar = _hss_shear_lag(brace, brace.slot_plate)
         return an, U, xbar, brace.weld_length
+    if brace.fillets is not None:
+        lj = brace.fillets.mean
+        return sec.area, _angle_weld_lag(brace), sec.xbar, lj
     b = brace.bolt_group
     n_ang = 2 if sec.kind is BraceKind.DOUBLE_ANGLE else 1
     an = sec.area - n_ang * b.lines * (b.bolt.hole_dimensions[0] + SIXTEENTH) * sec.t
@@ -998,6 +1058,8 @@ def _member_checks(brace: Brace, P: float, method: Method, combo: str,
         if brace.lap is not None:
             out += _lap_checks(brace, brace.lap, P, method, combo, library, ec, on_axis)
         return out
+    if brace.fillets is not None:
+        return out + _angle_weld_checks(brace, brace.fillets, P, method, combo, st, gs)
     # bolted angles
     b = brace.bolt_group
     n_ang = 2 if sec.kind is BraceKind.DOUBLE_ANGLE else 1
@@ -1041,6 +1103,49 @@ def _member_checks(brace: Brace, P: float, method: Method, combo: str,
     out.extend(_rename(r, pre + "gusset_bolt_" + r.id.split(".")[-1])
                for r in kb.bolt_spacing_checks(b.bolt, None, min(edge_g, g.side), g.thickness)
                if r.id == "bolt.min_edge")
+    return out
+
+
+def _angle_weld_checks(brace: Brace, w: AngleWelds, P: float, method: Method, combo: str,
+                       st: SteelGrade, gs: SteelGrade) -> list[CheckResult]:
+    """Angles welded to the gusset: rupture with shear lag, fillets and the base metal of
+    the legs and of the gusset along the longitudinal fillets.
+
+    The fillets are taken as concentric: §J1.7 does not ask to balance the end welds of
+    single and double angles under static loads."""
+    sec, pre = brace.section, f"{brace.prefix}."
+    n_ang = 2 if sec.kind is BraceKind.DOUBLE_ANGLE else 1
+    clause = f"{SPEC} §D3, Table D3.1 Case {2 if w.end else 4}"
+    c = Calc(method, combo)
+    c.step("l", r"\frac{l_1 + l_2}{2}", w.mean, Kind.LENGTH, clause,
+           l_1=(w.heel, Kind.LENGTH), l_2=(w.toe, Kind.LENGTH))
+    U = c.step("U", r"1 - \bar{x}/l" if w.end else
+               r"\frac{3 l^2}{3 l^2 + b^2}\left(1 - \frac{\bar{x}}{l}\right)",
+               _angle_weld_lag(brace), clause=clause, x=(sec.xbar, Kind.LENGTH),
+               b=(sec.leg, Kind.LENGTH))
+    ae = c.step("A_e", "U A_g", U * sec.area, Kind.AREA, clause, A_g=(sec.area, Kind.AREA))
+    rn = c.step("R_n", "F_u A_e", st.Fu * ae, Kind.FORCE, f"{SPEC} Eq. D2-2")
+    out = [c.result(pre + "member_rupture", clause, max(P, 0.0),
+                    c.available(rn, TENSION_RUPTURE, Kind.FORCE, clause), Kind.FORCE)]
+    lengths = [kw.fillet_effective_length(brace.weld, x, True) for x in (w.heel, w.toe)]
+    across = sec.leg if w.end else 0.0
+    out.append(_rename(kw.fillet_weld_group_concentric(
+        brace.weld, ELECTRODES[brace.electrode].FEXX, n_ang * sum(lengths), n_ang * across,
+        abs(P), method, combo), pre + "brace_weld"))
+    # base metal along the longitudinal fillets, with their part of the force by length; the
+    # transverse fillet is stiffer and takes more, so this part is on the safe side
+    along = w.heel + w.toe
+    share = abs(P) * along / (along + across)
+    out.append(_rename(ke.shear_rupture(n_ang * sec.t * along, st.Fu, share, method, combo),
+                       pre + "angle_base_metal"))
+    tg = brace.gusset.thickness
+    out.append(_rename(ke.shear_yielding(tg * along, gs.Fy, share, method, combo),
+                       pre + "gusset_shear_yield"))
+    out.append(_rename(ke.shear_rupture(tg * along, gs.Fu, share, method, combo),
+                       pre + "gusset_shear_rupture"))
+    out.extend(_rename(r, pre + "weld_" + r.id.split(".")[-1])
+               for r in kw.fillet_size_checks(brace.weld, min(w.heel, w.toe), min(sec.t, tg),
+                                              sec.t))
     return out
 
 
@@ -1268,6 +1373,11 @@ def check_brace_end(brace: Brace, P: float, ec: float, column_face: float | None
         L = brace.weld_length
         agv = 2 * L * g.thickness
         out.append(_rename(ke.block_shear(agv, agv, brace.section.height * g.thickness, gs.Fy,
+                                          gs.Fu, max(P, 0.0), method, 1.0, combo),
+                           pre + "gusset_block_shear"))
+    elif brace.fillets is not None:
+        agv = (brace.fillets.heel + brace.fillets.toe) * g.thickness
+        out.append(_rename(ke.block_shear(agv, agv, brace.section.leg * g.thickness, gs.Fy,
                                           gs.Fu, max(P, 0.0), method, 1.0, combo),
                            pre + "gusset_block_shear"))
     elif brace.w_end is None and brace.bolt_group.lines >= 2:
