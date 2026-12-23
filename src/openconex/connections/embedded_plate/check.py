@@ -55,9 +55,21 @@ from openconex.units import Kind, to_internal
 from .plate import Attachment, Distribution, EmbeddedPlate, stud_shear, stud_tension
 
 __all__ = [
-    "ConcreteMember", "EmbeddedConnection", "MemberBars", "MemberKind", "ShearHairpins",
-    "TensionBars", "check_anchorage", "check_embedded_envelope", "check_embedded_plate",
-    "check_stud_forces", "embedded_detailing",
+    "ConcreteMember",
+    "EmbeddedConnection",
+    "MemberBars",
+    "MemberKind",
+    "SeismicDemand",
+    "SeismicScope",
+    "ShearHairpins",
+    "TensionBars",
+    "check_anchorage",
+    "check_embedded_envelope",
+    "check_embedded_plate",
+    "check_stud_forces",
+    "embedded_detailing",
+    "seismic_scope",
+    "tab_mechanism",
 ]
 
 ACI = "ACI 318-19"
@@ -196,6 +208,78 @@ class EmbeddedConnection:
         return Attachment(self.element.thickness, self.element.length, self.tab_x, self.tab_y)
 
 
+@dataclass(frozen=True)
+class SeismicDemand:
+    """Earthquake in a combination of a structure in SDC C to F (§17.10).
+
+    The forces given to :func:`check_embedded_plate` are then those of §17.10.5.3(b), (c) or
+    (d) and §17.10.6.3: what the attachment can deliver, or the earthquake times Ω0.
+    """
+
+    strength: Forces
+    """The same combination with the earthquake at strength level."""
+    quake: Forces
+    """Part of the earthquake in ``strength``."""
+    ductile: bool = False
+    """§17.10.5.3(a): the studs yield before the concrete fails, so their tension is that of
+    ``strength``; the shear has no such option."""
+    yielding_tab: bool = False
+    """The forces come from the yielding of the tab (:func:`tab_mechanism`): the tab itself is
+    checked for ``strength``."""
+
+
+@dataclass(frozen=True)
+class SeismicScope:
+    """What §17.10.5.1 and §17.10.6.1 ask from one combination."""
+
+    tension: bool
+    """More than 20 % of the tension of the studs comes from the earthquake."""
+    shear: bool
+    tension_share: float
+    shear_share: float
+
+
+SEISMIC_SHARE = 0.20
+
+
+def seismic_scope(conn: EmbeddedConnection, s: SeismicDemand) -> SeismicScope:
+    """Part of the tension and shear of the studs that comes from the earthquake, with the
+    plate in its place. The tension is not linear with the load, so its part is the larger of
+    what the earthquake adds and what it gives alone."""
+    a = conn.attachment
+
+    def pull(V: float, P: float) -> float:
+        if not V and not P:
+            return 0.0
+        return stud_tension(conn.plate, a, conn.member.fc, -P, V * conn.lever - P * a.y,
+                            -P * a.x, conn.projection).total
+
+    all_, q = s.strength, s.quake
+    total = pull(all_.V2, all_.P)
+    alone = max(total - pull(all_.V2 - q.V2, all_.P - q.P), pull(q.V2, q.P), 0.0)
+    t = min(alone / total, 1.0) if total > 0 else 0.0
+    v = min(abs(q.V2 / all_.V2), 1.0) if all_.V2 else float(bool(q.V2))
+    return SeismicScope(t > SEISMIC_SHARE, v > SEISMIC_SHARE, t, v)
+
+
+def tab_mechanism(conn: EmbeddedConnection, forces: Forces, Ry: float,
+                  hardening: float = 1.1) -> float:
+    """How many times ``forces`` the shear tab can deliver before it yields in bending, shear
+    or tension with its expected strength (§17.10.5.3(b), §17.10.6.3(a)); at least 1.
+
+    Each mechanism alone is an upper bound: their interaction would only lower it.
+    """
+    el = conn.element
+    area, fy = el.thickness * el.length, hardening * Ry * el.plate_Fy
+    found = []
+    if forces.V2:
+        V = abs(forces.V2)
+        found += [0.6 * fy * area / V, fy * area * el.length / 4 / (V * conn.lever)]
+    if forces.P:
+        found.append(fy * area / abs(forces.P))
+    return max(min(found, default=1.0), 1.0)
+
+
 def _named(r: CheckResult, key: str) -> CheckResult:
     return r.model_copy(update={"id": f"embedded_plate.{key}",
                                 "text_id": f"check.embedded_plate.{key}"})
@@ -245,20 +329,21 @@ class _Case:
     edges: Edges
     method: Method
     combo: str
+    seismic: bool = False
+    """Concrete strengths in tension times 0.75 (§17.10.5.4)."""
 
     @property
     def studs(self) -> tuple[Point, ...]:
         return self.plate.studs
 
     def breakout(self, group: Sequence[Point], demand: float,
-                 ecc: Point = (0.0, 0.0)) -> CheckResult:
+                 ecc: Point = (0.0, 0.0), seismic: bool = False) -> CheckResult:
         m, hef = self.member, self.plate.hef
         edges, (sx, sy) = _edges_of(group, self.edges), _spans(group)
         area = _breakout_area(group, ka._effective_hef(hef, edges, sx, sy), self.edges)
         return ka.breakout_tension(
             hef, m.fc, demand, self.method, sx, sy, edges, ecc[0], m.cracked, m.lightweight,
-            m.supplementary, combo=self.combo, anchors=len(group), eccentricity_y=ecc[1],
-            area=area)
+            m.supplementary, seismic, self.combo, len(group), ecc[1], area)
 
     def breakout_shear(self, group: Sequence[Point], side: str, demand: float,
                        eccentricity: float = 0.0, parallel: bool = False) -> CheckResult:
@@ -296,13 +381,14 @@ def _tension(case: _Case, d: Distribution, bars: TensionBars | None) -> list[Che
     out = [
         ka.steel_tension(stud.diameter, stud.Fu, stud.Fy, top, case.method, case.combo,
                          stud=True),
-        ka.pullout(stud.bearing_area, m.fc, top, case.method, m.cracked, combo=case.combo),
+        ka.pullout(stud.bearing_area, m.fc, top, case.method, m.cracked, case.seismic,
+                   case.combo),
     ]
     if bars is None:
         n = len(group)
         ecc = [abs(sum(t * s[i] for s, t in pulled) / d.total - sum(s[i] for s in group) / n)
                for i in (0, 1)]
-        out.append(case.breakout(group, d.total, (ecc[0], ecc[1])))
+        out.append(case.breakout(group, d.total, (ecc[0], ecc[1]), case.seismic))
     else:
         area = bars.legs * math.pi * bars.diameter**2 / 4
         out += ka.anchor_reinforcement_design(
@@ -322,16 +408,45 @@ def _tension(case: _Case, d: Distribution, bars: TensionBars | None) -> list[Che
         blowouts.append(ka.side_face_blowout(
             ca1, stud.bearing_area, m.fc, max(force[s] for s in row), case.method, hef,
             min((c for c in sides if c is not None), default=None),
-            lightweight=m.lightweight, combo=case.combo))
+            lightweight=m.lightweight, seismic=case.seismic, combo=case.combo))
         # Neighbours closer than 6 c_a1 work together (§17.6.4.2).
         line = sorted(row, key=lambda s: s[i])
         if len(line) > 1 and max(b[i] - a[i] for a, b in pairwise(line)) < 6 * ca1:
             blowouts.append(ka.side_face_blowout(
                 ca1, stud.bearing_area, m.fc, sum(force[s] for s in row), case.method, hef,
                 spacing=line[-1][i] - line[0][i], lightweight=m.lightweight,
-                combo=case.combo))
+                seismic=case.seismic, combo=case.combo))
     if blowouts:
         out.append(max(blowouts, key=lambda r: (r.applicable, r.ratio)))
+    return out
+
+
+def _ductile(case: _Case, d: Distribution, bars: TensionBars | None) -> list[CheckResult]:
+    """Studs that yield before the concrete fails, §17.10.5.3(a), with nominal strengths."""
+    m, stud = case.member, case.plate.stud
+    clause = f"{ACI} §17.10.5.3(a)"
+    phi = {"anchor.concrete_breakout_tension": (
+               r"N_{ua,g}/N_{cbg}", ka.CONCRETE_A if m.supplementary else ka.CONCRETE_B),
+           "anchor.pullout": (r"N_{ua,i}/N_{pn}", ka.PULLOUT),
+           "anchor.side_face_blowout": (r"N_{ua}/N_{sb}", ka.CONCRETE_B),
+           "anchor.reinforcement": (r"N_{ua,i}/(A_s f_y)", ka.ANCHOR_REINFORCEMENT)}
+    c = Calc(case.method, case.combo)
+    worst = 0.0
+    for r in _tension(replace(case, seismic=False), d, bars):
+        if r.id in phi and r.applicable:
+            symbol, factor = phi[r.id]
+            worst = max(worst, c.step(symbol, "", r.ratio * factor.phi, clause=clause))
+    top = max(d.tension)
+    nsa = 1.2 * stud.area * ka.futa(stud.Fu, stud.Fy)
+    steel = c.step(r"N_{ua,i}/(1.2 N_{sa})", "", top / nsa, clause=clause,
+                   N_ua=(top, Kind.FORCE), N_sa=(nsa / 1.2, Kind.FORCE))
+    out = [c.result("anchor.ductile_steel", clause, worst, steel, Kind.DIMENSIONLESS)]
+    clause = f"{ACI} §17.10.5.3(a)(iii)"
+    c = Calc(case.method, case.combo)
+    need = c.step("l_{min}", "8 d_a", 8 * stud.diameter, Kind.LENGTH, clause)
+    out.append(_named(c.result("stretch_length", clause, need,
+                               stud.length - stud.head_thickness, Kind.LENGTH),
+                      "stretch_length"))
     return out
 
 
@@ -477,11 +592,16 @@ def check_anchorage(plate: EmbeddedPlate, member: ConcreteMember, attachment: At
                     V: float, N: float = 0.0, Mx: float = 0.0, My: float = 0.0, *,
                     edges: Edges | None = None, tension_bars: TensionBars | None = None,
                     hairpins: ShearHairpins | None = None, projection: float | None = None,
-                    method: Method = Method.LRFD, combo: str = "") -> list[CheckResult]:
+                    method: Method = Method.LRFD, combo: str = "", seismic: bool = False,
+                    ductile: bool = False) -> list[CheckResult]:
     """Studs, concrete and embedded plate for the forces at the ``attachment``: ``V`` down,
-    ``N`` away from the concrete, and the moments (tension at the top and on the right)."""
+    ``N`` away from the concrete, and the moments (tension at the top and on the right).
+
+    ``seismic`` lowers the concrete strengths in tension (§17.10.5.4); ``ductile`` adds the
+    conditions of §17.10.5.3(a).
+    """
     case = _Case(plate, member, attachment, member.edges if edges is None else edges, method,
-                 combo)
+                 combo, seismic)
     for side in ("left", "right", "bottom", "top"):
         near = getattr(_edges_of(plate.studs, case.edges), side)
         if near is not None and near <= 0:
@@ -494,6 +614,8 @@ def check_anchorage(plate: EmbeddedPlate, member: ConcreteMember, attachment: At
     out += tension + shear
     if tension and shear:
         out.append(_interaction(case, tension, shear))
+    if tension and ductile:
+        out += _ductile(case, d, tension_bars)
     if d.compression > 0:
         out += _bearing(case, d)
     bending = _plate_bending(case, d)
@@ -506,14 +628,16 @@ def check_stud_forces(plate: EmbeddedPlate, member: ConcreteMember, tension: Seq
                       shear: Sequence[Point], *, edges: Edges | None = None,
                       tension_bars: TensionBars | None = None,
                       hairpins: ShearHairpins | None = None, method: Method = Method.LRFD,
-                      combo: str = "") -> list[CheckResult]:
+                      combo: str = "", seismic: bool = False,
+                      ductile: bool = False) -> list[CheckResult]:
     """Studs and concrete for stud forces that come from another analysis (a finite element
     model): the ``tension`` of each stud (negative counts as zero) and its ``shear`` (to the
-    right, up) as the force of the plate on the stud."""
+    right, up) as the force of the plate on the stud. ``seismic`` and ``ductile`` as in
+    :func:`check_anchorage`."""
     if len(tension) != len(plate.studs) or len(shear) != len(plate.studs):
         raise ValueError("one tension and one shear for each stud")
     case = _Case(plate, member, Attachment(1.0, 1.0), member.edges if edges is None else edges,
-                 method, combo)
+                 method, combo, seismic)
     pull = tuple(max(t, 0.0) for t in tension)
     down = -sum(v for _, v in shear)
     n = len(plate.studs)
@@ -525,6 +649,7 @@ def check_stud_forces(plate: EmbeddedPlate, member: ConcreteMember, tension: Seq
         d = Distribution(pull, 0.0, (0.0, 0.0), (0.0, 0.0, 0.0, 0.0))
         out += _tension(case, d, tension_bars)
     pulled = bool(out)
+    yielding = _ductile(case, d, tension_bars) if pulled and ductile else []
     pushed: list[CheckResult] = []
     if down:
         # A down force V at x from the centre twists the group by -V x.
@@ -532,7 +657,7 @@ def check_stud_forces(plate: EmbeddedPlate, member: ConcreteMember, tension: Seq
     out += pushed
     if pulled and pushed:
         out.append(_interaction(case, out[:-len(pushed)], pushed))
-    return out
+    return out + yielding
 
 
 def _member_flexure(conn: EmbeddedConnection, V: float, combo: str) -> CheckResult:
@@ -600,17 +725,30 @@ def embedded_detailing(conn: EmbeddedConnection, method: Method = Method.LRFD,
 
 
 def check_embedded_plate(conn: EmbeddedConnection, forces: Forces, method: Method = Method.LRFD,
-                         combo: str = "") -> list[CheckResult]:
+                         combo: str = "",
+                         seismic: SeismicDemand | None = None) -> list[CheckResult]:
     """Everything for one combination: ``V2`` down and ``P`` compression positive.
 
     The shear tab is checked with either method; studs, concrete, embedded plate and member,
     only with LRFD.
+
+    With ``seismic``, the studs take ``forces`` in tension and in shear, each one only when
+    the earthquake gives more than 20 % of it; otherwise, those of ``seismic.strength``.
     """
     p = conn.plate
     el = replace(conn.element, support_t=p.thickness, support_Fu=p.Fu)
-    out = check_shear_connection(replace(conn.tab, element=el), forces, method, combo)
+    tab = seismic.strength if seismic and seismic.yielding_tab else forces
+    out = check_shear_connection(replace(conn.tab, element=el), tab, method, combo)
     out += embedded_detailing(conn, method, combo)
-    V, N = forces.V2, -forces.P
+    scope = seismic_scope(conn, seismic) if seismic else None
+    pull = push = forces
+    if seismic and scope:
+        if not scope.tension or seismic.ductile:
+            pull = seismic.strength
+        if not scope.shear:
+            push = seismic.strength
+    reduced = scope is not None and scope.tension
+    V, N = push.V2, -pull.P
     if not V and not N:
         return out
     if method is not Method.LRFD:
@@ -628,15 +766,17 @@ def check_embedded_plate(conn: EmbeddedConnection, forces: Forces, method: Metho
                       None if e.bottom is None else e.bottom + dy,
                       None if e.top is None else e.top - dy)
         for r in check_anchorage(p, conn.member, replace(a, x=a.x - dx, y=a.y - dy), V, N,
-                                 V * conn.lever, edges=moved, tension_bars=conn.tension_bars,
-                                 hairpins=conn.hairpins, projection=conn.projection,
-                                 method=method, combo=combo):
+                                 pull.V2 * conn.lever, edges=moved,
+                                 tension_bars=conn.tension_bars, hairpins=conn.hairpins,
+                                 projection=conn.projection, method=method, combo=combo,
+                                 seismic=reduced, ductile=bool(
+                                     seismic and seismic.ductile and reduced)):
             old = worst.get(r.id)
             if old is None or (r.applicable, r.ratio) > (old.applicable, old.ratio):
                 worst[r.id] = r
     out += worst.values()
     if conn.member.bars is not None and V:
-        out.append(_member_flexure(conn, V, combo))
+        out.append(_member_flexure(conn, seismic.strength.V2 if seismic else V, combo))
     return out
 
 

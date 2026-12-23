@@ -12,6 +12,7 @@ from openconex.connections.embedded_plate.check import (
     EmbeddedConnection,
     MemberBars,
     MemberKind,
+    SeismicDemand,
     ShearHairpins,
     TensionBars,
     _breakout_area,
@@ -21,6 +22,8 @@ from openconex.connections.embedded_plate.check import (
     check_embedded_plate,
     check_stud_forces,
     embedded_detailing,
+    seismic_scope,
+    tab_mechanism,
 )
 from openconex.connections.embedded_plate.plate import (
     Attachment,
@@ -328,3 +331,102 @@ def test_stud_forces_of_another_analysis():
         plate, member, pressed, stud_shear(plate.studs, V, tab.x)))
     with pytest.raises(ValueError, match="each stud"):
         check_stud_forces(plate, member, d.tension[:2], stud_shear(plate.studs, V))
+
+
+# -- earthquake, ACI 318-19 §17.10 --------------------------------------------------------
+def test_355_example_12():
+    """Six 3/4 in. studs at 8 in. under a reversible seismic moment (ACI 355.3R-11, Ex. 12,
+    ACI 318-08): plastic tension of 8.18 kips in four of them, and steel that governs. Here
+    the steel is taken as 1.2 N_sa, as in §17.10.5.3(a) of ACI 318-19."""
+    plate = EmbeddedPlate(inch(12), inch(20), inch(2), ksi(36), ksi(58),
+                          headed_stud(inch(0.75), inch(12.5625)),
+                          stud_grid(2, 3, inch(8), inch(8)))
+    assert plate.hef == pytest.approx(inch(14), rel=0.002)
+    member = ConcreteMember(MemberKind.WALL, ksi(6), inch(24))
+    tension = [kip(8.18) if y > -1 else 0.0 for _, y in plate.studs]
+    shear = [(0.0, -kip(10))] * 6
+    r = by_id(check_stud_forces(plate, member, tension, shear, seismic=True, ductile=True))
+    steel, cone, pull = (r[f"anchor.{k}"] for k in (
+        "steel_tension", "concrete_breakout_tension", "pullout"))
+    assert kips(steel.capacity) == pytest.approx(86.2 / 4, rel=0.005)
+    assert kips(cone.capacity) == pytest.approx(0.75 * 100.03, rel=0.005)
+    assert kips(pull.capacity) == pytest.approx(0.75 * 105.3 / 4, rel=0.005)
+    # The pryout keeps the whole breakout strength (§17.10.6.2 sends to §17.7).
+    still = by_id(check_stud_forces(plate, member, tension, shear))
+    assert r["anchor.pryout"].capacity == still["anchor.pryout"].capacity
+    assert r["anchor.steel_shear"].capacity == still["anchor.steel_shear"].capacity
+    ductile = r["anchor.ductile_steel"]
+    assert ductile.demand == pytest.approx(32.72 / 142.9, rel=0.005)
+    assert ductile.capacity == pytest.approx(8.18 / (1.2 * 28.73), rel=0.005)
+    assert ductile.status.value == "ok"
+    stretch = r["embedded_plate.stretch_length"]
+    assert stretch.demand == pytest.approx(inch(6))
+    assert stretch.capacity == pytest.approx(inch(12))
+
+
+def test_earthquake_threshold_of_20_percent():
+    c = conn()
+    for part, asked in ((0.15, False), (0.25, True)):
+        s = SeismicDemand(Forces(V2=kip(20)), Forces(V2=kip(20 * part)))
+        scope = seismic_scope(c, s)
+        assert (scope.tension, scope.shear) == (asked, asked)
+        assert scope.shear_share == pytest.approx(part)
+        assert scope.tension_share == pytest.approx(part, abs=0.02)
+    # An axial pull from the earthquake asks only for the tension.
+    s = SeismicDemand(Forces(V2=kip(20), P=-kip(10)), Forces(P=-kip(10)))
+    scope = seismic_scope(c, s)
+    assert scope.tension and not scope.shear
+
+
+def test_seismic_forces_of_each_part():
+    """Amplified forces only where the earthquake counts, and 0.75 only in the tension of the
+    concrete."""
+    c = conn()
+    strength, quake, strong = Forces(V2=kip(16)), Forces(V2=kip(8)), Forces(V2=kip(28))
+    plain, amplified = (by_id(check_embedded_plate(c, f)) for f in (strength, strong))
+    r = by_id(check_embedded_plate(c, strong, seismic=SeismicDemand(strength, quake)))
+    cone = "anchor.concrete_breakout_tension"
+    assert r[cone].demand == pytest.approx(amplified[cone].demand)
+    assert r[cone].capacity == pytest.approx(0.75 * amplified[cone].capacity)
+    assert r["anchor.steel_tension"].ratio == pytest.approx(
+        amplified["anchor.steel_tension"].ratio)
+    assert r["anchor.steel_shear"].ratio == pytest.approx(amplified["anchor.steel_shear"].ratio)
+    assert "anchor.ductile_steel" not in r
+    # Ductile studs: tension at strength level, shear with the amplified earthquake.
+    r = by_id(check_embedded_plate(c, strong, seismic=SeismicDemand(strength, quake, True)))
+    assert r[cone].demand == pytest.approx(plain[cone].demand)
+    assert r[cone].capacity == pytest.approx(0.75 * plain[cone].capacity)
+    assert r["anchor.steel_shear"].ratio == pytest.approx(amplified["anchor.steel_shear"].ratio)
+    assert "anchor.ductile_steel" in r and "embedded_plate.stretch_length" in r
+    # A small earthquake changes nothing.
+    small = SeismicDemand(strength, Forces(V2=kip(2)), True)
+    r = by_id(check_embedded_plate(c, strong, seismic=small))
+    for key in (cone, "anchor.steel_shear", "anchor.interaction"):
+        assert r[key].ratio == pytest.approx(plain[key].ratio)
+    assert "anchor.ductile_steel" not in r
+
+
+def test_ductile_steel_with_anchor_reinforcement():
+    """The bars replace the breakout also when the steel must yield first."""
+    bars = TensionBars(inch(0.5), 2, inch(2), inch(1.5), inch(8), ksi(60))
+    s = SeismicDemand(Forces(V2=kip(16)), Forces(V2=kip(8)), True)
+    r = by_id(check_embedded_plate(conn(tension_bars=bars), Forces(V2=kip(28)), seismic=s))
+    symbols = [x.symbol for x in r["anchor.ductile_steel"].steps]
+    assert not any("N_{cbg}" in x for x in symbols) and any("A_s f_y" in x for x in symbols)
+
+
+def test_tab_mechanism():
+    """3/8 x 9 in. tab, Fy = 50 ksi, R_y = 1.1: bending at a = 3 in. against shear."""
+    c, fy = conn(), 1.1 * 1.1 * 50
+    bending, shear = fy * 0.375 * 81 / 4 / 3, 0.6 * fy * 0.375 * 9
+    assert tab_mechanism(c, Forces(V2=kip(20)), 1.1) == pytest.approx(min(bending, shear) / 20)
+    axial = fy * 0.375 * 9
+    assert tab_mechanism(c, Forces(P=-kip(20)), 1.1) == pytest.approx(axial / 20)
+    assert tab_mechanism(c, Forces(V2=kip(500)), 1.1) == 1.0
+    strength, quake = Forces(V2=kip(16)), Forces(V2=kip(8))
+    f = Forces(V2=kip(60))
+    r = by_id(check_embedded_plate(c, f, seismic=SeismicDemand(strength, quake,
+                                                               yielding_tab=True)))
+    still = by_id(check_embedded_plate(c, strength))
+    assert r["single_plate.shear_yielding"].ratio == still["single_plate.shear_yielding"].ratio
+    assert r["anchor.steel_shear"].ratio > still["anchor.steel_shear"].ratio
