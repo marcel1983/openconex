@@ -211,6 +211,9 @@ class Gusset:
     """Corner clip: the welds start at this distance from the corner."""
     k: float = 0.65
     """Effective length factor of the Whitmore strip in compression."""
+    outline: tuple[Point, ...] | None = None
+    """Outline in (u, w) that replaces the hull, e.g. of a gusset that carries two braces;
+    ``length``, ``height`` and ``clip`` are then not used."""
 
 
 @dataclass(frozen=True)
@@ -388,8 +391,10 @@ def _clip(poly: list[Point], axis: int) -> list[Point]:
 
 
 def gusset_polygon(brace: Brace, ec: float) -> list[tuple[float, float]]:
-    """Outline of the gusset, counter-clockwise, in (u, w)."""
+    """Outline of the gusset, counter-clockwise, in (u, w), or the one given in it."""
     g = brace.gusset
+    if g.outline is not None:
+        return list(g.outline)
     f = frame_of(brace, ec)
     j = joint_of(brace)
     half = j.half_width + g.side
@@ -1111,7 +1116,7 @@ def _bolt_group(brace: Brace, P: float, t: float, Fu: float, edge: float,
     return c.result(check_id, clause, abs(P), cap, Kind.FORCE)
 
 
-def check_brace_end(brace: Brace, P: float, ec: float, column_face: float = 0.0,
+def check_brace_end(brace: Brace, P: float, ec: float, column_face: float | None = 0.0,
                     method: Method = Method.LRFD, combo: str = "",
                     library: Library = None,
                     steel: SteelGrade | None = None,
@@ -1121,7 +1126,8 @@ def check_brace_end(brace: Brace, P: float, ec: float, column_face: float = 0.0,
     column or a base plate belong to the connection.
 
     ``ec`` is the distance from the work point to the edge ``u = 0``, ``column_face`` the
-    position ``u`` of the column face (0 or negative) and ``steel`` replaces the steel of
+    position ``u`` of the column face (0 or negative; None: no column) and ``steel``
+    replaces the steel of
     the brace, e.g. with its expected properties. ``on_axis``: the gusset buckles with the
     length on the axis of the brace when it is longer than Thornton's average, as in the
     published examples of special frames (:mod:`.seismic`).
@@ -1185,7 +1191,7 @@ def check_brace_end(brace: Brace, P: float, ec: float, column_face: float = 0.0,
     return titled(brace, out)
 
 
-def _detail_checks(brace: Brace, ec: float, column_face: float) -> list[CheckResult]:
+def _detail_checks(brace: Brace, ec: float, column_face: float | None) -> list[CheckResult]:
     """The joint inside the gusset and the brace clear of both of its edges."""
     pre = f"{brace.prefix}."
     f = frame_of(brace, ec)
@@ -1210,13 +1216,13 @@ def _detail_checks(brace: Brace, ec: float, column_face: float) -> list[CheckRes
         # the plate on the outstanding leg stands out of the heel
         corners.append(f.at(lay.s_reduced - brace.plates.before,
                             -heel - brace.plates.thickness))
-    gap_beam = min(p[1] for p in corners)
-    gap_column = min(p[0] for p in corners) - column_face
     c = Calc(Method.LRFD)
-    gb = c.step("g_b", r"\text{brace end to the beam or plate}", gap_beam, Kind.LENGTH, clause)
-    gc = c.step("g_c", r"\text{brace end to the column}", gap_column, Kind.LENGTH,
-                clause)
-    out.append(c.result(pre + "clearance", clause, CLEARANCE, min(gb, gc), Kind.LENGTH))
+    gap = c.step("g_b", r"\text{brace end to the beam or plate}", min(p[1] for p in corners),
+                 Kind.LENGTH, clause)
+    if column_face is not None:
+        gap = min(gap, c.step("g_c", r"\text{brace end to the column}",
+                              min(p[0] for p in corners) - column_face, Kind.LENGTH, clause))
+    out.append(c.result(pre + "clearance", clause, CLEARANCE, gap, Kind.LENGTH))
     if brace.lap is not None:
         # the tube stays off the gusset, and the plate shows on both sides for the welds
         reach = [(u - f.wp[0]) * f.e[0] + (w - f.wp[1]) * f.e[1] for u, w in poly
