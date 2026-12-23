@@ -159,7 +159,7 @@ def test_haunch():
     assert r["haunch_end_yielding"].capacity == pytest.approx(Fy * 8 * (5 * 23.5 + 14), rel=1e-3)
     assert r["haunch_end_bending"].demand == 0
     assert r["beam_shear"].capacity == pytest.approx(0.9 * 0.6 * Fy * 754.7 * 8, rel=1e-3)
-    one = check(conn(DEEP, haunch=Haunch(W18, 1200, 0)), M_left=-250e6, M_right=-250e6)
+    one = check(conn(DEEP, end=190, haunch=Haunch(W18, 1200, 0)), M_left=-250e6)
     assert one["kink_yielding"].demand == pytest.approx(
         250e6 / 740.7 * math.sin(math.radians(left)))
 
@@ -198,6 +198,8 @@ def test_invalid_profiles():
                       ("beyond", {"haunch": Haunch(W18, 150, 1200)})):
         with pytest.raises(ValueError, match=match):
             conn(DEEP, **kw)
+    with pytest.raises(ValueError, match="side without"):
+        conn(DEEP, haunch=Haunch(W18, 1200, 0))
     with pytest.raises(ValueError, match="deeper"):
         conn(W18, haunch=Haunch(W18, 1200, 1200))
     with pytest.raises(ValueError, match="30 degrees"):

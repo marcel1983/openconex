@@ -64,8 +64,9 @@ class Haunch:
 
     beam: IShape
     left: float
-    """From the column axis to the end of the haunch; 0 when that side has none."""
+    """From the column axis to the end of the haunch."""
     right: float
+    """0 when the beam ends over the flat part of the bottom flange."""
 
 
 @dataclass(frozen=True)

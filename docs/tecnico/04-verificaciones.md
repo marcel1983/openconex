@@ -812,7 +812,7 @@ Viga W o armada, continua sobre una columna W o HSS (rectangular, cuadrada o red
 - El filete de la columna tiene la garganta de una unión en T oblicua, con ángulo agudo ψ = 90° − |θ|: w sen(ψ/2) en una HSS y el promedio de los dos lados, w [cos(ψ/2) + sen(ψ/2)]/2, en una W (AWS D1.1). Se aplica a todo el contorno, también a las caras paralelas a la viga.
 - Los rigidizadores se suponen perpendiculares a las alas. La torsión en la columna por la fuerza lateral del ala superior, F d sen θ, no se suma.
 
-**Viga de peralte variable y acartelada (VC-7, VC-8; `variable_depth.py`).** `BeamAtColumn.shape` es la sección sobre la columna, la más alta, y `VariableDepth` dice cómo baja el peralte a cada lado: el ala inferior es paralela a la placa en el largo `flat` y luego sube con su ángulo (`left`, `right`), o hasta el final de la cartela (`Haunch`, con la viga original y el largo de cada lado). El ala superior también puede bajar (`top_left`, `top_right`). Las verificaciones del apoyo usan el peralte y las chapas de esa sección. Además:
+**Viga de peralte variable y acartelada (VC-7, VC-8; `variable_depth.py`).** `BeamAtColumn.shape` es la sección sobre la columna, la más alta, y `VariableDepth` dice cómo baja el peralte a cada lado: el ala inferior es paralela a la placa en el largo `flat` y luego sube con su ángulo (`left`, `right`), o hasta el final de la cartela (`Haunch`, con la viga original y el largo de cada lado; un lado sin cartela solo se admite si la viga termina sobre el ala plana). El ala superior también puede bajar (`top_left`, `top_right`). Las verificaciones del apoyo usan el peralte y las chapas de esa sección. Además:
 
 | Identificador | Qué verifica | Referencia |
 |---|---|---|

@@ -224,6 +224,10 @@ class BeamOnColumn:
             raise ValueError("the unbraced lengths must be positive")
         if self.beam.profile is not None:
             self.beam.profile.bottom(self.beam.shape)
+            haunch, end = self.beam.profile.haunch, self.beam.end_distance
+            if haunch is not None and (haunch.left == 0 or (haunch.right == 0 and (
+                    end is None or end > self.beam.profile.flat / 2))):
+                raise ValueError("a side without a haunch must end over the flat bottom flange")
 
     @property
     def configuration(self) -> str:
