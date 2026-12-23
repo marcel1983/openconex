@@ -228,6 +228,8 @@ Arriostre de perfil W (`tests/bracing/test_wbrace.py`), contra la DG29, ejemplo 
 
 Diseño sísmico (`tests/bracing/test_seismic.py`), con cálculos a mano: resistencias esperadas de un HSS5×5×3/8, fuerzas de los dos análisis y del límite de OCBF con la transferencia constante, relaciones ancho-espesor, sección neta con y sin placas, esbeltez, holguras lineal y elíptica (esta contra el radio polar de la elipse de semiejes a − 8t y b − 8t de Lehman et al.), holgura de giro y unión de la viga. La soldadura de la cartela se compara con la relación w/t = 0,74 para acero de 50 ksi de la nota de AISC 341-22 §F2.6c.4.
 
+Arriostres de perfil W en OCBF y SCBF (`tests/bracing/test_seismic_wbrace.py`), con cálculos a mano: resistencias esperadas de un W12×96 con el pandeo sobre su eje débil, relaciones ancho-espesor de cinco perfiles contra los límites de la Tabla D1.1a, área neta efectiva de la unión soldada y de la empernada con placas, soldaduras de esas placas, bloque de corte con R_y F_y y R_t F_u, y zona libre. No se halló un ejemplo publicado con números.
+
 Contra ejemplos publicados de OCBF y SCBF (`tests/bracing/test_seismic_examples.py`, solo datos numéricos, en kip e in; el Manual usa AISC 341-16 y 360-16, con F_y = 46 ksi en los HSS redondos de A500 Gr. C, y la Guía, AISC 341-10):
 
 | Ejemplo | Qué se compara | Tolerancia |

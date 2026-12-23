@@ -848,7 +848,7 @@ Los resultados llevan el id `bracing.upper.<clave>` o `bracing.lower.<clave>`, `
 
 Arriostre W con el alma en el plano de la cartela (Design Guide 29 §3.1 y §3.2). El perfil termina antes de la cartela y la fuerza pasa por piezas (`WEnd`): en el alma, una T, dos ángulos o una placa a cada lado (`WebParts`); en las alas, cuatro ángulos por la cara exterior (`ClawAngles`); o las dos. Con las dos, la fuerza se reparte según las áreas de las alas, 2 b_f t_f/A_g, y del resto. Solo con piezas en el alma o solo en las alas, toda la fuerza pasa por ellas. Las placas solas en el alma se rechazan, porque la Guía las desaconseja en compresión. Las piezas van empernadas a la cartela y empernadas o soldadas al arriostre.
 
-La fluencia y la rotura del arriostre son `member_yield` y `member_rupture`: A_n descuenta los agujeros del alma y de las alas, y U es el mayor de los casos 2 y 7 de la Tabla D3.1 con pernos, el caso 4 con soldadura y 1 si se unen el alma y las alas. La sección de Whitmore suma las franjas de cada grupo de pernos sin contar dos veces donde se cruzan. `bolts_gusset`, `gusset_block_shear` y las separaciones de los pernos usan los títulos de la tabla del extremo del arriostre.
+La fluencia y la rotura del arriostre son `member_yield` y `member_rupture`: A_n descuenta los agujeros del alma y de las alas, y U es el mayor de los casos 2 y 7 de la Tabla D3.1 con pernos y el caso 4 con filetes solo a lo largo. Si se unen el alma y las alas, U = 1 (caso 1), salvo con filetes solo a lo largo: el caso 1 los excluye y se toma el caso 4 con x̄ = 0 en cada elemento, promediado por áreas. Un filete transversal en el extremo de las piezas (`PartWeld.end`) evita esa reducción; su resistencia no se cuenta. La sección de Whitmore suma las franjas de cada grupo de pernos sin contar dos veces donde se cruzan. `bolts_gusset`, `gusset_block_shear` y las separaciones de los pernos usan los títulos de la tabla del extremo del arriostre.
 
 | `id` | Verificación | Norma |
 |---|---|---|
@@ -865,7 +865,7 @@ La fluencia y la rotura del arriostre son `member_yield` y `member_rupture`: A_n
 | `bracing.claw_eccentricity` | Largo entre los centros de los dos grupos de pernos de cada ángulo, L/g ≥ 4, para no contar su excentricidad | Thornton, Engineering Journal |
 | `bracing.web_part_fit`, `bracing.claw_fit`, `bracing.brace_flange_gage`, `bracing.brace_gap` | Las piezas caben entre los filetes de laminación (d − 2 k_des) o en el ala; g ≥ t_w + 2(k_des − t_f + d_b) deja lugar a la tuerca junto al alma; el arriostre queda a 10 mm o más de la cartela | geometría |
 
-No se verifican el pandeo del arriostre fuera de la unión ni la excentricidad del grupo de pernos de una T o de un ángulo con su centroide (se cuenta con U). El diseño sísmico rechaza los arriostres W.
+No se verifican el pandeo del arriostre fuera de la unión ni la excentricidad del grupo de pernos de una T o de un ángulo con su centroide (se cuenta con U). Con `Brace.reinforcement`, una placa en la cara exterior de cada ala, bajo los ángulos y perforada con el ala, repone los agujeros: empieza en el extremo del arriostre y pasa la última fila de pernos en `beyond`. Pide ángulos empernados al arriostre y piezas en el alma. Los ángulos se separan el espesor de la placa. El aplastamiento y el bloque de corte de las alas no cuentan la placa, del lado de la seguridad.
 
 ### Arriostres: bordes de la cartela y viga (`connections/bracing/corner.py`)
 
@@ -914,12 +914,15 @@ Pórticos arriostrados concéntricos ordinarios (OCBF, AISC 341-22 §F1) y espec
 |---|---|---|
 | `bracing.seismic_force` | Traza de la fuerza de diseño por capacidad (informativa) | AISC 341-22 §F1.6a, §F2.3, §F2.6c |
 | `bracing.ductility` | Relación ancho-espesor del arriostre: λ_md en OCBF y λ_hd en SCBF; paredes de HSS con b = B − 3t | AISC 341-22 §F1.5a, §F2.5a, Tabla D1.1a |
+| `bracing.web_ductility` | Arriostre de perfil W: alma, (d − 2 k_des)/t_w ≤ 1,49 √(E/(R_y F_y)) en los dos sistemas. En las alas, `ductility` usa b_f/(2 t_f) | AISC 341-22 §F1.5a, §F2.5a, Tabla D1.1a |
 | `bracing.slenderness` | SCBF: L_c/r ≤ 200 (si se da la longitud) | AISC 341-22 §F2.5b(a) |
 | `bracing.net_area`, `bracing.reinforcement_grade` | SCBF: A_e ≥ A_g, y placas de refuerzo de fluencia no menor que la del arriostre. Sus filetes se verifican para R_y F_y t_r b_r/α_s | AISC 341-22 §F2.5b(c) |
 | `bracing.hinge_clearance` | SCBF: zona libre para el giro del extremo del arriostre fuera del plano. Lineal, 2 t_g hasta la perpendicular al eje por el punto restringido más lejano; elíptica, banda de 8 t_g junto al cuarto de elipse que une los extremos de los bordes restringidos, con centro en la esquina opuesta. Con placas o ángulos en la columna, la cartela se toma restringida hasta el borde libre de la placa o del ángulo | AISC 341-22 §F2.6c.3(b) y su Comentario; Lehman et al. (2008) |
 | `bracing.beam_weld_ductility`, `bracing.column_weld_ductility` | SCBF, bordes soldados: filetes de la cartela a la viga y a la columna para 0,6 R_y F_y t_g/α_s | AISC 341-22 §F2.6c.4 |
 | `bracing.rotation_gap` | SCBF con unión simple de la viga: la holgura en la columna no se cierra al girar 0,025 rad alrededor de la media altura del nudo (interpretación del programa) | AISC 341-22 §F2.6b(a) |
 | `bracing.seismic_web_bolts`, `bracing.seismic_web_plate_shear_yielding`, `bracing.seismic_web_plate_shear_rupture`, `bracing.seismic_web_plate_block_shear`, `bracing.seismic_web_weld`, `bracing.seismic_web_support_rupture` | SCBF con alas CJP al ala de la columna: placa de alma con el corte V + 2(1,1 R_y M_p)/(α_s L_cf) | AISC 341-22 §F2.6b(c), §E1.6b(c)(5), Ec. E1-1 |
+
+**Arriostres de perfil W.** Con el alma en el plano de la cartela, el arriostre pandea sobre su eje débil, fuera de ese plano, y su extremo, para la zona libre, es el de las piezas que lo unen a la cartela. A_e ≥ A_g se cumple con las alas y el alma unidas por piezas soldadas que tengan también el filete transversal, o por piezas empernadas con placas en las alas; con la unión solo por el alma no se llega. Las piezas van todas empernadas o todas soldadas al arriostre, porque los pernos y la soldadura no comparten la fuerza (§D2.2(b)): otra cosa da un error.
 
 Con alas CJP al alma de la columna, el momento de la viga es al menos el menor entre 1,1 R_y M_p de la viga y 1,1 Σ R_y F_y Z de la columna, entre α_s (§F2.6b(b)). No se verifican: la capacidad de deformación de las placas, los ángulos y los pernos con el giro de 0,025 rad (OpenFEMConex la comprueba con elementos finitos), la forma de los agujeros de acceso ni la calidad de las soldaduras (AWS D1.8), los conectores de un ángulo doble (§F2.5b(b)), las zonas protegidas ni los requisitos del pórtico, la viga y la columna.
 

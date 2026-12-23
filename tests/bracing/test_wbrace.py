@@ -21,12 +21,6 @@ from openconex.connections.bracing.brace import (
     whitmore,
 )
 from openconex.connections.bracing.corner import BracingForces, check_bracing
-from openconex.connections.bracing.seismic import (
-    BracedFrame,
-    SeismicFrame,
-    capacity_forces,
-    seismic_detailing,
-)
 from openconex.connections.bracing.wbrace import (
     ClawAngles,
     PartWeld,
@@ -43,7 +37,7 @@ from openconex.core.loads import Method
 from openconex.core.model import BoltSpec, Threads
 from openconex.i18n import catalog
 
-from .test_corner import example_5_1, example_5_5
+from .test_corner import example_5_1
 
 IN, KIP, KSI = 25.4, 4448.2216, 6.894757
 A325N = BoltSpec(diameter=1.0 * IN, threads=Threads.INCLUDED)
@@ -349,10 +343,20 @@ def test_in_a_beam_column_joint(w_end, sign):
                 assert f"check.bracing.{r.id.split(".")[-1]}" in titles
 
 
-def test_seismic_design_is_refused():
-    joint = w_joint(example_5_5(), example())
-    frame = SeismicFrame(BracedFrame.OCBF)
-    with pytest.raises(ValueError, match="W-shape"):
-        capacity_forces(joint, frame, BracingForces(upper=100 * KIP))
-    with pytest.raises(ValueError, match="W-shape"):
-        seismic_detailing(joint, frame)
+# ----------------------------------------------------------------------- shear lag of welds
+def test_longitudinal_fillets_alone_lag():
+    """Table D3.1: Case 4 with fillets along the brace only, Case 1 with one across too."""
+    claws = replace(CLAWS, brace=PartWeld(0.3125 * IN, 14 * IN))
+    plates = replace(PLATES, brace=PartWeld(0.3125 * IN, 10 * IN))
+    n = net_section(by_flanges(claws, plates))
+    share = 2 * 14.5 * 0.71 / 26.5
+    uf, uw = 3 * 14**2 / (3 * 14**2 + 11**2), 3 * 10**2 / (3 * 10**2 + 9**2)
+    assert n.An / IN**2 == pytest.approx(26.5)
+    assert n.U == pytest.approx(share * uf + (1 - share) * uw, rel=0.002)
+    across = by_flanges(replace(claws, brace=replace(claws.brace, end=True)),
+                        replace(plates, brace=replace(plates.brace, end=True)))
+    assert net_section(across).U == 1.0
+    # on the flanges alone: Case 2 with the x of half of the W
+    one = net_section(by_flanges(replace(claws, brace=replace(claws.brace, end=True))))
+    tee = net_section(by_flanges(claws))
+    assert tee.U == pytest.approx(one.U * uf, rel=0.001)

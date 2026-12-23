@@ -140,7 +140,7 @@ _HSS_SEAT_PARTIAL = ("sin ejemplo resuelto de asiento sobre HSS: valores de la t
                      "cálculo manual")
 
 BRACING_SEISMIC = {f"bracing.{k}" for k in (
-    "seismic_force", "ductility", "slenderness", "net_area", "reinforcement_grade",
+    "seismic_force", "ductility", "web_ductility", "slenderness", "net_area", "reinforcement_grade",
     "hinge_clearance", "beam_weld_ductility", "column_weld_ductility", "rotation_gap",
     "seismic_web_bolts", "seismic_web_plate_shear_yielding", "seismic_web_plate_shear_rupture",
     "seismic_web_plate_block_shear", "seismic_web_weld", "seismic_web_support_rupture")}
@@ -196,6 +196,7 @@ TEST_OVERRIDE = {
     **dict.fromkeys(BRACING_CHEVRON, "tests/bracing/test_chevron.py"),
     **dict.fromkeys(BRACING_BOLTED, "tests/bracing/test_bolted.py"),
     **dict.fromkeys(BRACING_SEISMIC, "tests/bracing/test_seismic.py"),
+    "bracing.web_ductility": "tests/bracing/test_seismic_wbrace.py",
     **dict.fromkeys(BRACING_SEISMIC_EXAMPLES, "tests/bracing/test_seismic_examples.py"),
     **{k: "tests/connections/test_hss_seat.py" for k in (
         "seated.hss_flat_width", "seated.hss_wall_rupture", "stiffened_seat.hss_flat_width",
@@ -550,7 +551,8 @@ def main() -> int:
             "familia": family,
             "clausula": clause,
             "formula": description,
-            "referencia_publicada": STIFFENER_REFERENCE if rule else SIDE_REFERENCE if side
+            "referencia_publicada": "—" if check_id == "bracing.web_ductility"
+            else STIFFENER_REFERENCE if rule else SIDE_REFERENCE if side
             else HSS_REFERENCE if hss
             else _SEISMIC_EXAMPLES if check_id in BRACING_SEISMIC_EXAMPLES
             else _CHEVRON_EXAMPLES if check_id in BRACING_CHEVRON
