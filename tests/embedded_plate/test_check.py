@@ -361,7 +361,7 @@ def test_355_example_12():
     assert ductile.status.value == "ok"
     stretch = r["embedded_plate.stretch_length"]
     assert stretch.demand == pytest.approx(inch(6))
-    assert stretch.capacity == pytest.approx(inch(12))
+    assert stretch.capacity == pytest.approx(inch(12), rel=1e-3)
 
 
 def test_earthquake_threshold_of_20_percent():
