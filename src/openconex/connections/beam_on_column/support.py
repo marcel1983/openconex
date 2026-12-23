@@ -8,13 +8,18 @@ Configurations (see ``docs/tecnico/04-verificaciones.md``):
 * VC-2: VC-1 with stiffeners on both sides of the beam web.
 * VC-3: beam welded to the cap plate or directly to the column, no bolts.
 * VC-4: any of them near the end of the beam (``BeamAtColumn.end_distance``).
+* VC-5: any of them with a beam sloped along its axis (``BeamOnColumn.slope``): the cap
+  plate follows the beam and the vertical column is cut on a bevel.
 
 The beam is a rolled or built-up I-shape; ``shape`` is its section over the column.
 
 Axes: x along the beam, y across it, z up. Forces (:class:`SupportForces`): the shear that
 each side of the beam brings down to the column (positive pushes it down), the beam moment
 on each side (positive puts the bottom flange in tension), and forces along and across the
-beam. Equilibrium gives the forces at the top of the column (:func:`column_forces`).
+beam. Equilibrium gives the forces at the top of the column (:func:`column_forces`). With a
+sloped beam all of them are in beam axes (x along the slope, z perpendicular to it), at the
+point where the axes of the beam and of the column cross; :func:`from_vertical` turns
+vertical and horizontal forces into them.
 
 Load path:
 
@@ -37,6 +42,10 @@ Load path:
    crosses its web, and its flanges work only when the strip reaches them.
 5. Moment across the beam: tension in one column of bolts, bending of the stiffeners as a
    cantilever from the bottom flange (or of the bare web), and the column.
+6. Sloped beam: the plate, the bolts, the beam and the welds are checked in beam axes, where
+   a vertical reaction R leaves R sin(theta) along the plate; the column is checked in its
+   own axes. Its footprint is longer by 1/cos(theta) and its fillet has the throat of the
+   skewed T-joint. The stiffeners are perpendicular to the flanges.
 
 Units: N, mm, MPa.
 """
@@ -44,7 +53,7 @@ Units: N, mm, MPa.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from openconex.connections.column_on_beam.support import (
     BasePlate,
@@ -73,6 +82,7 @@ __all__ = [
     "check_beam_on_column_envelope",
     "column_forces",
     "detailing_checks",
+    "from_vertical",
 ]
 
 PREFIX = "beam_on_column"
@@ -82,6 +92,8 @@ APP6 = f"{SPEC} Appendix 6"
 BEARING = Resistance(0.75, 2.00)
 CRIPPLING = Resistance(0.75, 2.00)
 BRACING = Resistance(0.75, 2.00)
+MAX_SLOPE = 15.0
+"""Largest slope of the beam [degrees]."""
 D = Kind.DIMENSIONLESS
 
 
@@ -149,13 +161,17 @@ class SupportForces:
 @dataclass(frozen=True)
 class ColumnTopForces:
     P: float
-    """Compression positive."""
+    """Perpendicular to the cap plate, compression positive."""
     Vx: float
     Vy: float
     Mx: float
     """About the beam axis, without the bracing force (absolute value)."""
     My: float
     """In the plane of the beam; positive compresses the +x side."""
+    N: float
+    """Compression along the column; P unless the beam is sloped."""
+    V: float
+    """Shear of the column in the plane of the beam; Vx unless the beam is sloped."""
 
 
 @dataclass(frozen=True)
@@ -178,9 +194,13 @@ class BeamOnColumn:
     """Offset of the column axis from the beam web, along y."""
     milled: bool = False
     deformation_considered: bool = True
+    slope: float = 0.0
+    """Angle of the beam with the horizontal [degrees], positive when it rises toward +x."""
 
     def __post_init__(self) -> None:
-        plate, col = self.plate, self.column
+        if abs(self.slope) > MAX_SLOPE + 1e-9:
+            raise ValueError("the slope of the beam is limited to 15 degrees")
+        plate, col = self.plate, self.footprint
         if self.bolts is not None and plate is None:
             raise ValueError("the bolts need a cap plate")
         if plate is not None:
@@ -202,6 +222,33 @@ class BeamOnColumn:
         if self.bolts is None:
             return "VC-3"
         return "VC-2" if self.stiffeners is not None else "VC-1"
+
+    @property
+    def cos(self) -> float:
+        return math.cos(math.radians(self.slope))
+
+    @property
+    def footprint(self) -> ColumnSection:
+        """Section of the column cut by the plane of the cap plate. A round HSS keeps its
+        circle, which is smaller than the ellipse of the cut."""
+        col = self.column
+        if not self.slope or col.is_round:
+            return col
+        shape = col.shape
+        size = {"d": shape.d, "bf" if isinstance(shape, IShape) else "width": shape.bf}
+        key = "d" if col.web_along_beam else next(k for k in size if k != "d")
+        size[key] /= self.cos
+        scaled = shape.model_copy(update=size)
+        return replace(col, shape=scaled)
+
+    @property
+    def weld_throat(self) -> float:
+        """Throat of the column fillet: in the faces across a sloped beam the acute dihedral
+        angle is psi = 90 - |slope|; w cos(psi/2) on that side and w sin(psi/2) on the obtuse
+        one. The mean with fillets on both faces (W), the smaller one with one (HSS)."""
+        half = math.radians(90.0 - abs(self.slope)) / 2
+        a, b = math.cos(half), math.sin(half)
+        return self.weld.size * ((a + b) / 2 if self.column.is_w else min(a, b))
 
     @property
     def tp(self) -> float:
@@ -276,7 +323,7 @@ class _Face:
 
 
 def _face(conn: BeamOnColumn) -> _Face:
-    col, s = conn.column, conn.beam.shape
+    col, s = conn.footprint, conn.beam.shape
     strip = 2 * conn.beam.half_web + 5 * s.tf + 5 * conn.tp
     if conn.aligned and conn.stiffeners is not None:
         strip = max(strip, min(2 * conn.stiffeners.width + s.tw, s.bf) + 5 * conn.tp)
@@ -302,9 +349,25 @@ def column_forces(conn: BeamOnColumn, f: SupportForces) -> ColumnTopForces:
     """Forces on the top of the cap plate, from the equilibrium of the joint."""
     d = conn.beam.shape.d
     P = f.V_left + f.V_right + f.P_top
-    My = f.M_left - f.M_right + f.Hx * d / 2
+    sin, tan = math.sin(math.radians(conn.slope)), math.tan(math.radians(conn.slope))
+    # the column axis crosses the beam axis d/2 tan(slope) up the slope from the plate centre
+    My = f.M_left - f.M_right + (f.Hx + P * tan) * d / 2
     Mx = abs(f.Hy) * d + abs(P * conn.eccentricity)
-    return ColumnTopForces(P, f.Hx, abs(f.Hy), Mx, My)
+    return ColumnTopForces(P, f.Hx, abs(f.Hy), Mx, My, P * conn.cos - f.Hx * sin,
+                           P * sin + f.Hx * conn.cos)
+
+
+def from_vertical(f: SupportForces, slope: float) -> SupportForces:
+    """Forces in the axes of a beam with that slope [degrees] from ``f``, whose shears and
+    ``P_top`` are vertical and whose ``Hx`` is horizontal, all through the point where the
+    axes of the beam and of the column cross. The part of ``Hx`` perpendicular to the beam is
+    shared by both sides."""
+    a = math.radians(slope)
+    sin, cos = math.sin(a), math.cos(a)
+    push = f.Hx * sin / 2
+    return replace(f, V_left=f.V_left * cos + push, V_right=f.V_right * cos + push,
+                   P_top=f.P_top * cos,
+                   Hx=f.Hx * cos - (f.V_left + f.V_right + f.P_top) * sin)
 
 
 # ---------------------------------------------------------------- restraint
@@ -437,7 +500,7 @@ def _faces(conn: BeamOnColumn, P: float, My: float, face: _Face
     hi, lo = P / 2 + My / face.arm, P / 2 - My / face.arm
     wall = hi
     if face.full and hi > 0:
-        s = _section(conn.column)
+        s = _section(conn.footprint)
         wall = min(hi, (P / s.A + My / s.Sy) * face.area)
     return hi, wall, lo
 
@@ -445,7 +508,7 @@ def _faces(conn: BeamOnColumn, P: float, My: float, face: _Face
 def _web_checks(conn: BeamOnColumn, load: _Load, face: _Face, method: Method, combo: str
                 ) -> list[CheckResult]:
     s, tp = conn.beam.shape, conn.tp
-    pairs = [(load.face, face.t + 5 * tp), (load.total, 2 * face.pivot + 5 * tp)]
+    pairs = [(load.face, face.t / conn.cos + 5 * tp), (load.total, 2 * face.pivot + 5 * tp)]
     out = [_worst([local.web_local_yielding(s, lb, F, method, _near(conn, s.d), combo)
                    for F, lb in pairs]),
            _worst([local.web_local_crippling(s, lb, F, method, _near(conn, s.d / 2), combo)
@@ -460,11 +523,16 @@ def _column_wall(conn: BeamOnColumn, load: _Load, face: _Face, method: Method, c
     out: list[CheckResult] = []
     c = Calc(method, combo)
     clause = f"{SPEC} §J10.2, §K2.3; {DG24} §6.1"
+    push = load.wall
+    if conn.slope:
+        # the wall takes the force along the column that has this component on the plate
+        push = c.step("C", r"\frac{C_n}{\cos\theta}", load.wall / conn.cos, Kind.FORCE, clause,
+                      C_n=(load.wall, Kind.FORCE), theta=(conn.slope, D))
     c.step("w", r"2k_1 + 5t_f + 5t_p \le B", face.strip, Kind.LENGTH, clause,
            k_1=(conn.beam.half_web, Kind.LENGTH), t_p=(conn.tp, Kind.THICKNESS))
     A = c.step("A_w", r"w\,t", face.area, Kind.AREA, clause, t=(face.t, Kind.THICKNESS))
     rn = c.step("R_n", "F_y A_w", col.Fy * A, Kind.FORCE, clause, F_y=(col.Fy, Kind.STRESS))
-    out.append(c.result(f"{PREFIX}.column_wall_yielding", clause, load.wall,
+    out.append(c.result(f"{PREFIX}.column_wall_yielding", clause, push,
                         c.available(rn, SHEAR_YIELD, Kind.FORCE, clause), Kind.FORCE))
     if isinstance(col.shape, HSSShape) and not col.is_round:
         B, t = col.width, col.face_thickness
@@ -481,7 +549,7 @@ def _column_wall(conn: BeamOnColumn, load: _Load, face: _Face, method: Method, c
                     * math.sqrt(E_STEEL * col.Fy * tp / t), Kind.FORCE, clause,
                     l_b=(lb, Kind.LENGTH), t=(t, Kind.THICKNESS), t_p=(tp, Kind.THICKNESS),
                     B=(B, Kind.LENGTH))
-        out.append(c.result(f"{PREFIX}.column_wall_crippling", clause, load.wall,
+        out.append(c.result(f"{PREFIX}.column_wall_crippling", clause, push,
                             c.available(rn, CRIPPLING, Kind.FORCE, clause), Kind.FORCE))
     return out
 
@@ -557,7 +625,7 @@ def _column_weld(conn: BeamOnColumn, t: ColumnTopForces, Mx: float, Vy: float, l
     w = conn.weld
     if w.kind != "fillet":
         return None
-    pts = conn.column.weld_points()
+    pts = conn.footprint.weld_points()
     length = sum(ds for _, _, ds in pts)
     ix = sum(y * y * ds for _, y, ds in pts)
     iy = sum(x * x * ds for x, _, ds in pts)
@@ -583,7 +651,15 @@ def _column_weld(conn: BeamOnColumn, t: ColumnTopForces, Mx: float, Vy: float, l
                 Kind.FORCE_PER_LENGTH, clause)
     f = c.step("f", r"\sqrt{\max(f_1, f_2, f_3)^2 + f_v^2}", math.hypot(max(f1, f2, f3), fv),
                Kind.FORCE_PER_LENGTH, clause)
-    r = welds.fillet_weld_per_length(w.size, w.FEXX, f, method, 0.0, combo)
+    size = w.size
+    if conn.slope:
+        te = c.step("t_e", r"w\,[\cos(\psi/2) + \sin(\psi/2)]/2" if conn.column.is_w
+                    else r"w\,\sin(\psi/2)", conn.weld_throat, Kind.THICKNESS,
+                    "AWS D1.1 (skewed T-joint)", w=(w.size, Kind.THICKNESS),
+                    psi=(90.0 - abs(conn.slope), D))
+        size = c.step("w_{eq}", r"\sqrt{2}\,t_e", te * math.sqrt(2), Kind.THICKNESS,
+                      "AWS D1.1 (skewed T-joint)")
+    r = welds.fillet_weld_per_length(size, w.FEXX, f, method, 0.0, combo)
     return _tag(r.model_copy(update={"steps": tuple(c.steps) + r.steps, "clause": clause}),
                 "column_weld")
 
@@ -689,8 +765,11 @@ def _column_section(conn: BeamOnColumn, t: ColumnTopForces, Mx: float, method: M
     s = _section(conn.column)
     c = Calc(method, combo)
     clause = f"{SPEC} §H2 (yielding of the section at the top)"
+    if conn.slope:
+        c.step("P", r"P_n\cos\theta - V_x\sin\theta", t.N, Kind.FORCE, clause,
+               P_n=(t.P, Kind.FORCE), V_x=(t.Vx, Kind.FORCE), theta=(conn.slope, D))
     f = c.step("f", r"\frac{|P|}{A} + \frac{M_x}{S_x} + \frac{M_y}{S_y}",
-               abs(t.P) / s.A + Mx / s.Sx + abs(t.My) / s.Sy, Kind.STRESS, clause,
+               abs(t.N) / s.A + Mx / s.Sx + abs(t.My) / s.Sy, Kind.STRESS, clause,
                A=(s.A, Kind.AREA), S_x=(s.Sx, Kind.SECTION_MODULUS),
                S_y=(s.Sy, Kind.SECTION_MODULUS), M_x=(Mx, Kind.MOMENT))
     return c.result(f"{PREFIX}.column_section", clause, f,
@@ -734,7 +813,7 @@ def check_beam_on_column(conn: BeamOnColumn, forces: SupportForces, method: Meth
     """All load-dependent checks for one combination."""
     t = column_forces(conn, forces)
     face = _face(conn)
-    out, lateral, Mbr = _restraint(conn, t.P, forces, method, combo)
+    out, lateral, Mbr = _restraint(conn, t.N, forces, method, combo)
     Mx, Vy = t.Mx + Mbr, t.Vy + lateral
     T = 0.0
     if conn.bolts is not None:
