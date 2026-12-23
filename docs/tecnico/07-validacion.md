@@ -337,6 +337,20 @@ Además, con cálculos a mano: el reparto K, Y y X, dos Y por separación grande
 
 El ejemplo 9.5 mostró que la distancia al extremo de la Ec. K1-7 es B√(1 − β). El programa usaba B(1 − β), que es menor: se corrigió también en la columna sobre viga HSS.
 
+## Nudos de armadura con cartela (F12)
+
+No se encontró un nudo intermedio completo resuelto con AISC 360-22, así que `tests/truss/test_gusset_joint.py` lo comprueba por partes (solo datos numéricos, en kip e in, tolerancia de 1 % salvo V', 1,5 %):
+
+| Fuente | Qué se compara |
+|---|---|
+| DG29, 5.9 (dos diagonales a 45°, ±289) | V 408, N 0 y M 5560 en el borde; V' 30,3 en la sección entre las barras. Con las dos en compresión, N 408, N' 204, M' 1350 y borde libre 37,3 contra 30,2 ksi con 3/4 in y 32,0 contra 34,5 con 7/8 |
+| DG24 2.ª ed., 8.1 (placa longitudinal en la cara de un HSS8×8×1/4) | 25,8 (LRFD) y 16,8 (ASD); pasante, 51,6 y 33,6; distancia al extremo 7,87 in |
+| DG24 2.ª ed., 7.2 (HSS6.000×0.250 ranurado) | Fluencia 190 y rotura 152 |
+
+Con cálculos a mano: el momento en el plano sobre la cara del tubo (339 kip-in contra 191, 349 y 428), los ángulos soldados (U del caso 4 y del caso 2, filetes, metal base y bloque de corte), los grupos de filetes y de pernos del cordón 2L, su sección neta, el cordón T, el plano parcial de corte y los conectores. También se comprueban el equilibrio del nudo, las excentricidades y que el nudo reflejado dé los mismos resultados.
+
+Sin valor publicado con el que comparar: el momento en el plano sobre la cara (la Guía da la ecuación, pero ningún ejemplo de placa longitudinal con momento), la interacción lineal de la cara y el plano parcial de corte con los factores de AISC. El modelo de elementos finitos de OpenFEMConex los contrastará con ensayos.
+
 ## Hallazgos de la validación
 
 - **DG16, ejemplo 3.2.4, procedimiento 2:** φM_np = 1045 ≤ φ_b M_pl/1,11 = 1064 k-in, así que el diagrama del Apéndice B corregido por la errata de 2016 clasifica la placa como gruesa y da mín(φM_np, φ_b M_pl/γ_r) = 945 k-in (fluencia de la placa). La Guía publica 901 k-in (rotura de pernos con palanca), que corresponde a la rama de placa delgada. La prueba comprueba 945 y 1045 k-in.
