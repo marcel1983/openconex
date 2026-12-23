@@ -43,6 +43,9 @@ CHANGES: dict[int, str] = {
     16: "fields added: angle_splice (bolted splices of single and double angles, F7c)",
     17: "fields added: hss_splice (splices of round and rectangular HSS, F7d) and the "
         "load case torsion T",
+    18: "fields added: truss_support (truss bolted to an HSS or W column, F8)",
+    19: "fields added: column_on_beam (column on a W or HSS beam, F9); load case T "
+        "also for columns on beams",
 }
 """What each format version changed with respect to the previous one."""
 

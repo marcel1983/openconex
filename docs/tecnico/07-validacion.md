@@ -304,7 +304,7 @@ Diferencias con los ejemplos:
 - ACI 349.2R (B2) no agrega ψ_h,V, posterior, ni descuenta la cabeza de h_ef.
 - La Fig. R17.7.2.1.2 anota ψ_ed,V = 0,98; con la Ec. 17.7.2.4.1b sale 0,89, que es lo que usa el programa.
 
-## Viga sobre columna (F12)
+## Viga sobre columna (F13)
 
 `tests/beam_on_column/test_support.py` reproduce el ejemplo 6.1 de la AISC Design Guide 24 (2.ª ed.): viga W18×40 sobre HSS8×8×1/4, placa superior de 1/2 in y cuatro pernos de 3/4 in, LRFD (P = 45 kip, M = 27 kip-ft) y ASD (30 kip, 18 kip-ft).
 
@@ -327,11 +327,13 @@ El ejemplo no calcula la sujeción lateral. Esa parte (fuerza y rigidez del Apé
 
 Viga HSS (B-1, `hss_beam.py`): sin ejemplo publicado de una columna sobre una viga HSS. `tests/column_on_beam/test_hss_beam.py` compara en kip-in con las fórmulas evaluadas a mano (Ec. K4-6 a K4-8 de la 360-22 y, para la cara y la rama, las de la 360-16 que recoge la Tabla C-K1.1 del Comentario; citas revisadas contra el PDF de la 360-22 el 2026-12-07) para una HSS12×8×1/2 (plastificación axial y en los dos planos con β = 0,75, distorsión, paredes laterales y rama con β = 1, interpolación con β = 0,875, rama redonda = cuadrada × π/4, largo eficaz de §K5), además de Q_f, la interacción, la placa, los límites de aplicación y la distancia al extremo. Pendiente: contrastar con un ejemplo de la AISC Design Guide 24 o de CIDECT.
 
+El bloque del proyecto (`tests/column_on_beam/test_project.py`) comprueba con `examples/column_on_beam_bolted.ocnx`, `column_on_beam_through.ocnx` y `column_on_beam_hss.ocnx` la correspondencia de los campos de los casos con los ejes de la viga (P de compresión → N de tracción, V a lo largo de la viga, M débil alrededor de su eje), que los resultados son los del motor en cada combinación, el uso de `lower_forces` en A-4 y de `beam_forces` en Q_f de la viga HSS, y que los bloques incompletos o con datos de otra viga se rechazan.
+
 ## Apoyo de armadura y paredes de HSS (F8)
 
 `kernel/hss.py` se valida con la AISC Design Guide 24, 2.ª ed. (`tests/kernel/test_hss_dg24.py`, solo datos numéricos): ejemplo 8.3 (fluencia local y pandeo de las paredes laterales, ancho efectivo B_e), ejemplos 3.2 y 3.3 (plastificación de la pared por pernos en tracción con la línea de fluencia de la Ec. K2-13 de AISC 360-10, en LRFD y ASD), los límites de Q_f, el rango de B_ep y la garganta de la soldadura acampanada de la Tabla J2.2. `kernel/bolt_normal.py` reproduce el pivote del ejemplo 4.1 de la DG24 (2T_u y C_u) y comprueba el equilibrio del eje neutro elástico y una fila única en forma cerrada (`tests/kernel/test_bolt_normal.py`). El mecanismo de líneas de fluencia de `kernel/yield_line.py` no tiene ejemplo publicado: se compara con un cálculo manual y con la equivalencia con el T-stub de la Parte 9.
 
-`connections/truss/support.py` no tiene ejemplo publicado. `tests/truss/test_support.py` comprueba la reducción de fuerzas a mano, la tracción de pernos según el signo del momento, ASD frente a LRFD, la envolvente y el detallado, el caso sin atiezadores (T-stub) y un detalle real de nave industrial (datos genéricos), donde gobierna la plastificación de la pared de la HSS bajo los atiezadores. La columna W (`WColumnSide`) comprueba con cálculo manual la fluencia local y el aplastamiento del alma (Ec. J10-2, J10-3 y J10-4, núcleo `kernel/local.py` validado con el Manual) y el detallado en el ala. OpenFEMConex contrasta el apoyo con su modelo de elementos finitos (CalculiX).
+`connections/truss/support.py` no tiene ejemplo publicado. El bloque del proyecto (`tests/truss/test_project.py`) reproduce con `examples/truss_support_hss.ocnx` y `truss_support_w.ocnx` los resultados del modelo de esas pruebas (diferencias menores a 0,5 % por el redondeo de materiales y filetes) y rechaza bloques incompletos. `tests/truss/test_support.py` comprueba la reducción de fuerzas a mano, la tracción de pernos según el signo del momento, ASD frente a LRFD, la envolvente y el detallado, el caso sin atiezadores (T-stub) y un detalle real de nave industrial (datos genéricos), donde gobierna la plastificación de la pared de la HSS bajo los atiezadores. La columna W (`WColumnSide`) comprueba con cálculo manual la fluencia local y el aplastamiento del alma (Ec. J10-2, J10-3 y J10-4, núcleo `kernel/local.py` validado con el Manual) y el detallado en el ala. OpenFEMConex contrasta el apoyo con su modelo de elementos finitos (CalculiX).
 
 ## Nudos de armadura HSS (F11)
 
@@ -353,6 +355,20 @@ Viga HSS (B-1, `hss_beam.py`): sin ejemplo publicado de una columna sobre una vi
 Además, con cálculos a mano: el reparto K, Y y X, dos Y por separación grande, el corte del cordón, la soldadura con momento (K5-6 y K5-7), la longitud efectiva redonda (K5-16) y el equilibrio del cordón. No hay ejemplo publicado de la K rectangular con diagonales no cuadradas (K3-8 y K3-9), del traslape menor de 50 % o mayor de 80 % ni de la distorsión K4-7.
 
 El ejemplo 9.5 mostró que la distancia al extremo de la Ec. K1-7 es B√(1 − β). El programa usaba B(1 − β), que es menor: se corrigió también en la columna sobre viga HSS.
+
+## Nudos de armadura con cartela (F12)
+
+No se encontró un nudo intermedio completo resuelto con AISC 360-22, así que `tests/truss/test_gusset_joint.py` lo comprueba por partes (solo datos numéricos, en kip e in, tolerancia de 1 % salvo V', 1,5 %):
+
+| Fuente | Qué se compara |
+|---|---|
+| DG29, 5.9 (dos diagonales a 45°, ±289) | V 408, N 0 y M 5560 en el borde; V' 30,3 en la sección entre las barras. Con las dos en compresión, N 408, N' 204, M' 1350 y borde libre 37,3 contra 30,2 ksi con 3/4 in y 32,0 contra 34,5 con 7/8 |
+| DG24 2.ª ed., 8.1 (placa longitudinal en la cara de un HSS8×8×1/4) | 25,8 (LRFD) y 16,8 (ASD); pasante, 51,6 y 33,6; distancia al extremo 7,87 in |
+| DG24 2.ª ed., 7.2 (HSS6.000×0.250 ranurado) | Fluencia 190 y rotura 152 |
+
+Con cálculos a mano: el momento en el plano sobre la cara del tubo (339 kip-in contra 191, 349 y 428), los ángulos soldados (U del caso 4 y del caso 2, filetes, metal base y bloque de corte), los grupos de filetes y de pernos del cordón 2L, su sección neta, el cordón T, el plano parcial de corte y los conectores. También se comprueban el equilibrio del nudo, las excentricidades y que el nudo reflejado dé los mismos resultados.
+
+Sin valor publicado con el que comparar: el momento en el plano sobre la cara (la Guía da la ecuación, pero ningún ejemplo de placa longitudinal con momento), la interacción lineal de la cara y el plano parcial de corte con los factores de AISC. El modelo de elementos finitos de OpenFEMConex los contrastará con ensayos.
 
 ## Hallazgos de la validación
 

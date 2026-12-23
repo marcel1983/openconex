@@ -1,0 +1,51 @@
+{
+  "format_version": 18,
+  "info": {
+    "name": "Ejemplo: apoyo de armadura de techo en el ala de una columna W14X132",
+    "number": "OC-0602",
+    "client": "OpenConex",
+    "revision": "0",
+    "date": "2026-12-22",
+    "language": "es",
+    "units": "SI_kN_m"
+  },
+  "truss_support": {
+    "column": "W14X132",
+    "bolt": {"diameter": "1 1/4 in"},
+    "rows": 9,
+    "columns": 2,
+    "pitch": "270 mm",
+    "gage": "5 1/2 in",
+    "truss_plate": {"width": "800 mm", "thickness": "3/4 in", "top": "1197 mm", "bottom": "1267 mm"},
+    "truss_c": "110 mm",
+    "members": [
+      {"name": "top", "role": "top_chord", "angle": 0, "z": "1050 mm", "area": "4735 mm^2",
+       "weld": "5/16 in", "weld_length": "1200 mm", "weld_modulus": "60000 mm^2"},
+      {"name": "bottom", "role": "bottom_chord", "angle": 0, "z": "-1150 mm", "area": "5652 mm^2",
+       "weld": "5/16 in", "weld_length": "1200 mm", "weld_modulus": "60000 mm^2"},
+      {"name": "diagonal", "role": "diagonal", "angle": 53.9, "z": "-1150 mm", "area": "1219 mm^2",
+       "grade": "ASTM A500 Gr. B (rectangular)", "weld": "1/4 in", "weld_length": "600 mm",
+       "weld_modulus": "15000 mm^2"}
+    ],
+    "member_forces": [
+      {"case": "G", "member": "top", "N": "252.4 kN", "V": "42.7 kN"},
+      {"case": "G", "member": "bottom", "N": "-406.3 kN", "V": "-93.4 kN"},
+      {"case": "G", "member": "diagonal", "N": "-136.5 kN"},
+      {"case": "U", "member": "top", "N": "-58.5 kN", "V": "10.6 kN"},
+      {"case": "U", "member": "bottom", "N": "116.2 kN", "V": "-25.2 kN"},
+      {"case": "U", "member": "diagonal", "N": "27.5 kN"}
+    ]
+  },
+  "cases": [
+    {"name": "G", "type": "D", "P": "378.7 kN"},
+    {"name": "U", "type": "W"}
+  ],
+  "combinations": {
+    "methods": ["LRFD"],
+    "include_code": false,
+    "custom": [
+      {"name": "Gravedad", "method": "LRFD", "factors": {"G": 1.0}},
+      {"name": "Succión", "method": "LRFD", "factors": {"U": 1.0}}
+    ]
+  }
+}

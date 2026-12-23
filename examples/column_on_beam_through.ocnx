@@ -1,0 +1,33 @@
+{
+  "format_version": 19,
+  "info": {
+    "name": "Ejemplo: viga W18X50 entre dos columnas HSS8X8X1/2 con atiezadores (A-4)",
+    "number": "OC-0702",
+    "client": "OpenConex",
+    "revision": "0",
+    "date": "2026-12-22",
+    "language": "es",
+    "units": "SI_kN_m"
+  },
+  "column_on_beam": {
+    "beam": "W18X50",
+    "column": "HSS8X8X1/2",
+    "weld": {"size": "8 mm"},
+    "plate": {"length": "16 in", "width": "12 in", "thickness": "1 in"},
+    "bolts": {"bolt": {"diameter": "3/4 in"}, "rows": 2, "columns": 2, "pitch": "13 in",
+              "gage": "4 in"},
+    "stiffeners": {"thickness": "16 mm", "width": "85 mm", "clip": "20 mm", "weld": "6 mm"},
+    "through": true,
+    "flanges_braced_at_load": true,
+    "torsion_span": "6 m",
+    "lower_forces": [
+      {"case": "D", "P": "250 kN"},
+      {"case": "L", "P": "200 kN"}
+    ]
+  },
+  "cases": [
+    {"name": "D", "type": "D", "P": "180 kN"},
+    {"name": "L", "type": "L", "P": "150 kN"}
+  ],
+  "combinations": {"methods": ["LRFD", "ASD"]}
+}

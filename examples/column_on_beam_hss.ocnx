@@ -1,0 +1,26 @@
+{
+  "format_version": 19,
+  "info": {
+    "name": "Ejemplo: columna HSS6X6X1/2 soldada sobre una viga HSS12X8X1/2 (B-1)",
+    "number": "OC-0703",
+    "client": "OpenConex",
+    "revision": "0",
+    "date": "2026-12-22",
+    "language": "es",
+    "units": "US"
+  },
+  "column_on_beam": {
+    "beam": "HSS12X8X1/2",
+    "column": "HSS6X6X1/2",
+    "weld": {"size": "3/8 in"},
+    "beam_forces": [
+      {"case": "D", "M": "20 kip*ft"},
+      {"case": "L", "M": "30 kip*ft"}
+    ]
+  },
+  "cases": [
+    {"name": "D", "type": "D", "P": "15 kip"},
+    {"name": "L", "type": "L", "P": "25 kip", "M": "20 kip*in"}
+  ],
+  "combinations": {"methods": ["LRFD"]}
+}

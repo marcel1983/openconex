@@ -1,0 +1,32 @@
+{
+  "format_version": 19,
+  "info": {
+    "name": "Ejemplo: columna W10X49 apernada sobre una viga W18X50 (A-1)",
+    "number": "OC-0701",
+    "client": "OpenConex",
+    "revision": "0",
+    "date": "2026-12-22",
+    "language": "es",
+    "units": "US"
+  },
+  "column_on_beam": {
+    "beam": "W18X50",
+    "column": "W10X49",
+    "weld": {"size": "5/16 in"},
+    "plate": {"length": "16 in", "width": "12 in", "thickness": "1 in"},
+    "bolts": {"bolt": {"diameter": "3/4 in"}, "rows": 2, "columns": 2, "pitch": "13 in",
+              "gage": "4 in"},
+    "unbraced_length": "10 ft",
+    "torsion_span": "20 ft",
+    "beam_forces": [
+      {"case": "D", "M": "60 kip*ft"},
+      {"case": "L", "M": "80 kip*ft"}
+    ]
+  },
+  "cases": [
+    {"name": "D", "type": "D", "P": "40 kip"},
+    {"name": "L", "type": "L", "P": "60 kip"},
+    {"name": "W", "type": "W", "P": "-25 kip", "V": "6 kip", "M_weak": "30 kip*in"}
+  ],
+  "combinations": {"methods": ["LRFD"]}
+}
