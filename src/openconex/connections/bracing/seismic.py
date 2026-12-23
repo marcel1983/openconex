@@ -227,6 +227,11 @@ def capacity(brace: Brace, system: BracedFrame,
                     min(T, Fne * sec.area / factor))
 
 
+def _no_w_braces(joint: BeamColumnBrace) -> None:
+    if any(side.brace.section.kind is BraceKind.W for _, side in joint.sides()):
+        raise ValueError("the seismic checks of W-shape braces are not available")
+
+
 def capacity_forces(joint: BeamColumnBrace, frame: SeismicFrame, f: BracingForces,
                     signs: Mapping[str, float] | None = None, post: bool = False,
                     method: Method = Method.LRFD) -> BracingForces:
@@ -235,6 +240,7 @@ def capacity_forces(joint: BeamColumnBrace, frame: SeismicFrame, f: BracingForce
     ``signs`` gives the sense of each SCBF brace, by role, under the earthquake (tension
     positive); by default, the sign of its force in ``f``. ``post`` is analysis (b).
     """
+    _no_w_braces(joint)
     a = alpha_s(method)
     old = {"upper": f.upper, "lower": f.lower}
     new = dict(old)
@@ -348,6 +354,7 @@ def check_seismic_bracing(joint: BeamColumnBrace, frame: SeismicFrame, f: Bracin
                           post: bool = False) -> list[CheckResult]:
     """Checks of the joint in a capacity-design combination, with the forces of
     :func:`capacity_forces`. :func:`seismic_detailing` is apart."""
+    _no_w_braces(joint)
     moment = isinstance(joint.beam_column, MomentConnection)
     scbf = frame.system is BracedFrame.SCBF
     out: list[CheckResult] = []
@@ -566,6 +573,7 @@ def _rotation_gap(joint: BeamColumnBrace) -> CheckResult:
 def seismic_detailing(joint: BeamColumnBrace, frame: SeismicFrame,
                       method: Method = Method.LRFD) -> list[CheckResult]:
     """Requirements of AISC 341-22 that do not depend on the loads."""
+    _no_w_braces(joint)
     out: list[CheckResult] = []
     scbf = frame.system is BracedFrame.SCBF
     for role, side in joint.sides():
