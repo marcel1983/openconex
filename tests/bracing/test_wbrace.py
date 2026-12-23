@@ -268,6 +268,15 @@ def test_flange_angles_welded_to_the_brace():
         0.6 * 50 * 4 * 14 * 0.71 + 65 * 4 * (7.25 - 5.5) * 0.71), rel=0.005)
 
 
+def test_a_fillet_at_its_largest_size_passes():
+    """5/16 in. on a 3/8 in. plate: exactly t - 1/16 in."""
+    claws = replace(CLAWS, brace=PartWeld(0.3125 * IN, 14 * IN))
+    plates = replace(PLATES, brace=PartWeld(0.3125 * IN, 8 * IN))
+    r = keyed(check_brace_end(by_flanges(claws, plates), 100 * KIP, 7 * IN))
+    assert r["web_part_weld_max_size"].status.value == "ok"
+    assert r["web_part_weld_max_size"].ratio == pytest.approx(1.0)
+
+
 # ------------------------------------------------------------------ geometry and data
 def test_geometry_of_the_end():
     b = by_flanges()
