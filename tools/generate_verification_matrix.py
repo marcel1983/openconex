@@ -55,6 +55,7 @@ FAMILY = {
     "Empalmes": "empalmes",
     "Apoyo de armadura": "apoyo_armadura",
     "Nudos de armadura HSS": "nudos_hss",
+    "Viga sobre columna": "viga_sobre_columna",
     "Columna sobre viga": "columna_sobre_viga",
     "Arriostres": "arriostres",
     "Paredes de HSS": "hss",
@@ -88,6 +89,8 @@ REFERENCE = {
     "empalmes": "sin ejemplo publicado en el proyecto (AISC 360-22 Cap. J y F13)",
     "apoyo_armadura": ("sin ejemplo publicado: núcleo validado con AISC DG24 2.ª ed.; "
                        "grupo de pernos y líneas de fluencia con cálculo manual"),
+    "viga_sobre_columna": ("AISC DG24 2.ª ed., ejemplo 6.1; sujeción lateral y otros casos con "
+                           "cálculo manual"),
     "columna_sobre_viga": ("sin ejemplo publicado: §J10, pernos, palanca y soldaduras con "
                            "cálculo manual"),
     "arriostres": "AISC DG29 (2014), ejemplos 5.1 a 5.7",
@@ -125,6 +128,7 @@ TEST = {
     "empalmes": "tests/splice/test_splice.py",
     "apoyo_armadura": "tests/truss/test_support.py",
     "nudos_hss": "tests/truss/test_hss_joint.py",
+    "viga_sobre_columna": "tests/beam_on_column/test_support.py",
     "columna_sobre_viga": "tests/column_on_beam/test_support.py",
     "arriostres": "tests/bracing/test_corner.py; tests/bracing/test_brace.py",
     "hss": "tests/kernel/test_hss_dg24.py",
@@ -136,6 +140,11 @@ TEST = {
     "elementos": "tests/kernel/test_elements.py",
     "fuerzas_concentradas": "tests/kernel/test_local.py",
 }
+
+# Beam on column: checks compared with AISC DG24 (2nd ed.) Example 6.1.
+BEAM_ON_COLUMN_DG24 = {f"beam_on_column.{k}" for k in (
+    "bolt_tension", "flange_prying", "plate_prying", "web_yielding", "web_crippling",
+    "column_wall_yielding", "column_wall_crippling", "column_weld")}
 
 # Specific overrides for tests that live in another file.
 BUTT_TEST = "tests/splice/test_butt_plate.py"
@@ -512,6 +521,8 @@ def status_of(check_id: str, family: str) -> str:
         return "validado" if check_id in BRACING_VALIDATED else "parcial"
     if check_id in JOINT_PARTIAL:
         return "parcial"
+    if family == "viga_sobre_columna":
+        return "validado" if check_id in BEAM_ON_COLUMN_DG24 else "parcial"
     if check_id in PARTIAL or family in {"empalmes", "apoyo_armadura",
                                          "columna_sobre_viga"}:
         return "parcial"

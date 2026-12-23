@@ -746,6 +746,66 @@ Fuera de un límite de aplicación las resistencias no valen y el nudo no cumple
 
 **Interpretaciones del programa.** El momento de la excentricidad no entra en Q_f mientras e/H esté dentro de los límites de una K (Guía §9.2); si el nudo actúa como dos Y, entra la mitad a cada lado. Q_f usa toda la fuerza del cordón en todas las partes de la diagonal (la Guía, en el ejemplo 9.5, separa la de cada parte). Dos diagonales que empujan o tiran a la vez en la misma cara se verifican por separado y juntas, con la huella combinada (Guía, ejemplo 9.3); en cordón redondo se suman las utilizaciones. Con 0,85 < β < 1 la plastificación se interpola hasta la fluencia de las paredes (CIDECT DG3) y también se verifican las paredes. Si una diagonal trabaja como K y como Y o X, o si hay traslape, la soldadura usa la menor longitud efectiva. La Ec. 10-3 con diagonales inclinadas puede dar menos que las dos paredes en el plano, que son efectivas: esa es la resistencia mínima. La diagonal que se traslapa no puede ser más ancha que la otra, aunque la tabla no lo escribe. Una soldadura de diagonal redonda con momento debe desarrollar la pared.
 
+## Viga sobre columna (`connections/beam_on_column/support.py`)
+
+Viga W o armada, continua sobre una columna W o HSS (rectangular, cuadrada o redonda). Solo en el motor (`BeamOnColumn`, `check_beam_on_column`, `check_beam_on_column_envelope`, `detailing_checks`); se usa desde OpenFEMConex. Configuraciones: VC-1 placa superior empernada con cuatro pernos, VC-2 con rigidizadores, VC-3 soldada (con o sin placa) y VC-4 cerca del extremo de la viga.
+
+`SupportForces` lleva el corte que cada lado de la viga baja a la columna, el momento de la viga a cada lado (positivo tracciona el ala inferior), la carga sobre el ala superior en la columna y las fuerzas horizontales. `column_forces` saca por equilibrio la compresión y los momentos en la cabeza de la columna.
+
+| Identificador | Qué verifica | Referencia |
+|---|---|---|
+| `beam_on_column.support_restraint` | El ala superior está sujeta y hay riostra al ala inferior o rigidizadores de altura completa; si no, la conexión no cumple | DG24 §6.1; Apéndice 6 |
+| `beam_on_column.brace_strength` | Fuerza exigida a la riostra: 0,01 P_r de la columna más 0,02 M_r C_d/h_o del ala inferior comprimida (la suma es criterio del programa) | Apéndice 6 §6.2.2, §6.3.1b |
+| `beam_on_column.brace_stiffness` | Rigidez exigida: (1/φ o Ω)(8 P_r/L_br,c + 10 M_r C_d/(L_br,b h_o)), φ = 0,75, Ω = 2,00 | Apéndice 6 §6.2.2, §6.3.1b |
+| `beam_on_column.joint_stiffness` | La misma rigidez, dada por los rigidizadores en voladizo desde el ala inferior en serie con la columna articulada en la base: [d³/(3 E I_st) + d² L_c/(3 E I_c)]⁻¹. No cuenta pernos ni placa | DG24 §6.1; elasticidad |
+| `beam_on_column.bolt_tension` | Pernos que giran sobre la cara comprimida de la columna, más la tracción por el momento fuera del plano | DG24 Ej. 6.1; §J3.7 |
+| `beam_on_column.bolt_shear` | Fuerzas horizontales y fuerza de la sujeción entre cuatro pernos | §J3.7 |
+| `beam_on_column.bolt_combined` | Interacción tracción y corte, F'_nt | §J3.8 |
+| `beam_on_column.bolt_slip` | Deslizamiento con reducción por tracción (si es de deslizamiento crítico) | §J3.9, §J3.10 |
+| `beam_on_column.flange_prying` | Ala inferior como T-stub desde la cara del alma, con el ancho tributario del ejemplo 6.1 | Manual Parte 9 |
+| `beam_on_column.plate_prying` | Placa superior como T-stub desde la cara de la columna | Manual Parte 9 |
+| `beam_on_column.plate_bearing` | Aplastamiento en los agujeros de la placa | §J3.11 |
+| `beam_on_column.plate_tearout` | Desgarro en los agujeros de la placa | §J3.11 |
+| `beam_on_column.flange_bearing` | Aplastamiento en los agujeros del ala | §J3.11 |
+| `beam_on_column.flange_tearout` | Desgarro en los agujeros del ala; cuenta el extremo de la viga | §J3.11 |
+| `beam_on_column.flange_local_bending` | Flexión local del ala bajo la tracción de una fila de pernos o de una cara soldada | §J10.1 |
+| `beam_on_column.web_tension` | Fluencia local del alma bajo esa tracción | §J10.2 |
+| `beam_on_column.web_yielding` | Peor de dos: la cara más comprimida con l_b = t + 5 t_p, y la compresión total con todo el largo de la columna + 5 t_p. No aplica con rigidizadores alineados | §J10.2; DG24 Ej. 6.1 |
+| `beam_on_column.web_crippling` | Los mismos dos casos | §J10.3; DG24 Ej. 6.1 |
+| `beam_on_column.web_compression_buckling` | Con carga sobre el ala superior en la columna (`P_top`): pandeo con compresión en las dos alas | §J10.5 |
+| `beam_on_column.web_bending` | Alma sin rigidizadores de altura completa: momento por la fuerza lateral en el ala superior o por la excentricidad, en un ancho L_c + 5 t_p + 5 k | §J4.5 |
+| `beam_on_column.column_wall_yielding` | Franja w = 2 k_1 + 5 t_f + 5 t_p de la cara de la columna, hasta el ancho de los rigidizadores alineados + 5 t_p. En la W girada, franja de su alma | §J10.2, §K2.3; DG24 §6.1 |
+| `beam_on_column.column_wall_crippling` | HSS rectangular: Ec. J10-4 con l_b = 2 k_1, d = B/2, t_f = t_p | §J10.3; DG24 §6.1 |
+| `beam_on_column.column_weld` | La mayor de: distribución elástica sobre el contorno, tracción de un perno en mín(g, d_b + 2b, B/2) y, sin extremo fresado, compresión de la franja | §J2.4; DG24 Ej. 6.1 |
+| `beam_on_column.column_weld_min_size` | Tamaño mínimo del filete | §J2.2b, Tabla J2.4 |
+| `beam_on_column.plate_weld` | Placa soldada a los dos bordes del ala: tracción, momentos y corte, método elástico | §J2.4; Manual Parte 8 |
+| `beam_on_column.column_bearing` | Extremo fresado: 1,8 F_y A_w en la franja | §J1.4, §J7(a) |
+| `beam_on_column.column_section` | Suma elástica de tensiones |P|/A + M_x/S_x + M_y/S_y ≤ φF_y en la cabeza; el pandeo de la columna es del miembro | §H2 |
+| `beam_on_column.stiffener_compression` | Par de rigidizadores con franja de alma de 25 t_w (12 t_w cerca del extremo) como columna, L_c = 0,75 h. Demanda: una cara (dos pares) o toda la compresión (un par en el alma de una W girada); cero si no están alineados | §J10.8, §J4.4 |
+| `beam_on_column.stiffener_flexure` | Compresión con el momento fuera del plano de la viga (fuerza lateral, excentricidad y sujeción), repartido entre los pares | §J4.5, §H1.1 |
+| `beam_on_column.stiffener_bearing` | Extremo ajustado: 1,8 F_y · 2(b_s − recorte) t_s | §J7(a), §J10.8 |
+| `beam_on_column.stiffener_weld` | Soldadura al alma, cuatro líneas | §J2.4, §J10.8 |
+| `beam_on_column.stiffener_flange_weld` | Soldadura al ala inferior bajo el momento fuera del plano; sin soldadura no cumple | §J2.4; Manual Parte 8 |
+| `beam_on_column.stiffener_width` | Ancho mínimo b/3 − t_w/2 | §J10.8; DG13 Ec. 4.3-2 |
+| `beam_on_column.stiffener_thickness` | Espesor mínimo máx(t/2, b_s √F_y/95) | §J10.8; DG13 Ec. 4.3-3 |
+| `beam_on_column.stiffener_fit` | 2 b_s + t_w no pasa del ancho del ala | geometría |
+| `beam_on_column.beam_flexure` | Sección de la viga sobre la columna, sin pandeo lateral (es del miembro) | §F2, §F3 |
+| `beam_on_column.beam_shear` | Corte mayor de los dos lados | §G2.1 |
+| `beam_on_column.beam_flange_rupture` | Ala inferior en tracción (momento positivo, por ejemplo con succión) con dos agujeros | §F13.1 |
+| `beam_on_column.plate_min_spacing` | Separación mínima en la placa | §J3.3 |
+| `beam_on_column.plate_min_edge` | Borde mínimo en la placa | §J3.4 |
+| `beam_on_column.plate_max_edge` | Borde máximo en la placa | §J3.5 |
+| `beam_on_column.flange_min_spacing` | Separación mínima en el ala | §J3.3 |
+| `beam_on_column.flange_min_edge` | Borde mínimo en el ala y en el extremo de la viga | §J3.4 |
+| `beam_on_column.flange_max_edge` | Borde máximo en el ala | §J3.5 |
+| `beam_on_column.beam_flange_gage` | Gramil mínimo t_w + 2(k_des − t_f) + d_h | Manual Parte 1; geometría |
+
+**Sujeción lateral.** La cabeza de la columna y el ala inferior de la viga necesitan una sujeción lateral en el apoyo. Si la riostra declarada cumple, la unión no recibe el momento de la sujeción. Si no cumple y hay rigidizadores de altura completa, estos toman toda la fuerza: el momento P_br d pasa por rigidizadores, soldaduras, pernos y columna. §J10.4 no se verifica porque un apoyo sin sujeción ya no cumple.
+
+**Interpretaciones del programa.** Los pernos giran sobre la cara de la columna, como en el ejemplo 6.1 de la DG24, y no sobre un eje neutro elástico: con la placa rígida hasta su borde la tracción de ese ejemplo saldría menos de la mitad. Un par de rigidizadores en el eje de una columna HSS queda entre sus paredes: sirve de sujeción, pero no releva al alma sobre las paredes. En una columna W girada 90°, sin rigidizadores solo trabaja una franja de su alma. En el alma de la viga, k_1 es t_w/2 + (k_des − t_f) si no se da.
+
+**Fuera del alcance.** Más de una fila de pernos por lado, viga con pendiente, quiebres del ala inferior en vigas variables o acarteladas, almas armadas no compactas (§F4, §F5), sismo y bloque en el proyecto `.ocnx`.
+
 ## Columna sobre viga (`connections/column_on_beam/support.py`)
 
 Columna W o HSS (rectangular, cuadrada o redonda) apoyada sobre el ala superior de una viga W. Solo en el motor (`ColumnOnBeam`, `check_column_on_beam`, `check_column_on_beam_envelope`, `detailing_checks`); se usa desde OpenFEMConex y todavía no tiene bloque en el proyecto `.ocnx`. Configuraciones: A-1 columna soldada a una placa base apernada al ala, A-2 la misma con rigidizadores de apoyo a ambos lados del alma (`BearingStiffeners`, un par bajo cada cara de la columna que cruza la viga o un par bajo el eje), A-3 columna soldada directamente al ala, A-4 viga entre una columna arriba y otra abajo (`through=True`, mismo detalle en las dos alas, columna inferior opcional `lower_column`). La columna puede girar 90° (`ColumnSection.web_along_beam`) y quedar desplazada del alma (`eccentricity`). Ejes: x a lo largo de la viga, y transversal, z hacia arriba; las fuerzas de la columna (`ColumnBaseForces`: N en tracción positiva, V_x, V_y, M_x alrededor del eje de la viga, M_y en el plano de la viga, T) se dan en la cara superior de la placa y se trasladan a la cara de contacto. La columna inclinada es una fase posterior.
