@@ -850,6 +850,37 @@ Pórticos arriostrados concéntricos ordinarios (OCBF, AISC 341-22 §F1) y espec
 
 Con alas CJP al alma de la columna, el momento de la viga es al menos el menor entre 1,1 R_y M_p de la viga y 1,1 Σ R_y F_y Z de la columna, entre α_s (§F2.6b(b)). No se verifican: la capacidad de deformación de las placas, los ángulos y los pernos con el giro de 0,025 rad (OpenFEMConex la comprueba con elementos finitos), la forma de los agujeros de acceso ni la calidad de las soldaduras (AWS D1.8), los conectores de un ángulo doble (§F2.5b(b)), las zonas protegidas ni los requisitos del pórtico, la viga y la columna.
 
+## Arriostres en chevron (`connections/bracing/chevron.py`)
+
+Dos arriostres que llegan a la viga entre sus apoyos con una sola cartela (Manual Parte 13; Design Guide 29). Solo en el motor (`ChevronJoint`, `check_chevron`, `check_chevron_envelope`, `chevron_detailing`). La cartela `lower` cuelga del ala inferior (V invertida) y la `upper` se apoya en el ala superior (V); con las dos, el nudo es el de una X de dos pisos. La cartela va soldada al ala o empernada con ángulos dobles; los arriostres son los de la unión viga-columna.
+
+**Fuerzas en el borde de la viga.** Con P positiva en tracción, γ el ángulo con la viga, e la distancia del punto de trabajo al ala y x_c el centro del borde: N = P_d sen γ_d + P_i sen γ_i, V = P_d cos γ_d − P_i cos γ_i y M = e V − x_c N. Con un punto de trabajo fuera del eje, la viga recibe el momento que falta, V (d/2 − e).
+
+**Efecto chevron.** El par M entra al alma de la viga a lo largo de la cartela y deja entre los arriostres un corte que el análisis del pórtico no muestra (Fortney y Thornton). Hay dos métodos (`method`):
+
+- `uniform`, tensiones uniformes (Manual 16.ª ed., Parte 13): N/2 ± 2M/L en cada mitad del borde y corte 2M/L en la viga.
+- `concentrated`, tensiones concentradas (Sabelli y Saxey, Engineering Journal, 2021): M es un par R_z = M/(L − z) en longitudes z de los extremos, y N va al centro. El corte de la viga baja hasta lo que admiten el alma, la cartela y la soldadura. La longitud z se puede dar (`zone`); si no, el programa elige la que equilibra las relaciones del corte de la viga y de las zonas de los extremos, y conserva el método uniforme cuando ninguna mejora. Con dos cartelas, cada una usa el corte disponible en proporción a su par. Solo con cartela soldada.
+
+**Atiezadores** (`EndStiffeners`): un par en cada extremo de la cartela, con el método de tensiones concentradas. La zona queda centrada en el atiezador, z = 2 × `inset`, y este toma toda la fuerza R_z; el alma solo se verifica con N en el centro.
+
+**Viga.** Los diagramas de los arriostres salen de la estática de una viga simplemente apoyada con las fuerzas normales de las cartelas y el par V d/2 repartido en su longitud; se les suman el corte y el momento de las cargas de la viga (`beam_shear`, `beam_moment`, en el nudo). La fuerza axial es la dada a la izquierda del nudo o, sin ella, la mitad de la fuerza horizontal de los arriostres a cada lado. Sin `span` solo se verifica el corte dentro de la cartela, con el nudo supuesto a mitad de la luz.
+
+**Pandeo de la cartela bajo el arriostre:** L_c = K L_1, con K = 0,65 y L_1 la distancia sobre el eje del arriostre hasta el borde, si es mayor que el promedio de Thornton.
+
+Los resultados llevan el id `bracing.<cartela>.<lado>.<clave>` en cada arriostre (`bracing.lower.right.whitmore_yield`), `bracing.<cartela>.<clave>` en la cartela y `bracing.<clave>` en la viga. Las verificaciones del extremo del arriostre y los ángulos sobre la viga son las de la unión viga-columna, y también `bracing.beam_weld`, `bracing.gusset_beam_edge`, `bracing.beam_web_yielding`, `bracing.beam_web_crippling` y `bracing.beam_web_buckling`, con las fuerzas de cada mitad o zona del borde.
+
+| `id` | Verificación | Norma |
+|---|---|---|
+| `bracing.gusset_middle` | Sección vertical de la cartela entre los dos arriostres con N', V' y M' del equilibrio de una mitad: M/M_p + (N/N_p)² + (V/V_p)⁴ ≤ 1 | Manual Ec. 9-1; DG29 Fig. 4-5 a 4-7 |
+| `bracing.gusset_free_edge` | Pandeo del borde libre entre los arriostres con la mayor compresión de esa sección, 4 abs(M')/h − N' | DG29 Apéndice C.4, Ej. 5.9 |
+| `bracing.beam_shear` | Corte de la viga: máximo del diagrama de los arriostres, con el efecto chevron, más el corte de las cargas de la viga | §G2.1; Manual Parte 13 |
+| `bracing.beam_flexure` | Flexión de la viga con la fuerza vertical desbalanceada y el efecto chevron: fluencia, pandeo lateral-torsional y pandeo local del ala; el alma debe ser compacta | §F2, §F3 |
+| `bracing.beam_compression` | Compresión de la viga: pandeo en los dos ejes, por torsión y elementos esbeltos | §E3, §E4, §E7 |
+| `bracing.beam_interaction` | Flexión y fuerza axial con B_1 (C_m = 1) en compresión, a cada lado del nudo | §H1.1; Apéndice 8.2.1 |
+| `bracing.stiffener_compression`, `bracing.stiffener_bearing`, `bracing.stiffener_weld`, `bracing.stiffener_web_shear` | Atiezadores con R_z: columna con 25 t_w de alma y 0,75 h, aplastamiento contra el ala, filetes al alma y corte del alma a los dos lados del atiezador | §J10.8, §J4.4, §J7, §J2.4, §J4.2 |
+| `bracing.stiffener_width`, `bracing.stiffener_thickness`, `bracing.stiffener_weld_min_size`, `bracing.stiffener_weld_min_length` | Proporciones y filetes mínimos de los atiezadores | §J10.8, Tabla B4.1a, §J2.2b |
+| `bracing.clearance_braces`, `bracing.angles_on_gusset` | Los dos arriostres no chocan y los ángulos caben en el borde de la cartela | geometría |
+
 ## Paredes de HSS (`kernel/hss.py`, `kernel/yield_line.py`, AISC 360-22 Cap. K)
 
 Fuerzas concentradas sobre una pared de HSS rectangular. Q_f según §K1.3 (Ec. K1-3/K1-4, U de la Ec. K1-6 con F_c = F_y en LRFD y 0,6 F_y en ASD). §K2.3 remite las fuerzas en las paredes laterales al Capítulo J (§J10) con t_w = t, d = H − 3t y dos paredes; la fuerza de pernos en tracción sobre la pared se trata por análisis racional (§J3.13) con la línea de fluencia de la Ec. K2-13 de AISC 360-10.

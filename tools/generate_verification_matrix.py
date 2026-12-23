@@ -161,7 +161,20 @@ BRACING_SEISMIC_EXAMPLES = {f"bracing.{k}" for k in (
 _SEISMIC_EXAMPLES = ("AISC Seismic Design Manual 3.ª ed., ejemplos 5.2.4, 5.3.9 y 5.3.10; "
                      "AISC DG29 (2014), ejemplo 6.1a")
 
+# Chevron joints (beam midspan) and those compared with a published example.
+BRACING_CHEVRON = {f"bracing.{k}" for k in (
+    "gusset_middle", "gusset_free_edge", "clearance_braces", "angles_on_gusset",
+    "stiffener_compression", "stiffener_bearing", "stiffener_weld", "stiffener_web_shear",
+    "stiffener_width", "stiffener_thickness", "stiffener_weld_min_size",
+    "stiffener_weld_min_length", "beam_shear", "beam_flexure", "beam_compression",
+    "beam_interaction")}
+BRACING_CHEVRON_EXAMPLES = {f"bracing.{k}" for k in (
+    "gusset_middle", "gusset_free_edge", "beam_shear", "beam_flexure", "beam_interaction")}
+_CHEVRON_EXAMPLES = ("AISC DG29 (2014), ejemplo 5.9; AISC Seismic Design Manual 3.ª ed., "
+                     "ejemplos 5.3.4 y 5.3.7; Sabelli y Saxey (2021)")
+
 TEST_OVERRIDE = {
+    **dict.fromkeys(BRACING_CHEVRON, "tests/bracing/test_chevron.py"),
     **dict.fromkeys(BRACING_BOLTED, "tests/bracing/test_bolted.py"),
     **dict.fromkeys(BRACING_SEISMIC, "tests/bracing/test_seismic.py"),
     **dict.fromkeys(BRACING_SEISMIC_EXAMPLES, "tests/bracing/test_seismic_examples.py"),
@@ -375,7 +388,8 @@ DETAIL = (
 BRACING_VALIDATED = {f"bracing.{k}" for k in (
     "member_yield", "member_rupture", "bolts_gusset", "angle_block_shear",
     "gusset_block_shear", "beam_weld", "gusset_beam_edge", "beam_web_yielding",
-    "beam_web_crippling", "column_web_yield_line")} | BRACING_SEISMIC_EXAMPLES
+    "beam_web_crippling", "column_web_yield_line")} | BRACING_SEISMIC_EXAMPLES | \
+    BRACING_CHEVRON_EXAMPLES
 _BRACING_PARTIAL = ("la DG29 no da un valor comparable: cálculo manual o fórmulas del núcleo "
                     "ya validadas")
 
@@ -496,6 +510,7 @@ def main() -> int:
             if side else _HSS_PARTIAL
             if hss else _SPLICE_PARTIAL if family == "empalmes"
             else _BRACING_SEISMIC_PARTIAL if check_id in BRACING_SEISMIC
+            else _BRACING_SEISMIC_PARTIAL if check_id in BRACING_CHEVRON
             else _BRACING_PARTIAL if family == "arriostres" else None)
         if note:
             description = f"{description} ({note})"
@@ -511,6 +526,7 @@ def main() -> int:
             "referencia_publicada": STIFFENER_REFERENCE if rule else SIDE_REFERENCE if side
             else HSS_REFERENCE if hss
             else _SEISMIC_EXAMPLES if check_id in BRACING_SEISMIC_EXAMPLES
+            else _CHEVRON_EXAMPLES if check_id in BRACING_CHEVRON
             else REFERENCE.get(family, "—"),
             "test": BUTT_TEST if check_id.startswith("splice.butt_") else STIFFENER_TEST
             if rule else HSS_STIFFENER_TEST if ribs else SIDE_TEST if side else ANGLE_TEST
