@@ -19,6 +19,7 @@ from openconex.connections.embedded_plate.check import (
     check_anchorage,
     check_embedded_envelope,
     check_embedded_plate,
+    check_stud_forces,
     embedded_detailing,
 )
 from openconex.connections.embedded_plate.plate import (
@@ -26,6 +27,8 @@ from openconex.connections.embedded_plate.plate import (
     EmbeddedPlate,
     headed_stud,
     stud_grid,
+    stud_shear,
+    stud_tension,
 )
 from openconex.connections.shear.check import ShearConnection, ShearType
 from openconex.connections.shear.double_angle import DoubleAngle
@@ -303,3 +306,25 @@ def test_bad_input():
     with pytest.raises(ValueError, match="single plate"):
         EmbeddedConnection(PLATE, WALL,
                            ShearConnection(ShearType.DOUBLE_ANGLE, DoubleAngle(**fields)))
+
+
+def test_stud_forces_of_another_analysis():
+    """The forces of the elastic analysis given back stud by stud lead to the same checks."""
+    plate = EmbeddedPlate(inch(10), inch(14), inch(0.75), ksi(50), ksi(65),
+                          headed_stud(inch(0.75), inch(6.1875)),
+                          stud_grid(2, 3, inch(6), inch(4.5)))
+    member = ConcreteMember(MemberKind.COLUMN, ksi(5), inch(20),
+                            Edges(inch(10), inch(10), inch(14), None))
+    tab = Attachment(inch(0.375), inch(9), inch(1), inch(0.5))
+    V, M = kip(20), kip_in(60)
+    known = {r.id: r for r in check_anchorage(plate, member, tab, V, 0.0, M, 0.0)}
+    d = stud_tension(plate, tab, member.fc, 0.0, M)
+    found = check_stud_forces(plate, member, d.tension, stud_shear(plate.studs, V, tab.x))
+    assert "anchor.interaction" in {r.id for r in found}
+    for r in found:
+        assert r.ratio == pytest.approx(known[r.id].ratio, rel=1e-6), r.id
+    pressed = [-t for t in d.tension]
+    assert not any("tension" in r.id for r in check_stud_forces(
+        plate, member, pressed, stud_shear(plate.studs, V, tab.x)))
+    with pytest.raises(ValueError, match="each stud"):
+        check_stud_forces(plate, member, d.tension[:2], stud_shear(plate.studs, V))

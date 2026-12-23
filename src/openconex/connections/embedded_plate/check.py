@@ -57,7 +57,7 @@ from .plate import Attachment, Distribution, EmbeddedPlate, stud_shear, stud_ten
 __all__ = [
     "ConcreteMember", "EmbeddedConnection", "MemberBars", "MemberKind", "ShearHairpins",
     "TensionBars", "check_anchorage", "check_embedded_envelope", "check_embedded_plate",
-    "embedded_detailing",
+    "check_stud_forces", "embedded_detailing",
 ]
 
 ACI = "ACI 318-19"
@@ -336,10 +336,12 @@ def _tension(case: _Case, d: Distribution, bars: TensionBars | None) -> list[Che
 
 
 def _shear(case: _Case, V: float, x: float,
-           hairpins: ShearHairpins | None) -> list[CheckResult]:
+           hairpins: ShearHairpins | None,
+           forces: Sequence[Point] | None = None) -> list[CheckResult]:
+    """``forces``: shear of each stud; None: equal shares plus the torsion."""
     p, m, stud = case.plate, case.member, case.plate.stud
     studs = case.studs
-    forces = stud_shear(studs, V, x)
+    forces = stud_shear(studs, V, x) if forces is None else forces
     offset = abs(x - sum(s[0] for s in studs) / len(studs))
     out: list[CheckResult] = []
     steel = max(math.hypot(*f) for f in forces)
@@ -497,6 +499,39 @@ def check_anchorage(plate: EmbeddedPlate, member: ConcreteMember, attachment: At
     bending = _plate_bending(case, d)
     if bending is not None:
         out.append(bending)
+    return out
+
+
+def check_stud_forces(plate: EmbeddedPlate, member: ConcreteMember, tension: Sequence[float],
+                      shear: Sequence[Point], *, edges: Edges | None = None,
+                      tension_bars: TensionBars | None = None,
+                      hairpins: ShearHairpins | None = None, method: Method = Method.LRFD,
+                      combo: str = "") -> list[CheckResult]:
+    """Studs and concrete for stud forces that come from another analysis (a finite element
+    model): the ``tension`` of each stud (negative counts as zero) and its ``shear`` (to the
+    right, up) as the force of the plate on the stud."""
+    if len(tension) != len(plate.studs) or len(shear) != len(plate.studs):
+        raise ValueError("one tension and one shear for each stud")
+    case = _Case(plate, member, Attachment(1.0, 1.0), member.edges if edges is None else edges,
+                 method, combo)
+    pull = tuple(max(t, 0.0) for t in tension)
+    down = -sum(v for _, v in shear)
+    n = len(plate.studs)
+    cx, cy = (sum(s[i] for s in plate.studs) / n for i in (0, 1))
+    twist = sum((x - cx) * vy - (y - cy) * vx
+                for (x, y), (vx, vy) in zip(plate.studs, shear, strict=True))
+    out: list[CheckResult] = []
+    if sum(pull) > 0:
+        d = Distribution(pull, 0.0, (0.0, 0.0), (0.0, 0.0, 0.0, 0.0))
+        out += _tension(case, d, tension_bars)
+    pulled = bool(out)
+    pushed: list[CheckResult] = []
+    if down:
+        # A down force V at x from the centre twists the group by -V x.
+        pushed = _shear(case, down, cx - twist / down, hairpins, shear)
+    out += pushed
+    if pulled and pushed:
+        out.append(_interaction(case, out[:-len(pushed)], pushed))
     return out
 
 

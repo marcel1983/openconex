@@ -975,6 +975,8 @@ Viga de acero que llega a un muro o una columna de concreto: una placa simple, c
 
 **Refuerzo de anclaje.** `TensionBars` reemplaza el arrancamiento en tracción por barras junto a cada perno; `ShearHairpins` reemplaza el arrancamiento hacia el borde, pero no el paralelo a los bordes laterales. La interacción de §17.8 usa la mayor relación de tracción y la mayor de corte.
 
+**Fuerzas de otro análisis.** `check_stud_forces` recibe la tracción y el corte de cada perno, por ejemplo de un modelo de elementos finitos, y hace con ellas las mismas verificaciones de los pernos y del concreto (acero, arrancamiento, extracción, palanca trasera, refuerzo e interacción). Una tracción negativa cuenta como cero, y la torsión del grupo sale de los cortes. No verifica la placa, el aplastamiento ni el muro o la columna. Con las fuerzas del reparto propio da las mismas relaciones que `check_anchorage` (`test_stud_forces_of_another_analysis`).
+
 Las verificaciones de cada perno y del grupo en tracción, la palanca y la interacción llevan los id de [Anclajes](#anclajes-kernelanchorspy-aci-318-19-cap-17-solo-lrfd).
 
 | `id` | Verificación | Norma |
