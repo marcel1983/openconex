@@ -161,6 +161,21 @@ BRACING_SEISMIC_EXAMPLES = {f"bracing.{k}" for k in (
 _SEISMIC_EXAMPLES = ("AISC Seismic Design Manual 3.ª ed., ejemplos 5.2.4, 5.3.9 y 5.3.10; "
                      "AISC DG29 (2014), ejemplo 6.1a")
 
+# W-shape braces, and those compared with a published example.
+BRACING_W = {f"bracing.{k}" for k in (
+    "bolts_brace_web", "bolts_web_part", "web_block_shear", "web_part_yield",
+    "web_part_rupture", "web_part_block_shear", "web_part_compression", "web_part_fit",
+    "web_part_weld", "web_part_base_metal", "web_part_weld_min_size",
+    "web_part_weld_max_size", "web_part_weld_min_length", "bolts_gusset_claw",
+    "gusset_claw_block_shear", "gusset_claw_strip", "bolts_brace_flange", "bolts_claw",
+    "flange_block_shear", "claw_yield", "claw_rupture", "claw_block_shear",
+    "claw_compression", "claw_weld", "claw_base_metal", "claw_weld_min_size",
+    "claw_weld_max_size", "claw_weld_min_length", "claw_eccentricity", "claw_fit",
+    "brace_flange_gage", "brace_gap")}
+BRACING_W_EXAMPLES = {f"bracing.{k}" for k in (
+    "bolts_brace_web", "web_block_shear", "web_part_yield", "web_part_rupture")}
+_W_EXAMPLES = "AISC DG29 (2014), ejemplo 5.5"
+
 # Chevron joints (beam midspan) and those compared with a published example.
 BRACING_CHEVRON = {f"bracing.{k}" for k in (
     "gusset_middle", "gusset_free_edge", "clearance_braces", "angles_on_gusset",
@@ -174,6 +189,7 @@ _CHEVRON_EXAMPLES = ("AISC DG29 (2014), ejemplo 5.9; AISC Seismic Design Manual 
                      "ejemplos 5.3.4 y 5.3.7; Sabelli y Saxey (2021)")
 
 TEST_OVERRIDE = {
+    **dict.fromkeys(BRACING_W, "tests/bracing/test_wbrace.py"),
     **dict.fromkeys(BRACING_CHEVRON, "tests/bracing/test_chevron.py"),
     **dict.fromkeys(BRACING_BOLTED, "tests/bracing/test_bolted.py"),
     **dict.fromkeys(BRACING_SEISMIC, "tests/bracing/test_seismic.py"),
@@ -389,7 +405,7 @@ BRACING_VALIDATED = {f"bracing.{k}" for k in (
     "member_yield", "member_rupture", "bolts_gusset", "angle_block_shear",
     "gusset_block_shear", "beam_weld", "gusset_beam_edge", "beam_web_yielding",
     "beam_web_crippling", "column_web_yield_line")} | BRACING_SEISMIC_EXAMPLES | \
-    BRACING_CHEVRON_EXAMPLES
+    BRACING_CHEVRON_EXAMPLES | BRACING_W_EXAMPLES
 _BRACING_PARTIAL = ("la DG29 no da un valor comparable: cálculo manual o fórmulas del núcleo "
                     "ya validadas")
 
@@ -527,6 +543,7 @@ def main() -> int:
             else HSS_REFERENCE if hss
             else _SEISMIC_EXAMPLES if check_id in BRACING_SEISMIC_EXAMPLES
             else _CHEVRON_EXAMPLES if check_id in BRACING_CHEVRON
+            else _W_EXAMPLES if check_id in BRACING_W
             else REFERENCE.get(family, "—"),
             "test": BUTT_TEST if check_id.startswith("splice.butt_") else STIFFENER_TEST
             if rule else HSS_STIFFENER_TEST if ribs else SIDE_TEST if side else ANGLE_TEST

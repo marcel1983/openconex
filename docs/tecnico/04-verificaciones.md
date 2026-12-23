@@ -763,7 +763,7 @@ Columna W o HSS (rectangular, cuadrada o redonda) sobre la cara superior de una 
 
 ## Arriostres en la unión viga-columna (`connections/bracing`)
 
-Arriostres verticales con cartela en la esquina de una viga y una columna (Manual Parte 13; Design Guide 29). Solo en el motor (`BeamColumnBrace`, `check_bracing`, `check_bracing_envelope`, `detailing_checks`); se usa desde OpenFEMConex y todavía no tiene bloque en el proyecto `.ocnx`. Uno o dos arriostres (`upper`, sobre la viga, y `lower`, debajo) a un lado de la columna, al ala o al alma. El arriostre es un HSS ranurado y soldado a la cartela, un HSS con una placa soldada en su ranura y empernada a un lado de la cartela (`LapPlate`), un ángulo o dos ángulos empernados. La cartela va soldada a la viga o empernada a su ala con ángulos dobles (`GussetAngles`), y llega a la columna con placa simple, placa simple extendida, ángulos dobles empernados o filetes, o no llega (caso especial 3).
+Arriostres verticales con cartela en la esquina de una viga y una columna (Manual Parte 13; Design Guide 29). Solo en el motor (`BeamColumnBrace`, `check_bracing`, `check_bracing_envelope`, `detailing_checks`); se usa desde OpenFEMConex y todavía no tiene bloque en el proyecto `.ocnx`. Uno o dos arriostres (`upper`, sobre la viga, y `lower`, debajo) a un lado de la columna, al ala o al alma. El arriostre es un HSS ranurado y soldado a la cartela, un HSS con una placa soldada en su ranura y empernada a un lado de la cartela (`LapPlate`), un ángulo o dos ángulos empernados, o un perfil W unido con piezas en el alma o en las alas. La cartela va soldada a la viga o empernada a su ala con ángulos dobles (`GussetAngles`), y llega a la columna con placa simple, placa simple extendida, ángulos dobles empernados o filetes, o no llega (caso especial 3).
 
 **Reparto de fuerzas** (`ufm.py`): método de la fuerza uniforme. Con la unión a la columna empernada, β = β̄ y el momento que falta va a la viga (M_b); con las dos soldadas, α y β salen de la excentricidad mínima (Manual Ec. 13-25 a 13-27). Caso especial 1 (punto de trabajo fuera de los ejes) con η de la DG29 §4.2.2; caso 2 (`transfer`, fracción de V_b que pasa a la columna); caso 3 (cartela solo a la viga; al ala de la columna exige una conexión de momento, que recibe V_b e_c). En el alma de la columna, e_c = 0. La unión de la viga recibe V = R − V_b,sup + V_b,inf y T = N_viga + ΣH_b.
 
@@ -793,6 +793,29 @@ Los resultados llevan el id `bracing.upper.<clave>` o `bracing.lower.<clave>`, `
 | `bracing.joint_inside`, `bracing.clearance` | La unión queda dentro de la cartela y el arriostre se separa al menos 10 mm de la viga y de la columna (o de sus alas, si no cabe entre ellas) | geometría |
 | `bracing.reinforcement_weld_near`, `bracing.reinforcement_weld_far`, `bracing.reinforcement_base_metal_near`, `bracing.reinforcement_base_metal_far` | Placas de refuerzo de la sección neta: filetes y metal base a cada lado de la sección reducida, con la parte de P que toma cada placa por área. En un HSS redondo (barras a 90° de la ranura), garganta (w − g) cos(45° + ψ/2), con sen ψ = b_r/D y g la separación entre los bordes de la barra y el tubo si pasa de 1/16 in | §J2.4, §J4.2(b); AISC 341-22 §F2.5b |
 | `bracing.reinforcement_weld_min_size`, `bracing.reinforcement_weld_max_size`, `bracing.reinforcement_weld_min_length`, `bracing.reinforcement_weld_vs_width`, `bracing.reinforcement_fit`, `bracing.reinforcement_on_brace` | Placas de refuerzo: detallado de los filetes y geometría. `reinforcement_fit`: placa y filetes en la parte plana de la pared o del ala; en un HSS redondo, separación bajo los bordes de la barra de 3/16 in como máximo | §J2.2b; geometría |
+
+### Arriostres: perfil W (`connections/bracing/wbrace.py`)
+
+Arriostre W con el alma en el plano de la cartela (Design Guide 29 §3.1 y §3.2). El perfil termina antes de la cartela y la fuerza pasa por piezas (`WEnd`): en el alma, una T, dos ángulos o una placa a cada lado (`WebParts`); en las alas, cuatro ángulos por la cara exterior (`ClawAngles`); o las dos. Con las dos, la fuerza se reparte según las áreas de las alas, 2 b_f t_f/A_g, y del resto. Solo con piezas en el alma o solo en las alas, toda la fuerza pasa por ellas. Las placas solas en el alma se rechazan, porque la Guía las desaconseja en compresión. Las piezas van empernadas a la cartela y empernadas o soldadas al arriostre.
+
+La fluencia y la rotura del arriostre son `member_yield` y `member_rupture`: A_n descuenta los agujeros del alma y de las alas, y U es el mayor de los casos 2 y 7 de la Tabla D3.1 con pernos, el caso 4 con soldadura y 1 si se unen el alma y las alas. La sección de Whitmore suma las franjas de cada grupo de pernos sin contar dos veces donde se cruzan. `bolts_gusset`, `gusset_block_shear` y las separaciones de los pernos usan los títulos de la tabla del extremo del arriostre.
+
+| `id` | Verificación | Norma |
+|---|---|---|
+| `bracing.bolts_brace_web`, `bracing.bolts_web_part` | Piezas del alma: pernos en corte doble en el alma del arriostre y en las piezas (en la cartela, `bolts_gusset`), con la reducción por rellenos entre el alma y la cartela | §J3.7, §J3.11, §J5.2 |
+| `bracing.web_block_shear`, `bracing.web_part_block_shear` | Bloque de corte del alma entre las filas de pernos y de las piezas hacia sus bordes | §J4.3 |
+| `bracing.web_part_yield`, `bracing.web_part_rupture` | Fluencia y rotura de las dos piezas, con U de los casos 2, 4, 7 u 8 de la Tabla D3.1; placas, A_e ≤ 0,85 A_g | §J4.1, §D3 |
+| `bracing.web_part_compression` | Piezas en compresión entre los pernos de la cartela y la unión al arriostre, L_c = 1,2 L y el menor radio de giro | §J4.4 |
+| `bracing.web_part_weld`, `bracing.web_part_base_metal`, `bracing.claw_weld`, `bracing.claw_base_metal` | Piezas soldadas al arriostre: filetes a lo largo, con el tamaño reducido por el relleno, y rotura por corte del metal base | §J2.4, §J5.1, §J4.2(b) |
+| `bracing.web_part_weld_min_size`, `bracing.web_part_weld_max_size`, `bracing.web_part_weld_min_length`, `bracing.claw_weld_min_size`, `bracing.claw_weld_max_size`, `bracing.claw_weld_min_length` | Tamaño y longitud de esos filetes | §J2.2b |
+| `bracing.bolts_gusset_claw`, `bracing.bolts_brace_flange`, `bracing.bolts_claw` | Ángulos de las alas: pernos en corte doble en la cartela y en corte simple en las alas | §J3.7, §J3.11 |
+| `bracing.gusset_claw_block_shear`, `bracing.flange_block_shear`, `bracing.claw_block_shear` | Bloque de corte de la cartela, las alas y los ángulos | §J4.3 |
+| `bracing.gusset_claw_strip` | Fluencia de la franja de la cartela que abarcan los pernos de un ala (30°, dentro de la cartela y hasta el eje) con la fuerza de esa ala | §J4.1(a); Manual Parte 9 |
+| `bracing.claw_yield`, `bracing.claw_rupture`, `bracing.claw_compression` | Los cuatro ángulos: fluencia, rotura con U de los casos 2, 4 u 8, y compresión entre uniones con L_c = 1,2 L y r_z | §J4.1, §J4.4, §D3 |
+| `bracing.claw_eccentricity` | Largo entre los centros de los dos grupos de pernos de cada ángulo, L/g ≥ 4, para no contar su excentricidad | Thornton, Engineering Journal |
+| `bracing.web_part_fit`, `bracing.claw_fit`, `bracing.brace_flange_gage`, `bracing.brace_gap` | Las piezas caben entre los filetes de laminación (d − 2 k_des) o en el ala; g ≥ t_w + 2(k_des − t_f + d_b) deja lugar a la tuerca junto al alma; el arriostre queda a 10 mm o más de la cartela | geometría |
+
+No se verifican el pandeo del arriostre fuera de la unión ni la excentricidad del grupo de pernos de una T o de un ángulo con su centroide (se cuenta con U). El diseño sísmico rechaza los arriostres W.
 
 ### Arriostres: bordes de la cartela y viga (`connections/bracing/corner.py`)
 
