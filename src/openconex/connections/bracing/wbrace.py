@@ -24,6 +24,10 @@ of its web and flanges (§J4.3), bolts (§J3.7, §J3.11) with the reduction for 
 (§J5.2), fillets (§J2.4, §J5.1a), tension, block shear and compression of the parts (§J4.1,
 §J4.3, §J4.4), rupture and block shear of the gusset, and detailing.
 
+Plates that reinforce the net section (AISC 341-22 F2.5b(c), :class:`.brace.Reinforcement`)
+lie between the flanges and the claw angles, which move out by their thickness. The bearing
+and the block shear of the flanges leave them out, on the safe side.
+
 Units: N, mm, MPa.
 """
 
@@ -50,6 +54,8 @@ from openconex.connections.bracing.brace import (
     frame_of,
     gusset_polygon,
     joint_of,
+    reinforcement_checks,
+    reinforcement_layout,
     steel_grade,
     whitmore,
 )
@@ -66,7 +72,8 @@ from openconex.kernel.design import SPEC, TENSION_RUPTURE, WELD, Calc
 from openconex.units import Kind
 
 __all__ = ["ClawAngles", "PartKind", "PartSection", "PartWeld", "WEnd", "WebParts",
-           "angle_part", "check_w_end", "claw_angle", "flange_share", "plate_part", "tee_part"]
+           "angle_part", "check_w_end", "claw_angle", "flange_face", "flange_share",
+           "plate_part", "tee_part"]
 
 DG29 = "AISC Design Guide 29"
 K_PART = 1.2
@@ -142,11 +149,16 @@ def plate_part(thickness: float, width: float) -> PartSection:
 @dataclass(frozen=True)
 class PartWeld:
     """Fillets along the brace that join a part to it, instead of bolts: on both long edges
-    of a web part, and on the toe and the heel (``heel``) of a claw angle."""
+    of a web part, and on the toe and the heel (``heel``) of a claw angle.
+
+    ``end``: a transverse fillet too, across the end of the part on the brace. It avoids the
+    shear lag of longitudinal fillets alone (Table D3.1, Case 4); its strength is not
+    counted."""
 
     size: float
     length: float
     heel: bool = True
+    end: bool = False
 
 
 @dataclass(frozen=True)
@@ -245,9 +257,16 @@ def _main(end: WEnd) -> BraceBolts:
     return end.flanges.gusset if end.flanges is not None else required(end.web, "web").gusset
 
 
+def flange_face(brace: Brace) -> float:
+    """From the axis of the brace to the back of the claw angles: the outer face of a flange
+    or of its reinforcing plate."""
+    r = brace.reinforcement
+    return brace.section.height / 2 + (r.thickness if r is not None else 0.0)
+
+
 def _claw_line(brace: Brace, claws: ClawAngles) -> float:
     """From the axis of the brace to the bolts of a claw angle on the gusset."""
-    return brace.section.height / 2 + claws.gusset.gage_heel
+    return flange_face(brace) + claws.gusset.gage_heel
 
 
 def w_joint(brace: Brace) -> Joint:
@@ -285,7 +304,7 @@ def part_half_width(brace: Brace) -> float:
     """Half width, across the brace, of what is bolted to the gusset."""
     end = _end(brace)
     if end.flanges is not None:
-        return brace.section.height / 2 + claw_angle(end.flanges).leg_gusset
+        return flange_face(brace) + claw_angle(end.flanges).leg_gusset
     return required(end.web, "web").section.width / 2
 
 
@@ -327,6 +346,13 @@ def _case4(length: float, width: float, xbar: float) -> float:
     return 3 * length**2 / (3 * length**2 + width**2) * max(1 - xbar / length, 0.0)
 
 
+def _weld_lag(w: PartWeld, width: float, xbar: float) -> float:
+    """U of a welded joint: Case 4, or Case 2 with a transverse fillet too."""
+    if w.end:
+        return max(1 - xbar / w.length, 0.0)
+    return _case4(w.length, width, xbar)
+
+
 def _half_xbar(brace: Brace) -> float:
     """Half of the W cut along the middle of its web: from there to its centroid, the fillets
     taken with the web."""
@@ -355,7 +381,11 @@ class NetSection:
 
 
 def net_section(brace: Brace) -> NetSection:
-    """A_n and U of the W at its connection (B4.3b, D3)."""
+    """A_n and U of the W at its connection (B4.3b, D3), without its reinforcement.
+
+    With the flanges and the web connected U = 1 (Case 1), except when they have only
+    longitudinal fillets: then each takes the factor of Case 4 with x̄ = 0, averaged by
+    areas."""
     end, s = _end(brace), brace.section
     an = s.area
     if end.web is not None and isinstance(end.web.brace, BraceBolts):
@@ -366,7 +396,18 @@ def net_section(brace: Brace) -> NetSection:
         an -= 4 * (b.bolt.hole_dimensions[0] + SIXTEENTH) * s.t
     table = f"{SPEC} §D3, Table D3.1 Case"
     if end.web is not None and end.flanges is not None:
-        return NetSection(an, 1.0, r"\text{flanges and web connected}", f"{table} 1")
+        def lag(joint: BraceBolts | PartWeld, width: float) -> float:
+            return _weld_lag(joint, width, 0.0) if isinstance(joint, PartWeld) else 1.0
+
+        flange = 2 * s.width * s.t / s.area
+        Uf = lag(end.flanges.brace,
+                 brace.gusset.thickness + 2 * claw_angle(end.flanges).leg_flange)
+        Uw = lag(end.web.brace, end.web.section.width)
+        if min(Uf, Uw) >= 1.0:
+            return NetSection(an, 1.0, r"\text{flanges and web connected}", f"{table} 1")
+        return NetSection(an, flange * Uf + (1 - flange) * Uw,
+                          rf"\frac{{A_f U_f + A_w U_w}}{{A_g}},\ U_f = {Uf:.3f},\ "
+                          rf"U_w = {Uw:.3f}", f"{table} 4")
     if end.web is not None:
         joint, xbar, width = end.web.brace, _half_xbar(brace), end.web.section.width
         case7 = (0.70, 4)
@@ -376,8 +417,10 @@ def net_section(brace: Brace) -> NetSection:
         width = brace.gusset.thickness + 2 * claw_angle(claws).leg_flange
         case7 = (0.90 if s.width >= 2 / 3 * s.height else 0.85, 3)
     if isinstance(joint, PartWeld):
-        return NetSection(an, _case4(joint.length, width, xbar),
-                          r"\frac{3l^2}{3l^2 + w^2}(1 - \bar{x}/l)", f"{table} 4")
+        return NetSection(an, _weld_lag(joint, width, xbar),
+                          r"1 - \bar{x}/l" if joint.end else
+                          r"\frac{3l^2}{3l^2 + w^2}(1 - \bar{x}/l)",
+                          f"{table} {2 if joint.end else 4}")
     lj = (joint.rows - 1) * joint.pitch
     u2 = 1 - xbar / lj if lj > 0 else 0.0
     u7 = case7[0] if joint.rows >= case7[1] else 0.0
@@ -507,9 +550,9 @@ def _part_lag(web: WebParts, joint: BraceBolts | PartWeld) -> float:
     """U of a web part (Table D3.1); 1 for a plate."""
     part = web.section
     if part.kind is PartKind.PLATE:
-        return 1.0 if isinstance(joint, BraceBolts) else _case4(joint.length, part.width, 0.0)
+        return 1.0 if isinstance(joint, BraceBolts) else _weld_lag(joint, part.width, 0.0)
     if isinstance(joint, PartWeld):
-        return _case4(joint.length, part.width, part.xbar)
+        return _weld_lag(joint, part.width, part.xbar)
     lj = (joint.rows - 1) * joint.pitch
     u = 1 - part.xbar / lj if lj > 0 else 0.0
     if part.kind is PartKind.ANGLES:
@@ -613,7 +656,7 @@ def _claw_checks(x: _Context, claws: ClawAngles, P: float) -> list[CheckResult]:
         agv = 4 * m.length * sec.t
         block = ke.block_shear(agv, agv, 4 * max(sec.width / 2 - inner, 0.0) * sec.t, x.steel.Fy,
                                x.steel.Fu, T, x.method, 1.0, x.combo)
-        nets.append((4 * a.area, _case4(m.length, a.leg_flange, a.ybar)))
+        nets.append((4 * a.area, _weld_lag(m, a.leg_flange, a.ybar)))
         gap = _end(brace).free
     out.append(_rename(block, pre + "flange_block_shear"))
     out.append(_worst(on_claws, pre + "bolts_claw"))
@@ -664,8 +707,17 @@ def _tension_of_brace(x: _Context, P: float) -> list[CheckResult]:
     an = c.step("A_n", r"A_g - \sum (d_h + 1/16) t", n.An, Kind.AREA, f"{SPEC} §B4.3b",
                 A_g=(x.brace.section.area, Kind.AREA))
     U = c.step("U", n.expression, n.U, clause=n.clause)
-    ae = c.step("A_e", "U A_n", U * an, Kind.AREA, n.clause)
-    rn = c.step("R_n", "F_u A_e", x.steel.Fu * ae, Kind.FORCE, f"{SPEC} Eq. D2-2")
+    Fu, lay = x.steel.Fu, reinforcement_layout(x.brace)
+    if lay is not None:
+        r = x.brace.plates
+        ar = c.step("A_r", r"2 (b_r - 2 (d_h + 1/16)) t_r", lay.area, Kind.AREA, n.clause,
+                    b_r=(r.width, Kind.LENGTH), t_r=(r.thickness, Kind.THICKNESS))
+        ae = c.step("A_e", "U (A_n + A_r)", U * (an + ar), Kind.AREA, n.clause)
+        Fu = c.step("F_u", r"\min(F_{u,brace},\ F_{u,plate})",
+                    min(Fu, steel_grade(r.grade, x.library).Fu), Kind.STRESS, n.clause)
+    else:
+        ae = c.step("A_e", "U A_n", U * an, Kind.AREA, n.clause)
+    rn = c.step("R_n", "F_u A_e", Fu * ae, Kind.FORCE, f"{SPEC} Eq. D2-2")
     out.append(c.result(x.pre + "member_rupture", n.clause, T,
                         c.available(rn, TENSION_RUPTURE, Kind.FORCE, n.clause), Kind.FORCE))
     return out
@@ -750,13 +802,17 @@ def _spacing(x: _Context) -> list[CheckResult]:
             group(m, g.end, a.t)
             cross(m, a.leg_flange - m.gage_heel, a.t)
             cross(m, sec.width / 2 - tg / 2 - m.gage_heel, sec.t)
+            if x.brace.reinforcement is not None:
+                r = x.brace.reinforcement
+                group(m, m.end, r.thickness)
+                cross(m, r.width / 2 - tg / 2 - m.gage_heel, r.thickness)
     return [_worst(r, x.pre + key) for key, r in found.items()]
 
 
 def _brace_gap(x: _Context) -> CheckResult:
     """The end of the W stays off the gusset, which is in the plane of its web."""
     brace = x.brace
-    f, poly, half = frame_of(brace, x.ec), gusset_polygon(brace, x.ec), brace.section.height / 2
+    f, poly, half = frame_of(brace, x.ec), gusset_polygon(brace, x.ec), flange_face(brace)
     start = joint_of(brace).s_start
     reach = [(u - f.wp[0]) * f.e[0] + (w - f.wp[1]) * f.e[1] for u, w in poly
              if abs((u - f.wp[0]) * f.n[0] + (w - f.wp[1]) * f.n[1]) <= half]
@@ -778,6 +834,7 @@ def check_w_end(brace: Brace, P: float, ec: float, method: Method, combo: str, l
                  steel_grade(brace.gusset.grade, library))
     Pf = flange_share(brace) * P
     out = _tension_of_brace(x, P)
+    out += reinforcement_checks(brace, P, method, combo, library, x.steel)
     out.append(_gusset_net(x, P))
     if end.web is not None:
         out += _web_checks(x, end.web, P - Pf)

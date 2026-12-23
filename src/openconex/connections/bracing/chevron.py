@@ -124,7 +124,7 @@ class EndStiffeners:
     inset: float
     """From the end of the gusset to the middle of the stiffener."""
     weld_size: float
-    """Fillets to the web, on both faces of each stiffener."""
+    """Fillets to the web and to the loaded flange, on both faces of each stiffener."""
     grade: str = "ASTM A572 Gr. 50"
     clip: float = 20.0
     full_depth: bool = True
@@ -632,6 +632,19 @@ def _stiffener_checks(joint: ChevronJoint, prefix: str, st: EndStiffeners, e: Ed
     rn = c.step("R_n", "1.8 F_y A_{pb}", 1.8 * steel.Fy * area, Kind.FORCE, clause)
     out.append(_named(c.result("x", clause, F, c.available(rn, BEARING, Kind.FORCE, clause),
                                Kind.FORCE), prefix, "stiffener_bearing"))
+    # one end of the gusset always pulls: its stiffeners hang from the loaded flange
+    c = _zone_steps(e, method, combo)
+    clause = f"{SPEC} §J4.1(a), Eq. J4-1; §J10.8"
+    area = c.step("A_g", r"2 (b_s - clip) t_s", area, Kind.AREA, clause)
+    out.append(_named(_with(ke.tension_yielding(area, steel.Fy, F, method, combo), c, clause),
+                      prefix, "stiffener_tension"))
+    c = _zone_steps(e, method, combo)
+    clause = f"{SPEC} §J2.4; §J10.8"
+    d = c.step("f", r"\frac{R_z}{4 (b_s - clip)}", F / (4 * (st.width - st.clip)),
+               Kind.FORCE_PER_LENGTH, clause)
+    w = kw.fillet_weld_per_length(st.weld_size, ELECTRODES[st.electrode].FEXX, d, method, 90.0,
+                                  combo)
+    out.append(_named(_with(w, c), prefix, "stiffener_flange_weld"))
     c = _zone_steps(e, method, combo)
     clause = f"{SPEC} §J2.4; §J10.8"
     length = _stiffener_weld_length(beam, st)

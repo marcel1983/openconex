@@ -223,6 +223,10 @@ def test_stiffeners_take_the_end_forces():
     clip = 20 / IN
     assert r["bracing.upper.stiffener_bearing"].capacity / KIP == \
         pytest.approx(0.75 * 1.8 * 50 * 2 * (4 - clip) * 0.625, rel=1e-3)
+    assert r["bracing.upper.stiffener_tension"].capacity / KIP == \
+        pytest.approx(0.9 * 50 * 2 * (4 - clip) * 0.625, rel=1e-3)
+    assert r["bracing.upper.stiffener_flange_weld"].ratio == \
+        pytest.approx(F / KIP / (4 * (4 - clip) * 1.5 * 1.392 * 5), rel=2e-3)
     clear = shape("W24X94").d / IN - 2 * 0.875 - 2 * clip
     assert r["bracing.upper.stiffener_weld"].ratio == \
         pytest.approx(F / KIP / (4 * clear * 1.392 * 5), rel=2e-3)

@@ -228,6 +228,8 @@ Arriostre de perfil W (`tests/bracing/test_wbrace.py`), contra la DG29, ejemplo 
 
 Diseño sísmico (`tests/bracing/test_seismic.py`), con cálculos a mano: resistencias esperadas de un HSS5×5×3/8, fuerzas de los dos análisis y del límite de OCBF con la transferencia constante, relaciones ancho-espesor, sección neta con y sin placas, esbeltez, holguras lineal y elíptica (esta contra el radio polar de la elipse de semiejes a − 8t y b − 8t de Lehman et al.), holgura de giro y unión de la viga. La soldadura de la cartela se compara con la relación w/t = 0,74 para acero de 50 ksi de la nota de AISC 341-22 §F2.6c.4.
 
+Arriostres de perfil W en OCBF y SCBF (`tests/bracing/test_seismic_wbrace.py`), con cálculos a mano: resistencias esperadas de un W12×96 con el pandeo sobre su eje débil, relaciones ancho-espesor de cinco perfiles contra los límites de la Tabla D1.1a, área neta efectiva de la unión soldada y de la empernada con placas, soldaduras de esas placas, bloque de corte con R_y F_y y R_t F_u, y zona libre. No se halló un ejemplo publicado con números.
+
 Contra ejemplos publicados de OCBF y SCBF (`tests/bracing/test_seismic_examples.py`, solo datos numéricos, en kip e in; el Manual usa AISC 341-16 y 360-16, con F_y = 46 ksi en los HSS redondos de A500 Gr. C, y la Guía, AISC 341-10):
 
 | Ejemplo | Qué se compara | Tolerancia |
@@ -261,6 +263,42 @@ La comparación cambió un punto del motor: el pandeo de la cartela de un SCBF u
 Además, el equilibrio de la cartela por el otro lado, los diagramas de la viga contra una integración numérica, un nudo asimétrico contra su espejo y los atiezadores y los ángulos con cálculos a mano. La barra W (`tests/kernel/test_w_member.py`) se compara con los Design Examples v15.0 (E.1A, E.1B, F.1-2B, F.1-3B, F.3B y G.1B).
 
 Diferencias con los ejemplos: el Manual sísmico y la DG29 verifican el alma con toda la longitud de la cartela y N + 4M/L; el programa usa la mitad de la longitud con N/2 + 2M/L, como la Parte 13 del Manual 16.ª ed. La soldadura del Manual sísmico (3,45 y 6,33/16 in) sale hasta 8 % distinta por el factor direccional del ángulo de la carga. La Guía suma al ancho de Whitmore la parte que cae en el alma de la viga y el programa no.
+
+### Diseño sísmico de los chevron
+
+`tests/bracing/test_chevron_seismic.py`, Seismic Design Manual 3.ª ed., nudo de los ejemplos 5.3.2 a 5.3.7 (X de dos pisos, W21×147, SCBF), en kip e in:
+
+| Qué se compara | Valor | Tolerancia |
+|---|---|---|
+| Fuerzas de los análisis (a) y (b) | tracción 312 y 560; compresión 228 y 449; después del pandeo 68,4 y 135 | 1 % |
+| Arriostramiento lateral de la viga con L_br = 150 in | P_br 19,5; β_br 86,8 kip/in | 0,5 % |
+| Distancia libre del arriostre superior a la línea de sujeción | 2,0 in | 0,07 in |
+
+El Manual usa F_y = 46 ksi en los HSS redondos; la prueba lo toma así. La longitud de los arriostres, 144 in, es la que da las dos compresiones del Manual, así que esos dos valores comprueban una sola longitud, no dos resultados independientes. No se encontró un ejemplo publicado de chevron OCBF ni de la Excepción (d) de §F2.3: se verifican con cálculos a mano.
+
+## Placa embebida en concreto (F10d)
+
+`tests/kernel/test_studs.py` y `tests/embedded_plate/`, solo datos numéricos, en kip e in. Las dos guías usan las ecuaciones del Capítulo 17 (entonces Apéndice D); de ACI 349.2R se comparan resistencias nominales porque sus φ son otros.
+
+| Ejemplo | Qué se compara | Tolerancia |
+|---|---|---|
+| ACI 349.2R-07, A2 y A3 (un perno) | V_sa = N_sa 12,74 y 19,96; arrancamiento a corte 15,62 y 25,19; N_cb 25,95; N_pn 29,44; N_sb 116,5 | 0,5 % |
+| ACI 349.2R-07, B1(b) y B2(a) (cuatro pernos) | N_cbg 61,7; fila de atrás con c_a1 = 23: A_Vc 1332 in², V_b 59,8, V_cbg 33,5; tracción del par con M = 70 kip-in: 15,2 contra 14,0 | 0,5 % a 1 %; tracción +9 % |
+| ACI 355.3R-11, 10 (placa de 24 × 24 con ocho pernos, V = 20, M = 360 kip-in) | φN_cbg 45,9; φV_cbg 33,2; pernos de arriba 6,02 contra 6,20; relaciones 0,58 y 0,58 contra 0,51 y 0,60; interacción 1,16 contra 1,12 | 1 % en resistencias |
+| ACI 355.3R-11, 12 (sísmico, seis pernos de 3/4 in a 8 in, h_ef = 14, cuatro a tracción con 8,18 cada uno) | φN_sa 86,2/4 por perno; 0,75 φN_cbg con φN_cbg 100,03; 0,75 φN_pn con φN_pn 105,3/4; el acero gobierna antes que el concreto, aquí con 1,2 N_sa de §17.10.5.3(a): 0,229 contra 0,237 | 0,5 % |
+| ACI 318, Fig. R17.7.2.1.2 | c_a1' 5,33 in, A_Vc 168 in², A_Vco 128 in² | 0,2 % |
+| Ensayos de Smithaniuk (2022), Universidad de Alberta: cuatro pernos de 16 mm a 150 mm del borde, V a 65 mm de la placa | Los seis ensayos con rotura del concreto (254 a 287 kN) dan 1,51 a 1,71 veces la resistencia nominal calculada, 168 kN sin φ y con concreto no fisurado; el modo previsto, corte hacia el borde, es el observado | ensayo/cálculo entre 1,45 y 1,75 |
+
+Además, la sección fisurada en una dirección, la torsión del grupo, el área de grupos que no son rectángulos, el desarrollo de las horquillas y la flexión del muro con cálculos a mano, y el equilibrio del reparto con dos momentos y fuerza axial.
+
+Las resistencias nominales de ACI 318 son un percentil bajo (5 %), no la media, por eso los ensayos quedan por encima.
+
+Diferencias con los ejemplos:
+
+- El límite 9 λ √f'c c_a1^1,5 de V_b (Ec. 17.7.2.2.1b) es posterior a las dos guías y gobierna con h_ef ≥ 8 d_a desde 5/8 in: la resistencia baja 6 % con 5/8 in y 21 % con 7/8 in.
+- ACI 355.3R limita c_a1 a 12 in con un solo borde lateral cercano; el programa lo hace solo con los dos (§17.7.2.1.2).
+- ACI 349.2R (B2) no agrega ψ_h,V, posterior, ni descuenta la cabeza de h_ef.
+- La Fig. R17.7.2.1.2 anota ψ_ed,V = 0,98; con la Ec. 17.7.2.4.1b sale 0,89, que es lo que usa el programa.
 
 ## Columna sobre viga (F9)
 
