@@ -34,6 +34,7 @@ COLUMNS = ("check_id", "familia", "clausula", "formula", "referencia_publicada",
 
 FAMILY = {
     "Placa base": "placa_base",
+    "Placa embebida en concreto": "placa_embebida",
     "Doble ángulo apernado": "doble_angulo",
     "Doble ángulo con carga axial": "doble_angulo_axial",
     "Conexión sesgada de doble placa doblada": "placa_doblada",
@@ -53,6 +54,7 @@ FAMILY = {
     "Rigidización de la columna": "rigidizacion_columna",
     "Empalmes": "empalmes",
     "Apoyo de armadura": "apoyo_armadura",
+    "Nudos de armadura HSS": "nudos_hss",
     "Columna sobre viga": "columna_sobre_viga",
     "Arriostres": "arriostres",
     "Paredes de HSS": "hss",
@@ -89,12 +91,15 @@ REFERENCE = {
     "columna_sobre_viga": ("sin ejemplo publicado: §J10, pernos, palanca y soldaduras con "
                            "cálculo manual"),
     "arriostres": "AISC DG29 (2014), ejemplos 5.1 a 5.7",
+    "placa_embebida": "ACI 349.2R-07, ejemplos B1(b) y B2(a); ACI 355.3R-11, ejemplos 10 y 12; "
+                      "ensayos de Smithaniuk (2022)",
     "hss": "AISC DG24 2.ª ed., ejemplos 3.2, 3.3, 4.1 y 8.3",
     "anclajes": "ACI 318-19 Cap. 17; DG1 4.7-3 a 4.7-6 y 4.7-15",
     "pernos": "AISC 360-22 §J3; Manual Tablas 7-6 a 7-14 y 14-2",
     "soldaduras": "AISC 360-22 §J2; Manual Tablas 8-3 a 8-11",
     "elementos": "AISC 360-22 §J4",
     "fuerzas_concentradas": "AISC 360-22 §J10",
+    "nudos_hss": "AISC DG24 2.ª ed., ejemplos 3.4, 3.5, 9.1 a 9.5 y 10.1 a 10.4",
 }
 
 TEST = {
@@ -119,10 +124,13 @@ TEST = {
                               "tests/moment/test_end_plate_dg4.py"),
     "empalmes": "tests/splice/test_splice.py",
     "apoyo_armadura": "tests/truss/test_support.py",
+    "nudos_hss": "tests/truss/test_hss_joint.py",
     "columna_sobre_viga": "tests/column_on_beam/test_support.py",
     "arriostres": "tests/bracing/test_corner.py; tests/bracing/test_brace.py",
     "hss": "tests/kernel/test_hss_dg24.py",
-    "anclajes": "tests/kernel/test_anchors.py",
+    "anclajes": "tests/kernel/test_anchors.py; tests/kernel/test_studs.py",
+    "placa_embebida": "tests/embedded_plate/test_check.py; tests/embedded_plate/test_plate.py; "
+                      "tests/embedded_plate/test_experiments.py",
     "pernos": "tests/kernel/test_bolts.py",
     "soldaduras": "tests/kernel/test_welds.py",
     "elementos": "tests/kernel/test_elements.py",
@@ -137,7 +145,7 @@ _HSS_SEAT_PARTIAL = ("sin ejemplo resuelto de asiento sobre HSS: valores de la t
                      "cálculo manual")
 
 BRACING_SEISMIC = {f"bracing.{k}" for k in (
-    "seismic_force", "ductility", "slenderness", "net_area", "reinforcement_grade",
+    "seismic_force", "ductility", "web_ductility", "slenderness", "net_area", "reinforcement_grade",
     "hinge_clearance", "beam_weld_ductility", "column_weld_ductility", "rotation_gap",
     "seismic_web_bolts", "seismic_web_plate_shear_yielding", "seismic_web_plate_shear_rupture",
     "seismic_web_plate_block_shear", "seismic_web_weld", "seismic_web_support_rupture")}
@@ -161,9 +169,49 @@ BRACING_SEISMIC_EXAMPLES = {f"bracing.{k}" for k in (
 _SEISMIC_EXAMPLES = ("AISC Seismic Design Manual 3.ª ed., ejemplos 5.2.4, 5.3.9 y 5.3.10; "
                      "AISC DG29 (2014), ejemplo 6.1a")
 
+# W-shape braces, and those compared with a published example.
+BRACING_W = {f"bracing.{k}" for k in (
+    "bolts_brace_web", "bolts_web_part", "web_block_shear", "web_part_yield",
+    "web_part_rupture", "web_part_block_shear", "web_part_compression", "web_part_fit",
+    "web_part_weld", "web_part_base_metal", "web_part_weld_min_size",
+    "web_part_weld_max_size", "web_part_weld_min_length", "bolts_gusset_claw",
+    "gusset_claw_block_shear", "gusset_claw_strip", "bolts_brace_flange", "bolts_claw",
+    "flange_block_shear", "claw_yield", "claw_rupture", "claw_block_shear",
+    "claw_compression", "claw_weld", "claw_base_metal", "claw_weld_min_size",
+    "claw_weld_max_size", "claw_weld_min_length", "claw_eccentricity", "claw_fit",
+    "brace_flange_gage", "brace_gap")}
+BRACING_W_EXAMPLES = {f"bracing.{k}" for k in (
+    "bolts_brace_web", "web_block_shear", "web_part_yield", "web_part_rupture")}
+_W_EXAMPLES = "AISC DG29 (2014), ejemplo 5.5"
+
+# Chevron joints (beam midspan) and those compared with a published example.
+BRACING_CHEVRON = {f"bracing.{k}" for k in (
+    "gusset_middle", "gusset_free_edge", "clearance_braces", "angles_on_gusset",
+    "stiffener_compression", "stiffener_bearing", "stiffener_tension",
+    "stiffener_flange_weld", "stiffener_weld", "stiffener_web_shear",
+    "stiffener_width", "stiffener_thickness", "stiffener_weld_min_size",
+    "stiffener_weld_min_length", "beam_shear", "beam_flexure", "beam_compression",
+    "beam_interaction")}
+BRACING_CHEVRON_EXAMPLES = {f"bracing.{k}" for k in (
+    "gusset_middle", "gusset_free_edge", "beam_shear", "beam_flexure", "beam_interaction")}
+_CHEVRON_EXAMPLES = ("AISC DG29 (2014), ejemplo 5.9; AISC Seismic Design Manual 3.ª ed., "
+                     "ejemplos 5.3.4 y 5.3.7; Sabelli y Saxey (2021)")
+
+# Seismic design of the chevron joints and of their beam.
+BRACING_CHEVRON_SEISMIC = {f"bracing.{k}" for k in (
+    "beam_unbalanced_force", "beam_flange_ductility", "beam_web_ductility",
+    "beam_brace_spacing", "beam_bracing_strength", "beam_bracing_stiffness")}
+BRACING_CHEVRON_SEISMIC_EXAMPLES = {f"bracing.{k}" for k in (
+    "beam_unbalanced_force", "beam_bracing_strength", "beam_bracing_stiffness")}
+_CHEVRON_SEISMIC_EXAMPLES = "AISC Seismic Design Manual 3.ª ed., ejemplos 5.3.2 a 5.3.4"
+
 TEST_OVERRIDE = {
+    **dict.fromkeys(BRACING_W, "tests/bracing/test_wbrace.py"),
+    **dict.fromkeys(BRACING_CHEVRON, "tests/bracing/test_chevron.py"),
+    **dict.fromkeys(BRACING_CHEVRON_SEISMIC, "tests/bracing/test_chevron_seismic.py"),
     **dict.fromkeys(BRACING_BOLTED, "tests/bracing/test_bolted.py"),
     **dict.fromkeys(BRACING_SEISMIC, "tests/bracing/test_seismic.py"),
+    "bracing.web_ductility": "tests/bracing/test_seismic_wbrace.py",
     **dict.fromkeys(BRACING_SEISMIC_EXAMPLES, "tests/bracing/test_seismic_examples.py"),
     **{k: "tests/connections/test_hss_seat.py" for k in (
         "seated.hss_flat_width", "seated.hss_wall_rupture", "stiffened_seat.hss_flat_width",
@@ -211,7 +259,15 @@ _DG16_PARTIAL = ("los ejemplos de la DG16 no la calculan; usa las fórmulas de A
                  "validadas en tests/kernel")
 _WEB_PARTIAL = ("sin ejemplo publicado: fórmulas de AISC 360-22 contrastadas con cálculos "
                 "manuales en tests/moment/test_column_web.py")
+_EMBEDDED_PARTIAL = "sin ejemplo publicado: cálculo manual en tests/embedded_plate y test_studs.py"
 PARTIAL: dict[str, str] = {
+    **{f"embedded_plate.{k}": _EMBEDDED_PARTIAL for k in (
+        "breakout_shear_side", "breakout_shear_couple", "bearing", "plate_bending",
+        "plate_bearing_bending", "member_flexure", "stud_spacing", "stud_diameter",
+        "stud_back_cover", "stud_side_cover", "tab_on_plate", "reinforcement_distance",
+        "stretch_length")},
+    "anchor.shear_reinforcement": _EMBEDDED_PARTIAL,
+    "anchor.shear_reinforcement_development": _EMBEDDED_PARTIAL,
     **{k: _HSS_SEAT_PARTIAL for k in (
         "seated.hss_flat_width", "seated.hss_wall_rupture", "stiffened_seat.hss_flat_width",
         "stiffened_seat.hss_wall")},
@@ -367,7 +423,8 @@ DETAIL = (
     "min_spacing", "max_spacing", "min_edge", "max_edge", "clearance",
     "support_thickness", "beam_web_thickness", "plate_thickness", "compact",
     "seat_plate_width", "seat_plate_thickness", "seat_plate_weld_length",
-    "stiffener_thickness", "anchor_plate_edge", "anchor_column_clearance",
+    "stud_spacing", "stud_diameter", "stud_back_cover", "stud_side_cover", "tab_on_plate",
+    "reinforcement_distance", "stiffener_thickness", "anchor_plate_edge", "anchor_column_clearance",
     "anchor_lug_clearance", "anchor_rebar_clearance", "a2_over_a1",
 )
 
@@ -375,11 +432,17 @@ DETAIL = (
 BRACING_VALIDATED = {f"bracing.{k}" for k in (
     "member_yield", "member_rupture", "bolts_gusset", "angle_block_shear",
     "gusset_block_shear", "beam_weld", "gusset_beam_edge", "beam_web_yielding",
-    "beam_web_crippling", "column_web_yield_line")} | BRACING_SEISMIC_EXAMPLES
+    "beam_web_crippling", "column_web_yield_line")} | BRACING_SEISMIC_EXAMPLES | \
+    BRACING_CHEVRON_EXAMPLES | BRACING_W_EXAMPLES | BRACING_CHEVRON_SEISMIC_EXAMPLES
 _BRACING_PARTIAL = ("la DG29 no da un valor comparable: cálculo manual o fórmulas del núcleo "
                     "ya validadas")
 
 _BRACING_SEISMIC_PARTIAL = "sin ejemplo publicado contrastado: cálculo manual"
+
+# HSS truss joints without a published value to compare with.
+_JOINT_PARTIAL = "la DG24 no da un valor comparable: cálculo manual"
+JOINT_PARTIAL = {f"hss_joint.{k}" for k in (
+    "chord_shear", "chord_distortion", "chord_section", "weld_min_size")}
 
 HIGH_FAMILIES = set(FAMILY.values()) - {"conexion_corte"}
 
@@ -447,6 +510,8 @@ def status_of(check_id: str, family: str) -> str:
         return "validado"
     if family == "arriostres":
         return "validado" if check_id in BRACING_VALIDATED else "parcial"
+    if check_id in JOINT_PARTIAL:
+        return "parcial"
     if check_id in PARTIAL or family in {"empalmes", "apoyo_armadura",
                                          "columna_sobre_viga"}:
         return "parcial"
@@ -496,7 +561,9 @@ def main() -> int:
             if side else _HSS_PARTIAL
             if hss else _SPLICE_PARTIAL if family == "empalmes"
             else _BRACING_SEISMIC_PARTIAL if check_id in BRACING_SEISMIC
-            else _BRACING_PARTIAL if family == "arriostres" else None)
+            else _BRACING_SEISMIC_PARTIAL if check_id in BRACING_CHEVRON
+            else _BRACING_PARTIAL if family == "arriostres"
+            else _JOINT_PARTIAL if check_id in JOINT_PARTIAL else None)
         if note:
             description = f"{description} ({note})"
         notes = NOTES.get(check_id, "")
@@ -508,9 +575,13 @@ def main() -> int:
             "familia": family,
             "clausula": clause,
             "formula": description,
-            "referencia_publicada": STIFFENER_REFERENCE if rule else SIDE_REFERENCE if side
+            "referencia_publicada": "—" if check_id == "bracing.web_ductility"
+            else STIFFENER_REFERENCE if rule else SIDE_REFERENCE if side
             else HSS_REFERENCE if hss
             else _SEISMIC_EXAMPLES if check_id in BRACING_SEISMIC_EXAMPLES
+            else _CHEVRON_EXAMPLES if check_id in BRACING_CHEVRON
+            else _CHEVRON_SEISMIC_EXAMPLES if check_id in BRACING_CHEVRON_SEISMIC_EXAMPLES
+            else _W_EXAMPLES if check_id in BRACING_W
             else REFERENCE.get(family, "—"),
             "test": BUTT_TEST if check_id.startswith("splice.butt_") else STIFFENER_TEST
             if rule else HSS_STIFFENER_TEST if ribs else SIDE_TEST if side else ANGLE_TEST

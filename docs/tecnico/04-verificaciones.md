@@ -696,6 +696,56 @@ Apoyo apernado de una armadura en una columna HSS o W (Manual 16.ª ed., Parte 1
 
 La verificación de la columna completa (fuerza axial y flexión de la HSS) es solo informativa: `ColumnForces` corrige Q_f, pero no se verifica la barra. No se verifican: el bloque de corte de la placa de armadura alrededor de las soldaduras de las barras ni las barras fuera de la zona de conexión.
 
+## Nudos de armadura HSS (`connections/truss/hss_joint.py`)
+
+Nudos soldados de tubo a tubo en T, Y, X, K y N (AISC 360-22 Capítulo K; Design Guide 24, 2.ª ed.). Solo en el motor (`HSSJoint`, `check_hss_joint`, `check_hss_joint_envelope`, `chord_side_forces`); no hay bloque en el proyecto `.ocnx`. Un cordón rectangular o cuadrado admite diagonales rectangulares, cuadradas o redondas; uno redondo, solo redondas. En una K, `gap` es la distancia entre las puntas de las diagonales sobre la cara del cordón, negativa si se traslapan; la excentricidad y el traslape salen de ella (`eccentricity`, `overlap`) y `gap_for_eccentricity` hace la cuenta inversa.
+
+**Fuerzas.** En cada diagonal N (tracción positiva) y, en T, Y y X, momentos en el plano y fuera de él. En el cordón, N, M, V y T a cada lado del nudo; M positivo comprime la cara de la primera diagonal y V es la suma de las fuerzas a la izquierda de la sección, positiva hacia esa cara. `opposite` es una fuerza normal al cordón en la cara sin diagonales (una correa). `chord_side_forces` da N, M y V del otro lado por equilibrio.
+
+**Reparto en cada combinación** (`classify`, §K3(b)). Se comparan las componentes normales al cordón, P sen θ. Si las dos diagonales de una K se equilibran con una diferencia de hasta 20 %, el nudo es una K. Si no, la parte equilibrada es una K; de la diferencia, lo que equilibra una fuerza en la cara opuesta es una X y el resto, que toma el corte del cordón, una Y. La utilización de la diagonal es la suma de las partes. Si las diagonales están muy separadas (e/H > 0,25 o g/B > 1,5(1 − β_eff)) se tratan como dos Y.
+
+Los identificadores terminan en el tipo de unión y la diagonal: `hss_joint.chord_plastification.k1` es la parte K de la diagonal 1, y `.y12` o `.x12`, el conjunto de dos diagonales que empujan o tiran a la vez.
+
+360-22 no tiene ecuaciones para T, Y y X con cordón rectangular y carga axial: remite al Capítulo J. Se usan las Tablas 9-2 y 10-2 de la Guía 24.
+
+| id | Verificación | Cláusula |
+|---|---|---|
+| `hss_joint.chord_plastification` | Plastificación de la cara. Redondo: T/Y (K3-2), X (K3-3), K (K3-4 y K3-5, con Q_g). Rectangular: T/Y/X con β ≤ 0,85, F_y t² [2η/(1 − β) + 4/√(1 − β)] Q_f, interpolada hasta las paredes laterales si β < 1; K con separación (K3-7) | Tablas K3.1 y K3.2; DG24 Tabla 9-2 |
+| `hss_joint.chord_punching` | Punzonado del cordón: redondo (K3-1) si D_b < D − 2t; rectangular si B_b ≤ B − 2t y (β > 0,85 o B/t < 10); en K con separación (K3-8) si las diagonales no son cuadradas | Tablas K3.1 y K3.2; DG24 Tabla 9-2 |
+| `hss_joint.branch_yielding` | Fluencia local de la diagonal con anchos efectivos: T/Y/X con β ≥ 0,85; K con separación (K3-9); traslape (K3-10 a K3-15), también en la parte que no es K | Tabla K3.2; DG24 Tabla 9-2 |
+| `hss_joint.sidewall_yielding` | Paredes laterales, 2F_y t (7,5t + l_b), con β > 0,85 (3,75t si el extremo del cordón está a menos de H) | §J10.2; DG24 Ec. 2-17 |
+| `hss_joint.sidewall_crippling` | T/Y en compresión: aplastamiento local de las paredes con la altura completa H | §J10.3; DG24 Ec. 2-19 a 2-21 |
+| `hss_joint.sidewall_buckling` | X en compresión: pandeo de las paredes; con l_b ≥ H, cada pared es una columna con KL/r = 3,46(H/t − 3)/√(sen θ) | §J10.5, §E3; DG24 §2.8 |
+| `hss_joint.chord_shear` | Corte del cordón entre las diagonales, sumando el corte que ya lleva el cordón: K con separación si H < B, si actúa como dos Y o si se da V, y X inclinada con separación proyectada | §G4, §G5; DG24 Ec. 2-24 |
+| `hss_joint.chord_plastification_ip` | Momento en el plano: plastificación del cordón, redondo (K4-1) o rectangular con β ≤ 0,85 | Tabla K4.1; DG24 Ec. 2-6 |
+| `hss_joint.chord_plastification_op` | Momento fuera del plano: plastificación del cordón, redondo (K4-3) o rectangular con β ≤ 0,85 | Tabla K4.1; DG24 Ec. 10-6 |
+| `hss_joint.chord_punching_ip` | Momento en el plano: punzonado del cordón redondo (K4-2) | Tabla K4.1 |
+| `hss_joint.chord_punching_op` | Momento fuera del plano: punzonado del cordón redondo (K4-4) | Tabla K4.1 |
+| `hss_joint.sidewall_ip` | Momento en el plano: paredes laterales con β > 0,85; 0,8F_y en X | Ec. K4-8; DG24 Ec. 10-4 |
+| `hss_joint.sidewall_op` | Momento fuera del plano: paredes laterales con β > 0,85; 0,8F_y en X | Ec. K4-6 |
+| `hss_joint.branch_yielding_ip` | Momento en el plano: fluencia local de la diagonal con β > 0,85, no menos que las dos paredes en el plano | DG24 Ec. 10-3 |
+| `hss_joint.branch_yielding_op` | Momento fuera del plano: fluencia local de la diagonal con β > 0,85 | DG24 Ec. 10-9 |
+| `hss_joint.chord_distortion` | Momento fuera del plano sin equilibrar: distorsión de la sección del cordón | Ec. K4-7 |
+| `hss_joint.interaction` | Utilización total de la diagonal: suma de las partes K, Y y X más los momentos (el del plano al cuadrado con cordón redondo) | §K3(b), Ec. K4-5 y K4-9 |
+| `hss_joint.weld` | Soldadura: longitud efectiva (K5-5 a K5-16) contra las fuerzas, sin aumento direccional, o garganta que desarrolla la pared de la diagonal | §K5, §J2.4; DG24 §3.5 |
+| `hss_joint.weld_min_size` | Tamaño mínimo del filete | §J2.2b, Tabla J2.4 |
+| `hss_joint.chord_section` | Sección del cordón a cada lado del nudo, con la mitad del momento de la excentricidad si los momentos no lo incluyen | §H1.1, §H3.2 |
+| `hss_joint.limit_chord_slenderness` | Esbeltez de las paredes del cordón | Tablas K3.1A y K3.2A |
+| `hss_joint.limit_branch_slenderness` | Esbeltez de las paredes de la diagonal, con el límite de compresión si hay compresión o momento | Tablas K3.1A y K3.2A |
+| `hss_joint.limit_width_ratio` | Ancho de la diagonal entre ancho del cordón; β_eff ≥ 0,35 en K con separación | Tablas K3.1A y K3.2A; DG24 §9.7 |
+| `hss_joint.limit_aspect_ratio` | 0,5 ≤ alto/ancho ≤ 2 en los tubos rectangulares | Tabla K3.2A |
+| `hss_joint.limit_material` | F_y ≤ 52 ksi y F_y/F_u ≤ 0,8 (se acepta el A500, como la nota de la tabla para el Grado C) | Tablas K3.1A y K3.2A |
+| `hss_joint.limit_eccentricity` | −0,55 ≤ e/H ≤ 0,25 | Tablas K3.1A y K3.2A |
+| `hss_joint.limit_gap` | g ≥ t_b1 + t_b2; en cordón rectangular, 0,5 ≤ g/[B(1 − β_eff)] ≤ 1,5 | Tablas K3.1A y K3.2A |
+| `hss_joint.limit_overlap` | 25 % ≤ O_v ≤ 100 % | Tablas K3.1A y K3.2A |
+| `hss_joint.limit_branch_ratio` | Espesores y anchos de las dos diagonales; la que se traslapa no puede ser más ancha que la otra | Tablas K3.1A y K3.2A |
+| `hss_joint.limit_out_of_plane_angle` | Diagonal a 90° si hay momento fuera del plano con cordón rectangular | DG24 Tabla 10-2 |
+| `hss_joint.end_distance` | Distancia del borde de la diagonal al extremo libre del cordón: B√(1 − β) o D(1,25 − β/2) | §K1, Ec. K1-7 y K1-8 |
+
+Fuera de un límite de aplicación las resistencias no valen y el nudo no cumple.
+
+**Interpretaciones del programa.** El momento de la excentricidad no entra en Q_f mientras e/H esté dentro de los límites de una K (Guía §9.2); si el nudo actúa como dos Y, entra la mitad a cada lado. Q_f usa toda la fuerza del cordón en todas las partes de la diagonal (la Guía, en el ejemplo 9.5, separa la de cada parte). Dos diagonales que empujan o tiran a la vez en la misma cara se verifican por separado y juntas, con la huella combinada (Guía, ejemplo 9.3); en cordón redondo se suman las utilizaciones. Con 0,85 < β < 1 la plastificación se interpola hasta la fluencia de las paredes (CIDECT DG3) y también se verifican las paredes. Si una diagonal trabaja como K y como Y o X, o si hay traslape, la soldadura usa la menor longitud efectiva. La Ec. 10-3 con diagonales inclinadas puede dar menos que las dos paredes en el plano, que son efectivas: esa es la resistencia mínima. La diagonal que se traslapa no puede ser más ancha que la otra, aunque la tabla no lo escribe. Una soldadura de diagonal redonda con momento debe desarrollar la pared.
+
 ## Columna sobre viga (`connections/column_on_beam/support.py`)
 
 Columna W o HSS (rectangular, cuadrada o redonda) apoyada sobre el ala superior de una viga W. Motor: `ColumnOnBeam`, `check_column_on_beam`, `check_column_on_beam_envelope`, `detailing_checks`. En el proyecto, bloque `column_on_beam` (`io/column_on_beam_project.py`, que también arma la viga HSS de B-1: los casos dan las fuerzas de la columna en ejes de la viga, P de compresión positiva, y `beam_forces` y `lower_forces` las de la viga y la columna inferior por caso), comando `openconex column-on-beam` y su ventana (`gui/column_on_beam.py`); también se usa desde OpenFEMConex. Configuraciones: A-1 columna soldada a una placa base apernada al ala, A-2 la misma con rigidizadores de apoyo a ambos lados del alma (`BearingStiffeners`, un par bajo cada cara de la columna que cruza la viga o un par bajo el eje), A-3 columna soldada directamente al ala, A-4 viga entre una columna arriba y otra abajo (`through=True`, mismo detalle en las dos alas, columna inferior opcional `lower_column`). La columna puede girar 90° (`ColumnSection.web_along_beam`) y quedar desplazada del alma (`eccentricity`). Ejes: x a lo largo de la viga, y transversal, z hacia arriba; las fuerzas de la columna (`ColumnBaseForces`: N en tracción positiva, V_x, V_y, M_x alrededor del eje de la viga, M_y en el plano de la viga, T) se dan en la cara superior de la placa y se trasladan a la cara de contacto. La columna inclinada es una fase posterior.
@@ -756,14 +806,14 @@ Columna W o HSS (rectangular, cuadrada o redonda) sobre la cara superior de una 
 | `column_on_beam.hss_beam_section` | Sección de la viga en la unión: M_b + M_y/2, corte N/2 y V_y/2, axial N_b ± V_x/2 y torsión completa T_b = M_x − (H/2) V_y (`hss_section.section_interaction`) | §H1.1, §H3.2 |
 | `column_on_beam.plate_weld` | Placa al tubo: filetes en los bordes sobre la parte plana de la cara (B − 4t) y biseles abocinados en las esquinas cuando la placa llega a ellas (t_e = 5/16 · 2t); método elástico, cada punto con su garganta | §J2.4; Tabla J2.2 |
 | `column_on_beam.hss_applicability` | Límites de las Tablas K3.2A y K4.2A: B/t y H/t ≤ 35, 0,5 ≤ H/B ≤ 2, β ≥ 0,25, F_y ≤ 52 ksi, F_y/F_u ≤ 0,8 (salvo A500), y en columna HSS rectangular soldada directamente 0,5 ≤ H_b/B_b ≤ 2 y B_b/t_b ≤ 35; valor = mayor cociente | §K1.3, Tablas K3.2A y K4.2A |
-| `column_on_beam.hss_end_distance` | Con `end_distance`: H_b/2 + B(1 − β) ≤ distancia al extremo | §K1, Ec. K1-7 |
+| `column_on_beam.hss_end_distance` | Con `end_distance`: H_b/2 + B√(1 − β) ≤ distancia al extremo | §K1, Ec. K1-7 |
 | `column_on_beam.footprint_on_face` | Columna soldada directamente: su ancho cabe en el tubo | geometría |
 
 `column_on_beam.column_weld` usa, con la columna HSS rectangular soldada directamente al tubo, el largo eficaz de §K5 (2H_b + 2b_eoi); W y redondas, el contorno completo. `column_on_beam.plate_overhang` aplica cuando la columna sobresale del ancho del tubo. No se verifican: la viga fuera de la unión ni el pandeo de la columna.
 
 ## Arriostres en la unión viga-columna (`connections/bracing`)
 
-Arriostres verticales con cartela en la esquina de una viga y una columna (Manual Parte 13; Design Guide 29). Solo en el motor (`BeamColumnBrace`, `check_bracing`, `check_bracing_envelope`, `detailing_checks`); se usa desde OpenFEMConex y todavía no tiene bloque en el proyecto `.ocnx`. Uno o dos arriostres (`upper`, sobre la viga, y `lower`, debajo) a un lado de la columna, al ala o al alma. El arriostre es un HSS ranurado y soldado a la cartela, un HSS con una placa soldada en su ranura y empernada a un lado de la cartela (`LapPlate`), un ángulo o dos ángulos empernados. La cartela va soldada a la viga o empernada a su ala con ángulos dobles (`GussetAngles`), y llega a la columna con placa simple, placa simple extendida, ángulos dobles empernados o filetes, o no llega (caso especial 3).
+Arriostres verticales con cartela en la esquina de una viga y una columna (Manual Parte 13; Design Guide 29). Solo en el motor (`BeamColumnBrace`, `check_bracing`, `check_bracing_envelope`, `detailing_checks`); se usa desde OpenFEMConex y todavía no tiene bloque en el proyecto `.ocnx`. Uno o dos arriostres (`upper`, sobre la viga, y `lower`, debajo) a un lado de la columna, al ala o al alma. El arriostre es un HSS ranurado y soldado a la cartela, un HSS con una placa soldada en su ranura y empernada a un lado de la cartela (`LapPlate`), un ángulo o dos ángulos empernados, o un perfil W unido con piezas en el alma o en las alas. La cartela va soldada a la viga o empernada a su ala con ángulos dobles (`GussetAngles`), y llega a la columna con placa simple, placa simple extendida, ángulos dobles empernados o filetes, o no llega (caso especial 3).
 
 **Reparto de fuerzas** (`ufm.py`): método de la fuerza uniforme. Con la unión a la columna empernada, β = β̄ y el momento que falta va a la viga (M_b); con las dos soldadas, α y β salen de la excentricidad mínima (Manual Ec. 13-25 a 13-27). Caso especial 1 (punto de trabajo fuera de los ejes) con η de la DG29 §4.2.2; caso 2 (`transfer`, fracción de V_b que pasa a la columna); caso 3 (cartela solo a la viga; al ala de la columna exige una conexión de momento, que recibe V_b e_c). En el alma de la columna, e_c = 0. La unión de la viga recibe V = R − V_b,sup + V_b,inf y T = N_viga + ΣH_b.
 
@@ -793,6 +843,29 @@ Los resultados llevan el id `bracing.upper.<clave>` o `bracing.lower.<clave>`, `
 | `bracing.joint_inside`, `bracing.clearance` | La unión queda dentro de la cartela y el arriostre se separa al menos 10 mm de la viga y de la columna (o de sus alas, si no cabe entre ellas) | geometría |
 | `bracing.reinforcement_weld_near`, `bracing.reinforcement_weld_far`, `bracing.reinforcement_base_metal_near`, `bracing.reinforcement_base_metal_far` | Placas de refuerzo de la sección neta: filetes y metal base a cada lado de la sección reducida, con la parte de P que toma cada placa por área. En un HSS redondo (barras a 90° de la ranura), garganta (w − g) cos(45° + ψ/2), con sen ψ = b_r/D y g la separación entre los bordes de la barra y el tubo si pasa de 1/16 in | §J2.4, §J4.2(b); AISC 341-22 §F2.5b |
 | `bracing.reinforcement_weld_min_size`, `bracing.reinforcement_weld_max_size`, `bracing.reinforcement_weld_min_length`, `bracing.reinforcement_weld_vs_width`, `bracing.reinforcement_fit`, `bracing.reinforcement_on_brace` | Placas de refuerzo: detallado de los filetes y geometría. `reinforcement_fit`: placa y filetes en la parte plana de la pared o del ala; en un HSS redondo, separación bajo los bordes de la barra de 3/16 in como máximo | §J2.2b; geometría |
+
+### Arriostres: perfil W (`connections/bracing/wbrace.py`)
+
+Arriostre W con el alma en el plano de la cartela (Design Guide 29 §3.1 y §3.2). El perfil termina antes de la cartela y la fuerza pasa por piezas (`WEnd`): en el alma, una T, dos ángulos o una placa a cada lado (`WebParts`); en las alas, cuatro ángulos por la cara exterior (`ClawAngles`); o las dos. Con las dos, la fuerza se reparte según las áreas de las alas, 2 b_f t_f/A_g, y del resto. Solo con piezas en el alma o solo en las alas, toda la fuerza pasa por ellas. Las placas solas en el alma se rechazan, porque la Guía las desaconseja en compresión. Las piezas van empernadas a la cartela y empernadas o soldadas al arriostre.
+
+La fluencia y la rotura del arriostre son `member_yield` y `member_rupture`: A_n descuenta los agujeros del alma y de las alas, y U es el mayor de los casos 2 y 7 de la Tabla D3.1 con pernos y el caso 4 con filetes solo a lo largo. Si se unen el alma y las alas, U = 1 (caso 1), salvo con filetes solo a lo largo: el caso 1 los excluye y se toma el caso 4 con x̄ = 0 en cada elemento, promediado por áreas. Un filete transversal en el extremo de las piezas (`PartWeld.end`) evita esa reducción; su resistencia no se cuenta. La sección de Whitmore suma las franjas de cada grupo de pernos sin contar dos veces donde se cruzan. `bolts_gusset`, `gusset_block_shear` y las separaciones de los pernos usan los títulos de la tabla del extremo del arriostre.
+
+| `id` | Verificación | Norma |
+|---|---|---|
+| `bracing.bolts_brace_web`, `bracing.bolts_web_part` | Piezas del alma: pernos en corte doble en el alma del arriostre y en las piezas (en la cartela, `bolts_gusset`), con la reducción por rellenos entre el alma y la cartela | §J3.7, §J3.11, §J5.2 |
+| `bracing.web_block_shear`, `bracing.web_part_block_shear` | Bloque de corte del alma entre las filas de pernos y de las piezas hacia sus bordes | §J4.3 |
+| `bracing.web_part_yield`, `bracing.web_part_rupture` | Fluencia y rotura de las dos piezas, con U de los casos 2, 4, 7 u 8 de la Tabla D3.1; placas, A_e ≤ 0,85 A_g | §J4.1, §D3 |
+| `bracing.web_part_compression` | Piezas en compresión entre los pernos de la cartela y la unión al arriostre, L_c = 1,2 L y el menor radio de giro | §J4.4 |
+| `bracing.web_part_weld`, `bracing.web_part_base_metal`, `bracing.claw_weld`, `bracing.claw_base_metal` | Piezas soldadas al arriostre: filetes a lo largo, con el tamaño reducido por el relleno, y rotura por corte del metal base | §J2.4, §J5.1, §J4.2(b) |
+| `bracing.web_part_weld_min_size`, `bracing.web_part_weld_max_size`, `bracing.web_part_weld_min_length`, `bracing.claw_weld_min_size`, `bracing.claw_weld_max_size`, `bracing.claw_weld_min_length` | Tamaño y longitud de esos filetes | §J2.2b |
+| `bracing.bolts_gusset_claw`, `bracing.bolts_brace_flange`, `bracing.bolts_claw` | Ángulos de las alas: pernos en corte doble en la cartela y en corte simple en las alas | §J3.7, §J3.11 |
+| `bracing.gusset_claw_block_shear`, `bracing.flange_block_shear`, `bracing.claw_block_shear` | Bloque de corte de la cartela, las alas y los ángulos | §J4.3 |
+| `bracing.gusset_claw_strip` | Fluencia de la franja de la cartela que abarcan los pernos de un ala (30°, dentro de la cartela y hasta el eje) con la fuerza de esa ala | §J4.1(a); Manual Parte 9 |
+| `bracing.claw_yield`, `bracing.claw_rupture`, `bracing.claw_compression` | Los cuatro ángulos: fluencia, rotura con U de los casos 2, 4 u 8, y compresión entre uniones con L_c = 1,2 L y r_z | §J4.1, §J4.4, §D3 |
+| `bracing.claw_eccentricity` | Largo entre los centros de los dos grupos de pernos de cada ángulo, L/g ≥ 4, para no contar su excentricidad | Thornton, Engineering Journal |
+| `bracing.web_part_fit`, `bracing.claw_fit`, `bracing.brace_flange_gage`, `bracing.brace_gap` | Las piezas caben entre los filetes de laminación (d − 2 k_des) o en el ala; g ≥ t_w + 2(k_des − t_f + d_b) deja lugar a la tuerca junto al alma; el arriostre queda a 10 mm o más de la cartela | geometría |
+
+No se verifican el pandeo del arriostre fuera de la unión ni la excentricidad del grupo de pernos de una T o de un ángulo con su centroide (se cuenta con U). Con `Brace.reinforcement`, una placa en la cara exterior de cada ala, bajo los ángulos y perforada con el ala, repone los agujeros: empieza en el extremo del arriostre y pasa la última fila de pernos en `beyond`. Pide ángulos empernados al arriostre y piezas en el alma. Los ángulos se separan el espesor de la placa. El aplastamiento y el bloque de corte de las alas no cuentan la placa, del lado de la seguridad.
 
 ### Arriostres: bordes de la cartela y viga (`connections/bracing/corner.py`)
 
@@ -841,6 +914,7 @@ Pórticos arriostrados concéntricos ordinarios (OCBF, AISC 341-22 §F1) y espec
 |---|---|---|
 | `bracing.seismic_force` | Traza de la fuerza de diseño por capacidad (informativa) | AISC 341-22 §F1.6a, §F2.3, §F2.6c |
 | `bracing.ductility` | Relación ancho-espesor del arriostre: λ_md en OCBF y λ_hd en SCBF; paredes de HSS con b = B − 3t | AISC 341-22 §F1.5a, §F2.5a, Tabla D1.1a |
+| `bracing.web_ductility` | Arriostre de perfil W: alma, (d − 2 k_des)/t_w ≤ 1,49 √(E/(R_y F_y)) en los dos sistemas. En las alas, `ductility` usa b_f/(2 t_f) | AISC 341-22 §F1.5a, §F2.5a, Tabla D1.1a |
 | `bracing.slenderness` | SCBF: L_c/r ≤ 200 (si se da la longitud) | AISC 341-22 §F2.5b(a) |
 | `bracing.net_area`, `bracing.reinforcement_grade` | SCBF: A_e ≥ A_g, y placas de refuerzo de fluencia no menor que la del arriostre. Sus filetes se verifican para R_y F_y t_r b_r/α_s | AISC 341-22 §F2.5b(c) |
 | `bracing.hinge_clearance` | SCBF: zona libre para el giro del extremo del arriostre fuera del plano. Lineal, 2 t_g hasta la perpendicular al eje por el punto restringido más lejano; elíptica, banda de 8 t_g junto al cuarto de elipse que une los extremos de los bordes restringidos, con centro en la esquina opuesta. Con placas o ángulos en la columna, la cartela se toma restringida hasta el borde libre de la placa o del ángulo | AISC 341-22 §F2.6c.3(b) y su Comentario; Lehman et al. (2008) |
@@ -848,7 +922,108 @@ Pórticos arriostrados concéntricos ordinarios (OCBF, AISC 341-22 §F1) y espec
 | `bracing.rotation_gap` | SCBF con unión simple de la viga: la holgura en la columna no se cierra al girar 0,025 rad alrededor de la media altura del nudo (interpretación del programa) | AISC 341-22 §F2.6b(a) |
 | `bracing.seismic_web_bolts`, `bracing.seismic_web_plate_shear_yielding`, `bracing.seismic_web_plate_shear_rupture`, `bracing.seismic_web_plate_block_shear`, `bracing.seismic_web_weld`, `bracing.seismic_web_support_rupture` | SCBF con alas CJP al ala de la columna: placa de alma con el corte V + 2(1,1 R_y M_p)/(α_s L_cf) | AISC 341-22 §F2.6b(c), §E1.6b(c)(5), Ec. E1-1 |
 
+**Arriostres de perfil W.** Con el alma en el plano de la cartela, el arriostre pandea sobre su eje débil, fuera de ese plano, y su extremo, para la zona libre, es el de las piezas que lo unen a la cartela. A_e ≥ A_g se cumple con las alas y el alma unidas por piezas soldadas que tengan también el filete transversal, o por piezas empernadas con placas en las alas; con la unión solo por el alma no se llega. Las piezas van todas empernadas o todas soldadas al arriostre, porque los pernos y la soldadura no comparten la fuerza (§D2.2(b)): otra cosa da un error.
+
 Con alas CJP al alma de la columna, el momento de la viga es al menos el menor entre 1,1 R_y M_p de la viga y 1,1 Σ R_y F_y Z de la columna, entre α_s (§F2.6b(b)). No se verifican: la capacidad de deformación de las placas, los ángulos y los pernos con el giro de 0,025 rad (OpenFEMConex la comprueba con elementos finitos), la forma de los agujeros de acceso ni la calidad de las soldaduras (AWS D1.8), los conectores de un ángulo doble (§F2.5b(b)), las zonas protegidas ni los requisitos del pórtico, la viga y la columna.
+
+## Arriostres en chevron (`connections/bracing/chevron.py`)
+
+Dos arriostres que llegan a la viga entre sus apoyos con una sola cartela (Manual Parte 13; Design Guide 29). Solo en el motor (`ChevronJoint`, `check_chevron`, `check_chevron_envelope`, `chevron_detailing`). La cartela `lower` cuelga del ala inferior (V invertida) y la `upper` se apoya en el ala superior (V); con las dos, el nudo es el de una X de dos pisos. La cartela va soldada al ala o empernada con ángulos dobles; los arriostres son los de la unión viga-columna.
+
+**Fuerzas en el borde de la viga.** Con P positiva en tracción, γ el ángulo con la viga, e la distancia del punto de trabajo al ala y x_c el centro del borde: N = P_d sen γ_d + P_i sen γ_i, V = P_d cos γ_d − P_i cos γ_i y M = e V − x_c N. Con un punto de trabajo fuera del eje, la viga recibe el momento que falta, V (d/2 − e).
+
+**Efecto chevron.** El par M entra al alma de la viga a lo largo de la cartela y deja entre los arriostres un corte que el análisis del pórtico no muestra (Fortney y Thornton). Hay dos métodos (`method`):
+
+- `uniform`, tensiones uniformes (Manual 16.ª ed., Parte 13): N/2 ± 2M/L en cada mitad del borde y corte 2M/L en la viga.
+- `concentrated`, tensiones concentradas (Sabelli y Saxey, Engineering Journal, 2021): M es un par R_z = M/(L − z) en longitudes z de los extremos, y N va al centro. El corte de la viga baja hasta lo que admiten el alma, la cartela y la soldadura. La longitud z se puede dar (`zone`); si no, el programa elige la que equilibra las relaciones del corte de la viga y de las zonas de los extremos, y conserva el método uniforme cuando ninguna mejora. Con dos cartelas, cada una usa el corte disponible en proporción a su par. Solo con cartela soldada.
+
+**Atiezadores** (`EndStiffeners`): un par en cada extremo de la cartela, con el método de tensiones concentradas. La zona queda centrada en el atiezador, z = 2 × `inset`, y este toma toda la fuerza R_z; el alma solo se verifica con N en el centro. El par del efecto chevron empuja el ala en un extremo de la cartela y tira de ella en el otro, y con la carga reversible los dos extremos tiran: por eso el atiezador va soldado al ala cargada (§J10.8), con el mismo filete que al alma (`weld_size`).
+
+**Viga.** Los diagramas de los arriostres salen de la estática de una viga simplemente apoyada con las fuerzas normales de las cartelas y el par V d/2 repartido en su longitud; se les suman el corte y el momento de las cargas de la viga (`beam_shear`, `beam_moment`, en el nudo). La fuerza axial es la dada a la izquierda del nudo o, sin ella, la mitad de la fuerza horizontal de los arriostres a cada lado. Sin `span` solo se verifica el corte dentro de la cartela, con el nudo supuesto a mitad de la luz.
+
+**Pandeo de la cartela bajo el arriostre:** L_c = K L_1, con K = 0,65 y L_1 la distancia sobre el eje del arriostre hasta el borde, si es mayor que el promedio de Thornton.
+
+Los resultados llevan el id `bracing.<cartela>.<lado>.<clave>` en cada arriostre (`bracing.lower.right.whitmore_yield`), `bracing.<cartela>.<clave>` en la cartela y `bracing.<clave>` en la viga. Las verificaciones del extremo del arriostre y los ángulos sobre la viga son las de la unión viga-columna, y también `bracing.beam_weld`, `bracing.gusset_beam_edge`, `bracing.beam_web_yielding`, `bracing.beam_web_crippling` y `bracing.beam_web_buckling`, con las fuerzas de cada mitad o zona del borde.
+
+| `id` | Verificación | Norma |
+|---|---|---|
+| `bracing.gusset_middle` | Sección vertical de la cartela entre los dos arriostres con N', V' y M' del equilibrio de una mitad: M/M_p + (N/N_p)² + (V/V_p)⁴ ≤ 1 | Manual Ec. 9-1; DG29 Fig. 4-5 a 4-7 |
+| `bracing.gusset_free_edge` | Pandeo del borde libre entre los arriostres con la mayor compresión de esa sección, 4 abs(M')/h − N' | DG29 Apéndice C.4, Ej. 5.9 |
+| `bracing.beam_shear` | Corte de la viga: máximo del diagrama de los arriostres, con el efecto chevron, más el corte de las cargas de la viga | §G2.1; Manual Parte 13 |
+| `bracing.beam_flexure` | Flexión de la viga con la fuerza vertical desbalanceada y el efecto chevron: fluencia, pandeo lateral-torsional y pandeo local del ala; el alma debe ser compacta | §F2, §F3 |
+| `bracing.beam_compression` | Compresión de la viga: pandeo en los dos ejes, por torsión y elementos esbeltos | §E3, §E4, §E7 |
+| `bracing.beam_interaction` | Flexión y fuerza axial con B_1 (C_m = 1) en compresión, a cada lado del nudo | §H1.1; Apéndice 8.2.1 |
+| `bracing.stiffener_compression`, `bracing.stiffener_bearing`, `bracing.stiffener_tension`, `bracing.stiffener_flange_weld`, `bracing.stiffener_weld`, `bracing.stiffener_web_shear` | Atiezadores con R_z: columna con 25 t_w de alma y 0,75 h, aplastamiento contra el ala, tracción junto al ala y filetes al ala cargada en el extremo que tira, filetes al alma y corte del alma a los dos lados del atiezador | §J10.8, §J4.4, §J7, §J4.1, §J2.4, §J4.2 |
+| `bracing.stiffener_width`, `bracing.stiffener_thickness`, `bracing.stiffener_weld_min_size`, `bracing.stiffener_weld_min_length` | Proporciones y filetes mínimos de los atiezadores | §J10.8, Tabla B4.1a, §J2.2b |
+| `bracing.clearance_braces`, `bracing.angles_on_gusset` | Los dos arriostres no chocan y los ángulos caben en el borde de la cartela | geometría |
+
+### Arriostres en chevron: diseño sísmico (`connections/bracing/chevron_seismic.py`)
+
+OCBF (AISC 341-22 §F1) y SCBF (§F2), con `ChevronFrame`. `check_seismic_chevron` recibe las fuerzas de la combinación sísmica y se corre dos veces, con `post` falso y verdadero; `seismic_chevron_detailing` reúne los requisitos que no dependen de las cargas. Las resistencias esperadas y las verificaciones del arriostre son las de la [unión viga-columna](#arriostres-diseño-sísmico-connectionsbracingseismicpy). La longitud de los arriostres es obligatoria: sin ella, la fuerza que queda después del pandeo saldría alta, y eso va contra la seguridad de la viga.
+
+- **Sentido del sismo.** En cada cartela un arriostre tira y el otro empuja, aunque la gravedad comprima los dos. El sentido es el de la fuerza horizontal de la cartela en la combinación; `signs` lo reemplaza.
+- **SCBF** (§F2.3, §F2.6c). Análisis (a): tracción y compresión esperadas. Análisis (b), `post`: el comprimido conserva 0,3 de su resistencia y la fuerza vertical desbalanceada flexiona la viga.
+- **`limited_beam`** (§F2.3, Excepción (d)): para la flexión y la fuerza axial de la viga, la tracción no pasa de la compresión esperada. La viga fluye junto a la cartela, que es zona protegida en un largo igual a su peralte (§F2.5c(c)). La unión y el corte que ella deja en la viga conservan la tracción completa.
+- **OCBF.** La unión usa las fuerzas con sobrerresistencia, limitadas a las esperadas (§F1.6a). La viga se verifica además con `post` (§F1.4a): la tracción con sobrerresistencia y la compresión limitada a 0,3 P_n/α_s. El divisor α_s en ASD es una interpretación del programa.
+- **Cargas de la viga.** `beam_shear` y `beam_moment` se dan sin contar con el apoyo de los arriostres (§F1.4a(a)). Si se da la fuerza axial de la viga, el cambio de la fuerza horizontal de los arriostres se reparte por mitades a los dos lados del nudo (interpretación del programa).
+
+| `id` | Verificación | Norma |
+|---|---|---|
+| `bracing.beam_unbalanced_force` | Traza de las fuerzas de los arriostres para el diseño de la viga (informativa) | AISC 341-22 §F1.4a, §F2.3 |
+| `bracing.beam_flange_ductility` | SCBF: b_f/(2 t_f) de la viga ≤ 0,30 √(E/(R_y F_y)) | AISC 341-22 §F2.5a, Tabla D1.1b |
+| `bracing.beam_web_ductility` | SCBF: h/t_w de la viga con C_a = α_s P_r/(R_y F_y A_g): 2,45 (1 − 1,04 C_a) √(E/(R_y F_y)) si C_a ≤ 0,113, y máx(2,26 (1 − 0,38 C_a), 1,56) √(E/(R_y F_y)) si es mayor | AISC 341-22 §F2.5a, Tabla D1.1b, caso 13 |
+| `bracing.beam_brace_spacing` | SCBF: longitud sin arriostrar L_b ≤ 0,17 r_y E/(R_y F_y) | AISC 341-22 §F2.4b(b), Ec. D1-2 |
+| `bracing.beam_bracing_strength`, `bracing.beam_bracing_stiffness` | Arriostramiento lateral de cada ala en el nudo: P_br = 0,02 M_r/h_o y β_br = (1/φ) 10 M_r/(L_br h_o), con M_r = R_y F_y Z/α_s. Sin los datos del arriostramiento (`bracing`) solo se informa lo que se necesita. En OCBF, ese M_r queda del lado seguro | AISC 341-22 §F1.4a(b), §F2.4b, §D1.2a; AISC 360-22 Apéndice 6.3.1b |
+
+Las demás tienen el mismo id que en la unión viga-columna. `bracing.slenderness` es L_c/r ≤ 200 en SCBF y ≤ 4 √(E/F_y) en OCBF (§F1.5b), también en la X de dos pisos. `bracing.hinge_clearance` usa 6 t_g, medidos perpendicularmente a la viga desde la línea donde la cartela está sujeta hasta la esquina más próxima del arriostre (`horizontal`), o 2 t_g sobre su eje (`linear`). `bracing.beam_weld_ductility` no usa la excepción de §F2.6c.4, que admite filetes más pequeños. No se verifican la torsión que el pandeo del arriostre lleva a la viga, los pórticos de varios niveles entre pisos ni la distribución de los arriostres en el edificio (§F2.4a).
+
+## Placa embebida en concreto (`connections/embedded_plate/`)
+
+Viga de acero que llega a un muro o una columna de concreto: una placa simple, convencional o extendida, soldada a una placa que quedó al ras del concreto y anclada con pernos de cabeza. Solo en el motor (`EmbeddedConnection`, `check_embedded_plate`, `check_embedded_envelope`, `embedded_detailing`; `check_anchorage` recibe las fuerzas en cualquier pieza soldada a la placa). La placa simple usa las verificaciones de las conexiones de corte, con la placa embebida como apoyo.
+
+**Fuerzas.** La viga entrega V en los pernos de la placa simple, a la distancia a del concreto: M = V a, más N por su excentricidad. El programa no cuenta el rozamiento bajo la zona comprimida ni la palanca de la placa.
+
+**Tracción de los pernos.** La placa gira como cuerpo rígido; los pernos trabajan solo a tracción (E_s A_se) y el concreto solo a compresión (E_c), con dos momentos y la fuerza axial. El concreto se apoya en el contorno de la placa simple más una franja de 2t (`projection`), no en toda la placa: así una placa delgada no cuenta con un brazo de palanca que no tiene.
+
+**Corte.** Partes iguales más la torsión V e_x con la inercia polar del grupo. En los pernos soldados a una misma placa, la fila más alejada del borde toma todo el corte (§17.7.2.1). Si las filas de adelante se romperían antes con su parte, solo la fila de atrás cuenta para el acero (interpretación del programa a partir de R17.7.2.1).
+
+**Coeficiente 8 en V_b** (§17.7.2.2.2) solo si la placa mide al menos 3/8 in y d_a/2, los pernos están a 2 1/2 in o más y las esquinas a menos de 1,5 h_ef llevan refuerzo (`corner_reinforcement`); si no, 7.
+
+**h_ef** va de la cara del concreto a la cara de apoyo de la cabeza e incluye el espesor de la placa si esta queda dentro de la superficie de rotura (nota del ejemplo B1(b) de ACI 349.2R-07).
+
+**Tolerancia de colocación** (`tolerance_x`, `tolerance_y`, 1 in si no se indica): la placa se corre a las cuatro esquinas de ese rectángulo con la viga en su sitio, lo que cambia la excentricidad y los bordes, y queda el peor resultado de cada verificación.
+
+**Refuerzo de anclaje.** `TensionBars` reemplaza el arrancamiento en tracción por barras junto a cada perno; `ShearHairpins` reemplaza el arrancamiento hacia el borde, pero no el paralelo a los bordes laterales. La interacción de §17.8 usa la mayor relación de tracción y la mayor de corte.
+
+**Fuerzas de otro análisis.** `check_stud_forces` recibe la tracción y el corte de cada perno, por ejemplo de un modelo de elementos finitos, y hace con ellas las mismas verificaciones de los pernos y del concreto (acero, arrancamiento, extracción, palanca trasera, refuerzo e interacción). Una tracción negativa cuenta como cero, y la torsión del grupo sale de los cortes. No verifica la placa, el aplastamiento ni el muro o la columna. Con las fuerzas del reparto propio da las mismas relaciones que `check_anchorage` (`test_stud_forces_of_another_analysis`).
+
+**Sismo (§17.10, categorías C a F).** `SeismicDemand` lleva la combinación con el sismo a nivel de resistencia (`strength`) y la parte del sismo (`quake`); las fuerzas que recibe `check_embedded_plate` son entonces las de §17.10.5.3(b), (c) o (d) y §17.10.6.3.
+
+- *Umbral del 20 %* (§17.10.5.1, §17.10.6.1): `seismic_scope` lo revisa por separado en tracción y en corte. La tracción no es lineal con la carga; su parte sísmica es la mayor entre lo que el sismo agrega y lo que da solo (interpretación del programa). Donde no se pasa del umbral, los pernos se verifican con `strength` y sin reducción.
+- *Concreto en tracción* por 0,75 (§17.10.5.4): arrancamiento, extracción y desprendimiento lateral. El acero, el refuerzo de anclaje (§17.10.5.5), el corte y la palanca trasera no se reducen.
+- *Perno dúctil* (`ductile`, §17.10.5.3(a)): la tracción es la de `strength`; se pide que el perno más cargado llegue a 1,2 N_sa antes que el concreto a su resistencia nominal y 8 d_a de longitud de estirado entre la placa y la cabeza. El vástago debe poder estirarse: el programa no comprueba que esté sin adherencia. El corte no tiene esta opción.
+- *Fluencia de la placa simple* (`tab_mechanism`, §17.10.5.3(b) y §17.10.6.3(a)): cuántas veces la combinación puede entregar la placa antes de fluir con 1,1 R_y F_y en flexión, corte o tracción. Cada mecanismo solo ya es un límite superior. La placa se verifica con `strength`.
+
+La norma no aplica en zonas de articulación plástica (§17.10.2); el programa no lo comprueba.
+
+Las verificaciones de cada perno y del grupo en tracción, la palanca y la interacción llevan los id de [Anclajes](#anclajes-kernelanchorspy-aci-318-19-cap-17-solo-lrfd).
+
+| `id` | Verificación | Norma |
+|---|---|---|
+| `embedded_plate.breakout_shear_edge` | Arrancamiento a corte hacia el borde al que apunta V, desde la fila más alejada; con c_a1 limitado en piezas angostas y delgadas | ACI 318-19 §17.7.2, §17.7.2.1.2 |
+| `embedded_plate.breakout_shear_side` | Arrancamiento a corte paralelo a cada borde lateral: el doble, con ψ_ed,V = 1 | ACI 318-19 §17.7.2.1(c) |
+| `embedded_plate.breakout_shear_couple` | Fuerzas horizontales de la torsión hacia cada borde lateral | ACI 318-19 §17.7.2 |
+| `embedded_plate.bearing` | Aplastamiento con el área centrada en la resultante de la compresión | ACI 318-19 §22.8.3.2 |
+| `embedded_plate.plate_bending` | Flexión de la placa entre el perno más exigente y la placa simple; ancho efectivo a 45° | AISC 360-22 §F11; ACI 349.2R-07 Ej. B1(b) |
+| `embedded_plate.plate_bearing_bending` | Flexión de la franja que se apoya en el concreto | AISC 360-22 §F11 |
+| `embedded_plate.member_flexure` | Flexión del muro (franja B + 2h) o la columna con α V (a + h/2) y su fuerza axial, si se dan las barras (`MemberBars`) | ACI 318-19 §22.2 a §22.4 |
+| `embedded_plate.stud_spacing` | Separación entre pernos ≥ 4 d_a | ACI 318-19 Tabla 17.9.2(a) |
+| `embedded_plate.stud_diameter` | d_a ≤ 2,5 t | AISC 360-22 §I8.1 |
+| `embedded_plate.stud_back_cover` | Los pernos y su recubrimiento caben en el espesor | ACI 318-19 §20.5.1.3 |
+| `embedded_plate.stud_side_cover` | Recubrimiento de la cabeza al borde, con la tolerancia | ACI 318-19 Tabla 17.9.2(a), §20.5.1.3 |
+| `embedded_plate.tab_on_plate` | La placa simple, su soldadura y la tolerancia caben en la altura de la placa | geometría |
+| `embedded_plate.stretch_length` | Pernos dúctiles: 8 d_a entre la placa y la cabeza | ACI 318-19 §17.10.5.3(a)(iii) |
+| `embedded_plate.reinforcement_distance` | Refuerzo de anclaje a 0,5 h_ef o menos del perno | ACI 318-19 §R17.5.2.1.1 |
 
 ## Paredes de HSS (`kernel/hss.py`, `kernel/yield_line.py`, AISC 360-22 Cap. K)
 
@@ -884,6 +1059,9 @@ Fuerzas concentradas sobre una pared de HSS rectangular. Q_f según §K1.3 (Ec. 
 | `anchor.reinforcement_development` | Desarrollo del gancho sobre el plano de falla | §25.4.3.1 | con refuerzo LRFD |
 | `anchor.reinforcement_straight_development` | Desarrollo recto bajo el plano de falla, con reducción por exceso de área | §25.4.2.4, §25.4.10 | con refuerzo LRFD |
 | `anchor.reinforcement_embedment` | Empotramiento requerido para el refuerzo | §17.5.2.1 | con refuerzo LRFD |
+| `anchor.ductile_steel` | El acero (1,2 N_sa) llega antes que el concreto: N_ua,g/N_cbg, N_ua,i/N_pn y N_ua/N_sb ≤ N_ua,i/(1,2 N_sa) | §17.10.5.3(a) | placa embebida con sismo |
+| `anchor.shear_reinforcement` | Refuerzo de anclaje en corte: horquillas paralelas al corte | §17.5.2.1.2 | placa embebida |
+| `anchor.shear_reinforcement_development` | Desarrollo recto de las horquillas más allá de la rotura | §17.5.2.1.2, §25.4.2.4 | placa embebida |
 | `concrete.bearing` | Aplastamiento en el concreto (título reservado; la placa base usa `base_plate.bearing`) | AISC 360-22 §J8 | — |
 
 ## Pernos (`kernel/bolts.py`, AISC 360-22 §J3)

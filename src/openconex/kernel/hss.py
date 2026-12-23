@@ -94,8 +94,8 @@ def effective_width_punching(B: float, t: float, Bb: float) -> float:
 
 
 def min_end_distance(B: float, beta: float) -> float:
-    """l_end ≥ B (1 - β) for β ≤ 0.85 (Eq. K1-7); no requirement above."""
-    return B * (1.0 - beta) if beta <= 0.85 else 0.0
+    """l_end ≥ B √(1 - β) for β ≤ 0.85 (Eq. K1-7); no requirement above."""
+    return B * math.sqrt(1.0 - beta) if beta <= 0.85 else 0.0
 
 
 def flare_bevel_throat(t: float, process: str = "SMAW") -> float:

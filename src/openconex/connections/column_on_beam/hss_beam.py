@@ -667,7 +667,7 @@ def hss_beam_detailing_checks(conn: ColumnOnHSSBeam) -> list[CheckResult]:
     if b.end_distance is not None:
         c = Calc(Method.LRFD)
         clause = f"{SPEC} §K1, Eq. K1-7"
-        need = c.step("l_{end}", r"\frac{H_b}{2} + B(1 - \beta)",
+        need = c.step("l_{end}", r"\frac{H_b}{2} + B\sqrt{1 - \beta}",
                       Hb / 2 + hss.min_end_distance(b.B, beta), Kind.LENGTH, clause)
         out.append(c.result(f"{PREFIX}.hss_end_distance", clause, need, b.end_distance,
                             Kind.LENGTH))
