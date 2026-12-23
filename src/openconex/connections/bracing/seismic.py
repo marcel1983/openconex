@@ -234,9 +234,11 @@ def capacity(brace: Brace, system: BracedFrame,
                     min(T, Fne * sec.area / factor))
 
 
-def _one_kind_of_joint(joint: BeamColumnBrace) -> None:
-    for _, side in joint.sides():
-        end = side.brace.w_end
+def one_kind_of_joint(*braces: Brace) -> None:
+    """W-shape braces: the web and the flanges are joined both with bolts or both with welds
+    (D2.2(b))."""
+    for brace in braces:
+        end = brace.w_end
         if end is not None and end.web is not None and end.flanges is not None and \
                 isinstance(end.web.brace, PartWeld) != isinstance(end.flanges.brace, PartWeld):
             raise ValueError(f"{SPEC} D2.2(b): bolts and welds do not share the force of a "
@@ -251,7 +253,7 @@ def capacity_forces(joint: BeamColumnBrace, frame: SeismicFrame, f: BracingForce
     ``signs`` gives the sense of each SCBF brace, by role, under the earthquake (tension
     positive); by default, the sign of its force in ``f``. ``post`` is analysis (b).
     """
-    _one_kind_of_joint(joint)
+    one_kind_of_joint(*(side.brace for _, side in joint.sides()))
     a = alpha_s(method)
     old = {"upper": f.upper, "lower": f.lower}
     new = dict(old)
@@ -377,7 +379,7 @@ def check_seismic_bracing(joint: BeamColumnBrace, frame: SeismicFrame, f: Bracin
                           post: bool = False) -> list[CheckResult]:
     """Checks of the joint in a capacity-design combination, with the forces of
     :func:`capacity_forces`. :func:`seismic_detailing` is apart."""
-    _one_kind_of_joint(joint)
+    one_kind_of_joint(*(side.brace for _, side in joint.sides()))
     moment = isinstance(joint.beam_column, MomentConnection)
     scbf = frame.system is BracedFrame.SCBF
     out: list[CheckResult] = []
@@ -489,12 +491,12 @@ def brace_ductility(brace: Brace, system: BracedFrame, pre: str,
     return c.result(pre + "ductility", clause, lam, limit, D)
 
 
-def _web_ductility(joint: BeamColumnBrace, brace: Brace, frame: SeismicFrame,
-                   pre: str) -> CheckResult:
+def web_ductility(brace: Brace, system: BracedFrame, pre: str,
+                  library: Mapping[str, SteelGrade] | None = None) -> CheckResult:
     """Width-to-thickness ratio of the web of a W-shape brace (Table D1.1a, Case 4): the
     same limit for both levels of ductility."""
-    clause = f"{SPEC} {'F2.5a' if frame.system is BracedFrame.SCBF else 'F1.5a'}, Table D1.1a"
-    st = steel_grade(brace.grade, joint.library)
+    clause = f"{SPEC} {'F2.5a' if system is BracedFrame.SCBF else 'F1.5a'}, Table D1.1a"
+    st = steel_grade(brace.grade, library)
     Ry = _brace_ratios(brace)[0]
     sec = brace.section
     c = Calc(Method.LRFD)
@@ -624,7 +626,7 @@ def _rotation_gap(joint: BeamColumnBrace) -> CheckResult:
 def seismic_detailing(joint: BeamColumnBrace, frame: SeismicFrame,
                       method: Method = Method.LRFD) -> list[CheckResult]:
     """Requirements of AISC 341-22 that do not depend on the loads."""
-    _one_kind_of_joint(joint)
+    one_kind_of_joint(*(side.brace for _, side in joint.sides()))
     out: list[CheckResult] = []
     scbf = frame.system is BracedFrame.SCBF
     for role, side in joint.sides():
@@ -632,7 +634,7 @@ def seismic_detailing(joint: BeamColumnBrace, frame: SeismicFrame,
         pre = f"{brace.prefix}."
         part = [brace_ductility(brace, frame.system, pre, joint.library)]
         if brace.section.kind is BraceKind.W:
-            part.append(_web_ductility(joint, brace, frame, pre))
+            part.append(web_ductility(brace, frame.system, pre, joint.library))
         if scbf:
             cap = capacity(brace, frame.system, joint.library)
             if cap.KL:

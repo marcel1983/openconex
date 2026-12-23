@@ -55,7 +55,7 @@ from openconex.kernel import w_member as km
 from openconex.kernel.design import Calc, Resistance
 from openconex.units import Kind
 
-from .brace import Brace, Library, end_corners, frame_of, steel_grade, titled
+from .brace import Brace, BraceKind, Library, end_corners, frame_of, steel_grade, titled
 from .chevron import (
     SIDES,
     ChevronForces,
@@ -82,8 +82,10 @@ from .seismic import (
     force_trace,
     gusset_weld_ductility,
     net_section,
+    one_kind_of_joint,
     replaced_checks,
     slenderness,
+    web_ductility,
 )
 
 __all__ = ["BeamBracing", "ChevronClearance", "ChevronFrame", "beam_seismic_forces",
@@ -191,6 +193,7 @@ def seismic_forces(joint: ChevronJoint, frame: ChevronFrame, f: ChevronForces,
     by default, that of the horizontal force of the gusset in ``f``. ``post`` is analysis
     (b) of an SCBF and changes nothing here in an OCBF (:func:`beam_seismic_forces`).
     """
+    one_kind_of_joint(*(b for _, _, b in _braces(joint)))
     a, new = alpha_s(method), {}
     pulls = _pulls(joint, f, signs)
     for role, side, brace in _braces(joint):
@@ -413,6 +416,7 @@ def _beam_detailing(joint: ChevronJoint, frame: ChevronFrame,
 def seismic_chevron_detailing(joint: ChevronJoint, frame: ChevronFrame,
                               method: Method = Method.LRFD) -> list[CheckResult]:
     """Requirements of AISC 341-22 that do not depend on the loads."""
+    one_kind_of_joint(*(b for _, _, b in _braces(joint)))
     out: list[CheckResult] = []
     scbf, system = frame.system == BracedFrame.SCBF, BracedFrame(frame.system)
     for role, g in joint.gussets():
@@ -422,6 +426,8 @@ def seismic_chevron_detailing(joint: ChevronJoint, frame: ChevronFrame,
             st, cap = steel_grade(brace.grade, joint.library), \
                 capacity(brace, system, joint.library)
             part = [brace_ductility(brace, system, pre, joint.library)]
+            if brace.section.kind is BraceKind.W:
+                part.append(web_ductility(brace, system, pre, joint.library))
             if scbf:
                 part.append(slenderness(cap, SLENDERNESS, "200", f"{SPEC} F2.5b(a)", pre))
                 part += net_section(brace, method, pre, joint.library)

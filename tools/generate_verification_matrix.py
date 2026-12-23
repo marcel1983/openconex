@@ -55,6 +55,7 @@ FAMILY = {
     "Empalmes": "empalmes",
     "Apoyo de armadura": "apoyo_armadura",
     "Nudos de armadura HSS": "nudos_hss",
+    "Nudos de armadura con cartela": "nudos_cartela",
     "Columna sobre viga": "columna_sobre_viga",
     "Arriostres": "arriostres",
     "Paredes de HSS": "hss",
@@ -100,6 +101,7 @@ REFERENCE = {
     "elementos": "AISC 360-22 §J4",
     "fuerzas_concentradas": "AISC 360-22 §J10",
     "nudos_hss": "AISC DG24 2.ª ed., ejemplos 3.4, 3.5, 9.1 a 9.5 y 10.1 a 10.4",
+    "nudos_cartela": "AISC DG29 (2014), ejemplo 5.9; AISC DG24 2.ª ed., ejemplos 7.2 y 8.1",
 }
 
 TEST = {
@@ -125,6 +127,7 @@ TEST = {
     "empalmes": "tests/splice/test_splice.py",
     "apoyo_armadura": "tests/truss/test_support.py",
     "nudos_hss": "tests/truss/test_hss_joint.py",
+    "nudos_cartela": "tests/truss/test_gusset_joint.py",
     "columna_sobre_viga": "tests/column_on_beam/test_support.py",
     "arriostres": "tests/bracing/test_corner.py; tests/bracing/test_brace.py",
     "hss": "tests/kernel/test_hss_dg24.py",
@@ -207,6 +210,8 @@ _CHEVRON_SEISMIC_EXAMPLES = "AISC Seismic Design Manual 3.ª ed., ejemplos 5.3.2
 
 TEST_OVERRIDE = {
     **dict.fromkeys(BRACING_W, "tests/bracing/test_wbrace.py"),
+    **dict.fromkeys(("bracing.angle_base_metal", "bracing.weld_max_size"),
+                    "tests/truss/test_gusset_joint.py"),
     **dict.fromkeys(BRACING_CHEVRON, "tests/bracing/test_chevron.py"),
     **dict.fromkeys(BRACING_CHEVRON_SEISMIC, "tests/bracing/test_chevron_seismic.py"),
     **dict.fromkeys(BRACING_BOLTED, "tests/bracing/test_bolted.py"),
@@ -444,6 +449,13 @@ _JOINT_PARTIAL = "la DG24 no da un valor comparable: cálculo manual"
 JOINT_PARTIAL = {f"hss_joint.{k}" for k in (
     "chord_shear", "chord_distortion", "chord_section", "weld_min_size")}
 
+# Truss joints with a gusset: only these are compared with a published value.
+GUSSET_JOINT_VALIDATED = {f"gusset_joint.{k}" for k in (
+    "member_yield", "member_rupture", "gusset_free_edge", "chord_plastification",
+    "chord_end_distance")}
+_GUSSET_JOINT_PARTIAL = "sin ejemplo publicado del nudo completo: cálculo manual o fórmulas " \
+    "de los arriostres ya validadas"
+
 HIGH_FAMILIES = set(FAMILY.values()) - {"conexion_corte"}
 
 # The catalog uses a wildcard for the five stability-angle checks.
@@ -512,6 +524,8 @@ def status_of(check_id: str, family: str) -> str:
         return "validado" if check_id in BRACING_VALIDATED else "parcial"
     if check_id in JOINT_PARTIAL:
         return "parcial"
+    if family == "nudos_cartela":
+        return "validado" if check_id in GUSSET_JOINT_VALIDATED else "parcial"
     if check_id in PARTIAL or family in {"empalmes", "apoyo_armadura",
                                          "columna_sobre_viga"}:
         return "parcial"
@@ -563,7 +577,8 @@ def main() -> int:
             else _BRACING_SEISMIC_PARTIAL if check_id in BRACING_SEISMIC
             else _BRACING_SEISMIC_PARTIAL if check_id in BRACING_CHEVRON
             else _BRACING_PARTIAL if family == "arriostres"
-            else _JOINT_PARTIAL if check_id in JOINT_PARTIAL else None)
+            else _JOINT_PARTIAL if check_id in JOINT_PARTIAL
+            else _GUSSET_JOINT_PARTIAL if family == "nudos_cartela" else None)
         if note:
             description = f"{description} ({note})"
         notes = NOTES.get(check_id, "")

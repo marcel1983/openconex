@@ -276,6 +276,10 @@ Diferencias con los ejemplos: el Manual sísmico y la DG29 verifican el alma con
 
 El Manual usa F_y = 46 ksi en los HSS redondos; la prueba lo toma así. La longitud de los arriostres, 144 in, es la que da las dos compresiones del Manual, así que esos dos valores comprueban una sola longitud, no dos resultados independientes. No se encontró un ejemplo publicado de chevron OCBF ni de la Excepción (d) de §F2.3: se verifican con cálculos a mano.
 
+### Arriostres de perfil W en chevron
+
+`tests/bracing/test_chevron_wbrace.py`: el extremo del ejemplo 5.5 de la DG29 (W12×58 con dos WT5×16,5), llevado a la mitad de una viga W24×131, da las mismas nueve resistencias en kip (765, 707, 373, 378, 304, 455, 437, 350 y 306) con una tolerancia de 0,7 %. Lo demás se comprueba con cálculos a mano: ductilidad de las alas y del alma, esbeltez sobre el eje débil, fuerzas de los dos análisis, zona libre hasta el extremo de las piezas y choque de los dos arriostres. No se halló un ejemplo publicado de chevron con arriostres W.
+
 ## Placa embebida en concreto (F10d)
 
 `tests/kernel/test_studs.py` y `tests/embedded_plate/`, solo datos numéricos, en kip e in. Las dos guías usan las ecuaciones del Capítulo 17 (entonces Apéndice D); de ACI 349.2R se comparan resistencias nominales porque sus φ son otros.
@@ -332,6 +336,20 @@ Viga HSS (B-1, `hss_beam.py`): sin ejemplo publicado de una columna sobre una vi
 Además, con cálculos a mano: el reparto K, Y y X, dos Y por separación grande, el corte del cordón, la soldadura con momento (K5-6 y K5-7), la longitud efectiva redonda (K5-16) y el equilibrio del cordón. No hay ejemplo publicado de la K rectangular con diagonales no cuadradas (K3-8 y K3-9), del traslape menor de 50 % o mayor de 80 % ni de la distorsión K4-7.
 
 El ejemplo 9.5 mostró que la distancia al extremo de la Ec. K1-7 es B√(1 − β). El programa usaba B(1 − β), que es menor: se corrigió también en la columna sobre viga HSS.
+
+## Nudos de armadura con cartela (F12)
+
+No se encontró un nudo intermedio completo resuelto con AISC 360-22, así que `tests/truss/test_gusset_joint.py` lo comprueba por partes (solo datos numéricos, en kip e in, tolerancia de 1 % salvo V', 1,5 %):
+
+| Fuente | Qué se compara |
+|---|---|
+| DG29, 5.9 (dos diagonales a 45°, ±289) | V 408, N 0 y M 5560 en el borde; V' 30,3 en la sección entre las barras. Con las dos en compresión, N 408, N' 204, M' 1350 y borde libre 37,3 contra 30,2 ksi con 3/4 in y 32,0 contra 34,5 con 7/8 |
+| DG24 2.ª ed., 8.1 (placa longitudinal en la cara de un HSS8×8×1/4) | 25,8 (LRFD) y 16,8 (ASD); pasante, 51,6 y 33,6; distancia al extremo 7,87 in |
+| DG24 2.ª ed., 7.2 (HSS6.000×0.250 ranurado) | Fluencia 190 y rotura 152 |
+
+Con cálculos a mano: el momento en el plano sobre la cara del tubo (339 kip-in contra 191, 349 y 428), los ángulos soldados (U del caso 4 y del caso 2, filetes, metal base y bloque de corte), los grupos de filetes y de pernos del cordón 2L, su sección neta, el cordón T, el plano parcial de corte y los conectores. También se comprueban el equilibrio del nudo, las excentricidades y que el nudo reflejado dé los mismos resultados.
+
+Sin valor publicado con el que comparar: el momento en el plano sobre la cara (la Guía da la ecuación, pero ningún ejemplo de placa longitudinal con momento), la interacción lineal de la cara y el plano parcial de corte con los factores de AISC. El modelo de elementos finitos de OpenFEMConex los contrastará con ensayos.
 
 ## Hallazgos de la validación
 
