@@ -88,7 +88,8 @@ def test_punching_range_and_end_distance():
     assert not out.applicable
     inside = hss.wall_punching(B, t, ksi(50), inch(11.0), inch(0.375), 0.0, Method.LRFD)
     assert inside.applicable
-    assert hss.min_end_distance(B, 0.5) == pytest.approx(B / 2)
+    # DG24 Example 9.5: 6.92 in. for B = 12 in. and β = 0.667
+    assert hss.min_end_distance(B, 8 / 12) == pytest.approx(inch(6.92), rel=2e-3)
     assert hss.min_end_distance(B, 0.9) == 0.0
 
 

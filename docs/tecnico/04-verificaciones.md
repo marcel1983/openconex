@@ -696,6 +696,56 @@ Apoyo apernado de una armadura en una columna HSS o W (Manual 16.ª ed., Parte 1
 
 La verificación de la columna completa (fuerza axial y flexión de la HSS) es solo informativa: `ColumnForces` corrige Q_f, pero no se verifica la barra. No se verifican: el bloque de corte de la placa de armadura alrededor de las soldaduras de las barras ni las barras fuera de la zona de conexión.
 
+## Nudos de armadura HSS (`connections/truss/hss_joint.py`)
+
+Nudos soldados de tubo a tubo en T, Y, X, K y N (AISC 360-22 Capítulo K; Design Guide 24, 2.ª ed.). Solo en el motor (`HSSJoint`, `check_hss_joint`, `check_hss_joint_envelope`, `chord_side_forces`); no hay bloque en el proyecto `.ocnx`. Un cordón rectangular o cuadrado admite diagonales rectangulares, cuadradas o redondas; uno redondo, solo redondas. En una K, `gap` es la distancia entre las puntas de las diagonales sobre la cara del cordón, negativa si se traslapan; la excentricidad y el traslape salen de ella (`eccentricity`, `overlap`) y `gap_for_eccentricity` hace la cuenta inversa.
+
+**Fuerzas.** En cada diagonal N (tracción positiva) y, en T, Y y X, momentos en el plano y fuera de él. En el cordón, N, M, V y T a cada lado del nudo; M positivo comprime la cara de la primera diagonal y V es la suma de las fuerzas a la izquierda de la sección, positiva hacia esa cara. `opposite` es una fuerza normal al cordón en la cara sin diagonales (una correa). `chord_side_forces` da N, M y V del otro lado por equilibrio.
+
+**Reparto en cada combinación** (`classify`, §K3(b)). Se comparan las componentes normales al cordón, P sen θ. Si las dos diagonales de una K se equilibran con una diferencia de hasta 20 %, el nudo es una K. Si no, la parte equilibrada es una K; de la diferencia, lo que equilibra una fuerza en la cara opuesta es una X y el resto, que toma el corte del cordón, una Y. La utilización de la diagonal es la suma de las partes. Si las diagonales están muy separadas (e/H > 0,25 o g/B > 1,5(1 − β_eff)) se tratan como dos Y.
+
+Los identificadores terminan en el tipo de unión y la diagonal: `hss_joint.chord_plastification.k1` es la parte K de la diagonal 1, y `.y12` o `.x12`, el conjunto de dos diagonales que empujan o tiran a la vez.
+
+360-22 no tiene ecuaciones para T, Y y X con cordón rectangular y carga axial: remite al Capítulo J. Se usan las Tablas 9-2 y 10-2 de la Guía 24.
+
+| id | Verificación | Cláusula |
+|---|---|---|
+| `hss_joint.chord_plastification` | Plastificación de la cara. Redondo: T/Y (K3-2), X (K3-3), K (K3-4 y K3-5, con Q_g). Rectangular: T/Y/X con β ≤ 0,85, F_y t² [2η/(1 − β) + 4/√(1 − β)] Q_f, interpolada hasta las paredes laterales si β < 1; K con separación (K3-7) | Tablas K3.1 y K3.2; DG24 Tabla 9-2 |
+| `hss_joint.chord_punching` | Punzonado del cordón: redondo (K3-1) si D_b < D − 2t; rectangular si B_b ≤ B − 2t y (β > 0,85 o B/t < 10); en K con separación (K3-8) si las diagonales no son cuadradas | Tablas K3.1 y K3.2; DG24 Tabla 9-2 |
+| `hss_joint.branch_yielding` | Fluencia local de la diagonal con anchos efectivos: T/Y/X con β ≥ 0,85; K con separación (K3-9); traslape (K3-10 a K3-15), también en la parte que no es K | Tabla K3.2; DG24 Tabla 9-2 |
+| `hss_joint.sidewall_yielding` | Paredes laterales, 2F_y t (7,5t + l_b), con β > 0,85 (3,75t si el extremo del cordón está a menos de H) | §J10.2; DG24 Ec. 2-17 |
+| `hss_joint.sidewall_crippling` | T/Y en compresión: aplastamiento local de las paredes con la altura completa H | §J10.3; DG24 Ec. 2-19 a 2-21 |
+| `hss_joint.sidewall_buckling` | X en compresión: pandeo de las paredes; con l_b ≥ H, cada pared es una columna con KL/r = 3,46(H/t − 3)/√(sen θ) | §J10.5, §E3; DG24 §2.8 |
+| `hss_joint.chord_shear` | Corte del cordón entre las diagonales, sumando el corte que ya lleva el cordón: K con separación si H < B, si actúa como dos Y o si se da V, y X inclinada con separación proyectada | §G4, §G5; DG24 Ec. 2-24 |
+| `hss_joint.chord_plastification_ip` | Momento en el plano: plastificación del cordón, redondo (K4-1) o rectangular con β ≤ 0,85 | Tabla K4.1; DG24 Ec. 2-6 |
+| `hss_joint.chord_plastification_op` | Momento fuera del plano: plastificación del cordón, redondo (K4-3) o rectangular con β ≤ 0,85 | Tabla K4.1; DG24 Ec. 10-6 |
+| `hss_joint.chord_punching_ip` | Momento en el plano: punzonado del cordón redondo (K4-2) | Tabla K4.1 |
+| `hss_joint.chord_punching_op` | Momento fuera del plano: punzonado del cordón redondo (K4-4) | Tabla K4.1 |
+| `hss_joint.sidewall_ip` | Momento en el plano: paredes laterales con β > 0,85; 0,8F_y en X | Ec. K4-8; DG24 Ec. 10-4 |
+| `hss_joint.sidewall_op` | Momento fuera del plano: paredes laterales con β > 0,85; 0,8F_y en X | Ec. K4-6 |
+| `hss_joint.branch_yielding_ip` | Momento en el plano: fluencia local de la diagonal con β > 0,85, no menos que las dos paredes en el plano | DG24 Ec. 10-3 |
+| `hss_joint.branch_yielding_op` | Momento fuera del plano: fluencia local de la diagonal con β > 0,85 | DG24 Ec. 10-9 |
+| `hss_joint.chord_distortion` | Momento fuera del plano sin equilibrar: distorsión de la sección del cordón | Ec. K4-7 |
+| `hss_joint.interaction` | Utilización total de la diagonal: suma de las partes K, Y y X más los momentos (el del plano al cuadrado con cordón redondo) | §K3(b), Ec. K4-5 y K4-9 |
+| `hss_joint.weld` | Soldadura: longitud efectiva (K5-5 a K5-16) contra las fuerzas, sin aumento direccional, o garganta que desarrolla la pared de la diagonal | §K5, §J2.4; DG24 §3.5 |
+| `hss_joint.weld_min_size` | Tamaño mínimo del filete | §J2.2b, Tabla J2.4 |
+| `hss_joint.chord_section` | Sección del cordón a cada lado del nudo, con la mitad del momento de la excentricidad si los momentos no lo incluyen | §H1.1, §H3.2 |
+| `hss_joint.limit_chord_slenderness` | Esbeltez de las paredes del cordón | Tablas K3.1A y K3.2A |
+| `hss_joint.limit_branch_slenderness` | Esbeltez de las paredes de la diagonal, con el límite de compresión si hay compresión o momento | Tablas K3.1A y K3.2A |
+| `hss_joint.limit_width_ratio` | Ancho de la diagonal entre ancho del cordón; β_eff ≥ 0,35 en K con separación | Tablas K3.1A y K3.2A; DG24 §9.7 |
+| `hss_joint.limit_aspect_ratio` | 0,5 ≤ alto/ancho ≤ 2 en los tubos rectangulares | Tabla K3.2A |
+| `hss_joint.limit_material` | F_y ≤ 52 ksi y F_y/F_u ≤ 0,8 (se acepta el A500, como la nota de la tabla para el Grado C) | Tablas K3.1A y K3.2A |
+| `hss_joint.limit_eccentricity` | −0,55 ≤ e/H ≤ 0,25 | Tablas K3.1A y K3.2A |
+| `hss_joint.limit_gap` | g ≥ t_b1 + t_b2; en cordón rectangular, 0,5 ≤ g/[B(1 − β_eff)] ≤ 1,5 | Tablas K3.1A y K3.2A |
+| `hss_joint.limit_overlap` | 25 % ≤ O_v ≤ 100 % | Tablas K3.1A y K3.2A |
+| `hss_joint.limit_branch_ratio` | Espesores y anchos de las dos diagonales; la que se traslapa no puede ser más ancha que la otra | Tablas K3.1A y K3.2A |
+| `hss_joint.limit_out_of_plane_angle` | Diagonal a 90° si hay momento fuera del plano con cordón rectangular | DG24 Tabla 10-2 |
+| `hss_joint.end_distance` | Distancia del borde de la diagonal al extremo libre del cordón: B√(1 − β) o D(1,25 − β/2) | §K1, Ec. K1-7 y K1-8 |
+
+Fuera de un límite de aplicación las resistencias no valen y el nudo no cumple.
+
+**Interpretaciones del programa.** El momento de la excentricidad no entra en Q_f mientras e/H esté dentro de los límites de una K (Guía §9.2); si el nudo actúa como dos Y, entra la mitad a cada lado. Q_f usa toda la fuerza del cordón en todas las partes de la diagonal (la Guía, en el ejemplo 9.5, separa la de cada parte). Dos diagonales que empujan o tiran a la vez en la misma cara se verifican por separado y juntas, con la huella combinada (Guía, ejemplo 9.3); en cordón redondo se suman las utilizaciones. Con 0,85 < β < 1 la plastificación se interpola hasta la fluencia de las paredes (CIDECT DG3) y también se verifican las paredes. Si una diagonal trabaja como K y como Y o X, o si hay traslape, la soldadura usa la menor longitud efectiva. La Ec. 10-3 con diagonales inclinadas puede dar menos que las dos paredes en el plano, que son efectivas: esa es la resistencia mínima. La diagonal que se traslapa no puede ser más ancha que la otra, aunque la tabla no lo escribe. Una soldadura de diagonal redonda con momento debe desarrollar la pared.
+
 ## Columna sobre viga (`connections/column_on_beam/support.py`)
 
 Columna W o HSS (rectangular, cuadrada o redonda) apoyada sobre el ala superior de una viga W. Solo en el motor (`ColumnOnBeam`, `check_column_on_beam`, `check_column_on_beam_envelope`, `detailing_checks`); se usa desde OpenFEMConex y todavía no tiene bloque en el proyecto `.ocnx`. Configuraciones: A-1 columna soldada a una placa base apernada al ala, A-2 la misma con rigidizadores de apoyo a ambos lados del alma (`BearingStiffeners`, un par bajo cada cara de la columna que cruza la viga o un par bajo el eje), A-3 columna soldada directamente al ala, A-4 viga entre una columna arriba y otra abajo (`through=True`, mismo detalle en las dos alas, columna inferior opcional `lower_column`). La columna puede girar 90° (`ColumnSection.web_along_beam`) y quedar desplazada del alma (`eccentricity`). Ejes: x a lo largo de la viga, y transversal, z hacia arriba; las fuerzas de la columna (`ColumnBaseForces`: N en tracción positiva, V_x, V_y, M_x alrededor del eje de la viga, M_y en el plano de la viga, T) se dan en la cara superior de la placa y se trasladan a la cara de contacto. La columna inclinada es una fase posterior.
@@ -756,7 +806,7 @@ Columna W o HSS (rectangular, cuadrada o redonda) sobre la cara superior de una 
 | `column_on_beam.hss_beam_section` | Sección de la viga en la unión: M_b + M_y/2, corte N/2 y V_y/2, axial N_b ± V_x/2 y torsión completa T_b = M_x − (H/2) V_y (`hss_section.section_interaction`) | §H1.1, §H3.2 |
 | `column_on_beam.plate_weld` | Placa al tubo: filetes en los bordes sobre la parte plana de la cara (B − 4t) y biseles abocinados en las esquinas cuando la placa llega a ellas (t_e = 5/16 · 2t); método elástico, cada punto con su garganta | §J2.4; Tabla J2.2 |
 | `column_on_beam.hss_applicability` | Límites de las Tablas K3.2A y K4.2A: B/t y H/t ≤ 35, 0,5 ≤ H/B ≤ 2, β ≥ 0,25, F_y ≤ 52 ksi, F_y/F_u ≤ 0,8 (salvo A500), y en columna HSS rectangular soldada directamente 0,5 ≤ H_b/B_b ≤ 2 y B_b/t_b ≤ 35; valor = mayor cociente | §K1.3, Tablas K3.2A y K4.2A |
-| `column_on_beam.hss_end_distance` | Con `end_distance`: H_b/2 + B(1 − β) ≤ distancia al extremo | §K1, Ec. K1-7 |
+| `column_on_beam.hss_end_distance` | Con `end_distance`: H_b/2 + B√(1 − β) ≤ distancia al extremo | §K1, Ec. K1-7 |
 | `column_on_beam.footprint_on_face` | Columna soldada directamente: su ancho cabe en el tubo | geometría |
 
 `column_on_beam.column_weld` usa, con la columna HSS rectangular soldada directamente al tubo, el largo eficaz de §K5 (2H_b + 2b_eoi); W y redondas, el contorno completo. `column_on_beam.plate_overhang` aplica cuando la columna sobresale del ancho del tubo. No se verifican: la viga fuera de la unión ni el pandeo de la columna.
