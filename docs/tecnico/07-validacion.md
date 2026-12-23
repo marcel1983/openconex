@@ -272,6 +272,27 @@ Viga HSS (B-1, `hss_beam.py`): sin ejemplo publicado de una columna sobre una vi
 
 `connections/truss/support.py` no tiene ejemplo publicado. `tests/truss/test_support.py` comprueba la reducción de fuerzas a mano, la tracción de pernos según el signo del momento, ASD frente a LRFD, la envolvente y el detallado, el caso sin atiezadores (T-stub) y un detalle real de nave industrial (datos genéricos), donde gobierna la plastificación de la pared de la HSS bajo los atiezadores. La columna W (`WColumnSide`) comprueba con cálculo manual la fluencia local y el aplastamiento del alma (Ec. J10-2, J10-3 y J10-4, núcleo `kernel/local.py` validado con el Manual) y el detallado en el ala. OpenFEMConex contrasta el apoyo con su modelo de elementos finitos (CalculiX).
 
+## Nudos de armadura HSS (F11)
+
+`tests/truss/test_hss_joint.py`, contra la AISC Design Guide 24, 2.ª ed. (solo datos numéricos, en kip e in, LRFD y ASD, tolerancia de 1 %):
+
+| Ejemplo | Qué se compara (LRFD) |
+|---|---|
+| 9.1 (Y redonda) | Punzonado 214 y plastificación 112 |
+| 9.2 (N redonda con traslape) | Traslape 5,54 in y 64 %; plastificación 211 y 275 |
+| 9.3 (X rectangular, dos diagonales por cara) | Fluencia de la diagonal 247, fluencia 518 y pandeo 224 de las paredes laterales |
+| 9.4 y 3.4 (K rectangular con traslape) | Traslape 50,1 %; diagonales 163 y 255; gargantas 0,163 y 0,183 in |
+| 3.5 | Gargantas que desarrollan la pared: 0,357 y 0,449 in |
+| 9.5 (K con separación y fuerzas sin equilibrar) | e = 0,907 in; parte K 360 (0,353), parte X 223, suma 0,860; longitud efectiva 31,5 in; distancia al extremo 6,92 in |
+| 10.1 (X redonda, momento en el plano) | Plastificación 257 y punzonado 248 kip-in |
+| 10.2 (Vierendeel) | 0,00975 + 0,818 = 0,828; paredes 488 y 1450 kip y 903 kip-in |
+| 10.3 (X, momento fuera del plano) | Plastificación 247 kip-in |
+| 10.4 (T, momento fuera del plano) | Diagonal 1370 y paredes 1810 kip-in |
+
+Además, con cálculos a mano: el reparto K, Y y X, dos Y por separación grande, el corte del cordón, la soldadura con momento (K5-6 y K5-7), la longitud efectiva redonda (K5-16) y el equilibrio del cordón. No hay ejemplo publicado de la K rectangular con diagonales no cuadradas (K3-8 y K3-9), del traslape menor de 50 % o mayor de 80 % ni de la distorsión K4-7.
+
+El ejemplo 9.5 mostró que la distancia al extremo de la Ec. K1-7 es B√(1 − β). El programa usaba B(1 − β), que es menor: se corrigió también en la columna sobre viga HSS.
+
 ## Hallazgos de la validación
 
 - **DG16, ejemplo 3.2.4, procedimiento 2:** φM_np = 1045 ≤ φ_b M_pl/1,11 = 1064 k-in, así que el diagrama del Apéndice B corregido por la errata de 2016 clasifica la placa como gruesa y da mín(φM_np, φ_b M_pl/γ_r) = 945 k-in (fluencia de la placa). La Guía publica 901 k-in (rotura de pernos con palanca), que corresponde a la rama de placa delgada. La prueba comprueba 945 y 1045 k-in.
