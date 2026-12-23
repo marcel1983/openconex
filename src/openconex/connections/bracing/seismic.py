@@ -84,6 +84,7 @@ from openconex.units import Kind
 from .brace import (
     Brace,
     BraceKind,
+    Library,
     end_corners,
     frame_of,
     gusset_polygon,
@@ -273,11 +274,11 @@ def capacity_forces(joint: BeamColumnBrace, frame: SeismicFrame, f: BracingForce
     return replace(f, upper=new["upper"], lower=new["lower"], N_beam=N)
 
 
-def _force_trace(joint: BeamColumnBrace, side: GussetSide, frame: SeismicFrame, P: float,
-                 post: bool, method: Method, combo: str, pre: str) -> CheckResult:
+def force_trace(brace: Brace, system: BracedFrame, P: float, post: bool, method: Method,
+                combo: str, pre: str, library: Library = None) -> CheckResult:
     """How the force of the brace is obtained; not a check."""
-    cap = capacity(side.brace, frame.system, joint.library)
-    scbf = frame.system is BracedFrame.SCBF
+    cap = capacity(brace, system, library)
+    scbf = system is BracedFrame.SCBF
     clause = f"{SPEC} F2.3, F2.6c" if scbf else f"{SPEC} F1.6a"
     a = alpha_s(method)
     c = Calc(method, combo)
@@ -359,6 +360,18 @@ def _web_plate_shear(joint: BeamColumnBrace, frame: SeismicFrame, V: float, meth
     return out
 
 
+def replaced_checks(brace: Brace, system: BracedFrame, pre: str) -> set[str]:
+    """Checks of the brace that capacity design leaves out or replaces."""
+    out = {pre + "member_yield"}
+    if system is BracedFrame.SCBF:
+        out.add(pre + "member_rupture")  # covered by the net area of F2.5b(c)
+        if brace.reinforcement is not None:
+            # developed for its own expected strength instead (F2.5b(c))
+            out |= {f"{pre}reinforcement_{k}_{end}" for k in ("weld", "base_metal")
+                    for end in ("near", "far")}
+    return out
+
+
 def check_seismic_bracing(joint: BeamColumnBrace, frame: SeismicFrame, f: BracingForces,
                           method: Method = Method.LRFD, combo: str = "",
                           post: bool = False) -> list[CheckResult]:
@@ -375,14 +388,9 @@ def check_seismic_bracing(joint: BeamColumnBrace, frame: SeismicFrame, f: Bracin
     P = {"upper": f.upper, "lower": f.lower}
     for role, side in joint.sides():
         pre = f"bracing.{role}."
-        skip.add(pre + "member_yield")
-        if scbf:
-            skip.add(pre + "member_rupture")  # covered by the net area of F2.5b(c)
-        if scbf and side.brace.reinforcement is not None:
-            # developed for its own expected strength instead (F2.5b(c))
-            skip |= {f"{pre}reinforcement_{k}_{end}" for k in ("weld", "base_metal")
-                     for end in ("near", "far")}
-        trace = _force_trace(joint, side, frame, P[role], post, method, combo, pre)
+        skip |= replaced_checks(side.brace, frame.system, pre)
+        trace = force_trace(side.brace, frame.system, P[role], post, method, combo, pre,
+                            joint.library)
         out.append(trace.model_copy(update={"text_id": "check.bracing.seismic_force"}))
     out += [r for r in check_bracing(joint, f, method, combo, steels, on_axis=scbf)
             if r.id not in skip]
@@ -452,12 +460,12 @@ def elliptical_clearance(joint: BeamColumnBrace, role: str) -> float:
 
 
 # --------------------------------------------------------------------------- detailing
-def _ductility(joint: BeamColumnBrace, brace: Brace, frame: SeismicFrame,
-               pre: str) -> CheckResult:
+def brace_ductility(brace: Brace, system: BracedFrame, pre: str,
+                    library: Library = None) -> CheckResult:
     """Width-to-thickness ratio of the brace (Table D1.1a)."""
-    high = frame.system is BracedFrame.SCBF
+    high = system is BracedFrame.SCBF
     clause = f"{SPEC} {'F2.5a' if high else 'F1.5a'}, Table D1.1a"
-    st = steel_grade(brace.grade, joint.library)
+    st = steel_grade(brace.grade, library)
     Ry = _brace_ratios(brace)[0]
     sec = brace.section
     c = Calc(Method.LRFD)
@@ -498,8 +506,17 @@ def _web_ductility(joint: BeamColumnBrace, brace: Brace, frame: SeismicFrame,
     return c.result(pre + "web_ductility", clause, lam, limit, D)
 
 
-def _net_section(joint: BeamColumnBrace, brace: Brace, method: Method,
-                 pre: str) -> list[CheckResult]:
+def slenderness(cap: Capacity, limit: float, expr: str, clause: str, pre: str) -> CheckResult:
+    c = Calc(Method.LRFD)
+    s = c.step("L_c/r", "K L/r", cap.slenderness, clause=clause, KL=(cap.KL, Kind.LENGTH),
+               r=(cap.r, Kind.LENGTH))
+    limit = c.step("(L_c/r)_{max}", expr, limit, clause=clause)
+    return c.result(pre + "slenderness", clause, s, limit, D)
+
+
+def net_section(brace: Brace, method: Method, pre: str,
+                library: Library = None) -> list[CheckResult]:
+    """Effective net area and reinforcement of an SCBF brace (F2.5b(c))."""
     clause = f"{SPEC} F2.5b(c)"
     an, ae = net_area(brace)
     lay = reinforcement_layout(brace)
@@ -516,9 +533,9 @@ def _net_section(joint: BeamColumnBrace, brace: Brace, method: Method,
     if lay is None:
         return out
     r = brace.plates
-    st = steel_grade(r.grade, joint.library)
+    st = steel_grade(r.grade, library)
     c = Calc(method)
-    need = c.step("F_{y,br}", "", steel_grade(brace.grade, joint.library).Fy, Kind.STRESS, clause)
+    need = c.step("F_{y,br}", "", steel_grade(brace.grade, library).Fy, Kind.STRESS, clause)
     have = c.step("F_{y,r}", "", st.Fy, Kind.STRESS, clause)
     out.append(c.result(pre + "reinforcement_grade", clause, need, have, Kind.STRESS))
     # welds for the expected strength of each plate, on each side of the reduced section
@@ -526,7 +543,7 @@ def _net_section(joint: BeamColumnBrace, brace: Brace, method: Method,
         / alpha_s(method)
     keep = {f"{pre}reinforcement_{k}_{end}" for k in ("weld", "base_metal")
             for end in ("near", "far")}
-    out += [x for x in reinforcement_checks(brace, 0.0, method, "", joint.library, force=force,
+    out += [x for x in reinforcement_checks(brace, 0.0, method, "", library, force=force,
                                             label=r"R_y F_y t_r b_r/\alpha_s") if x.id in keep]
     return out
 
@@ -554,29 +571,32 @@ def _brace_end(joint: BeamColumnBrace, role: str, frame: SeismicFrame,
     return c.result(pre + "hinge_clearance", clause, need, gap, Kind.LENGTH)
 
 
+def gusset_weld_ductility(brace: Brace, size: float, method: Method, check_id: str,
+                          library: Library = None) -> CheckResult:
+    """Fillets of the size ``size`` on both faces of the gusset, along a flange (F2.6c.4)."""
+    g, clause = brace.gusset, f"{SPEC} F2.6c.4"
+    st = steel_grade(g.grade, library)
+    Ry = expected_ratios(g.grade, "plate")[0]
+    c = Calc(method)
+    ru = c.step("r_u", r"0.6 R_y F_y t_g / \alpha_s",
+                0.6 * Ry * st.Fy * g.thickness / alpha_s(method), Kind.FORCE_PER_LENGTH,
+                clause, R_y=(Ry, D), F_y=(st.Fy, Kind.STRESS), t_g=(g.thickness, Kind.THICKNESS))
+    rn = c.step("r_n", r"2 \times 0.60 F_{EXX} (0.707 w)",
+                2 * 0.6 * ELECTRODES[brace.electrode].FEXX * size / math.sqrt(2),
+                Kind.FORCE_PER_LENGTH, "AISC 360-22 J2.4", w=(size, Kind.THICKNESS))
+    return c.result(check_id, clause, ru,
+                    c.available(rn, WELD, Kind.FORCE_PER_LENGTH, clause, "r_n"),
+                    Kind.FORCE_PER_LENGTH)
+
+
 def _gusset_welds(joint: BeamColumnBrace, side: GussetSide, method: Method,
                   pre: str) -> list[CheckResult]:
     """Fillets of the gusset on the beam and on the column (F2.6c.4)."""
-    g, clause = side.brace.gusset, f"{SPEC} F2.6c.4"
-    st = steel_grade(g.grade, joint.library)
-    Ry = expected_ratios(g.grade, "plate")[0]
     edges = [("beam_weld_ductility", side.beam_weld)] if side.beam_angles is None else []
     if isinstance(side.column, GussetWeld):
         edges.append(("column_weld_ductility", side.column.size))
-    out = []
-    for key, size in edges:
-        c = Calc(method)
-        ru = c.step("r_u", r"0.6 R_y F_y t_g / \alpha_s",
-                    0.6 * Ry * st.Fy * g.thickness / alpha_s(method), Kind.FORCE_PER_LENGTH,
-                    clause, R_y=(Ry, D), F_y=(st.Fy, Kind.STRESS),
-                    t_g=(g.thickness, Kind.THICKNESS))
-        rn = c.step("r_n", r"2 \times 0.60 F_{EXX} (0.707 w)",
-                    2 * 0.6 * ELECTRODES[side.brace.electrode].FEXX * size / math.sqrt(2),
-                    Kind.FORCE_PER_LENGTH, "AISC 360-22 J2.4", w=(size, Kind.THICKNESS))
-        out.append(c.result(pre + key, clause, ru,
-                            c.available(rn, WELD, Kind.FORCE_PER_LENGTH, clause, "r_n"),
-                            Kind.FORCE_PER_LENGTH))
-    return out
+    return [gusset_weld_ductility(side.brace, size, method, pre + key, joint.library)
+            for key, size in edges]
 
 
 def _rotation_gap(joint: BeamColumnBrace) -> CheckResult:
@@ -610,18 +630,14 @@ def seismic_detailing(joint: BeamColumnBrace, frame: SeismicFrame,
     for role, side in joint.sides():
         brace, _ = placed_brace(joint, role)
         pre = f"{brace.prefix}."
-        part = [_ductility(joint, brace, frame, pre)]
+        part = [brace_ductility(brace, frame.system, pre, joint.library)]
         if brace.section.kind is BraceKind.W:
             part.append(_web_ductility(joint, brace, frame, pre))
         if scbf:
             cap = capacity(brace, frame.system, joint.library)
             if cap.KL:
-                clause = f"{SPEC} F2.5b(a)"
-                c = Calc(method)
-                s = c.step("L_c/r", "K L/r", cap.slenderness, clause=clause,
-                           KL=(cap.KL, Kind.LENGTH), r=(cap.r, Kind.LENGTH))
-                part.append(c.result(pre + "slenderness", clause, s, SLENDERNESS, D))
-            part += _net_section(joint, brace, method, pre)
+                part.append(slenderness(cap, SLENDERNESS, "200", f"{SPEC} F2.5b(a)", pre))
+            part += net_section(brace, method, pre, joint.library)
             part.append(_brace_end(joint, role, frame, pre))
             part += _gusset_welds(joint, side, method, pre)
         out += titled(brace, part)

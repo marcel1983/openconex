@@ -197,9 +197,18 @@ BRACING_CHEVRON_EXAMPLES = {f"bracing.{k}" for k in (
 _CHEVRON_EXAMPLES = ("AISC DG29 (2014), ejemplo 5.9; AISC Seismic Design Manual 3.ª ed., "
                      "ejemplos 5.3.4 y 5.3.7; Sabelli y Saxey (2021)")
 
+# Seismic design of the chevron joints and of their beam.
+BRACING_CHEVRON_SEISMIC = {f"bracing.{k}" for k in (
+    "beam_unbalanced_force", "beam_flange_ductility", "beam_web_ductility",
+    "beam_brace_spacing", "beam_bracing_strength", "beam_bracing_stiffness")}
+BRACING_CHEVRON_SEISMIC_EXAMPLES = {f"bracing.{k}" for k in (
+    "beam_unbalanced_force", "beam_bracing_strength", "beam_bracing_stiffness")}
+_CHEVRON_SEISMIC_EXAMPLES = "AISC Seismic Design Manual 3.ª ed., ejemplos 5.3.2 a 5.3.4"
+
 TEST_OVERRIDE = {
     **dict.fromkeys(BRACING_W, "tests/bracing/test_wbrace.py"),
     **dict.fromkeys(BRACING_CHEVRON, "tests/bracing/test_chevron.py"),
+    **dict.fromkeys(BRACING_CHEVRON_SEISMIC, "tests/bracing/test_chevron_seismic.py"),
     **dict.fromkeys(BRACING_BOLTED, "tests/bracing/test_bolted.py"),
     **dict.fromkeys(BRACING_SEISMIC, "tests/bracing/test_seismic.py"),
     "bracing.web_ductility": "tests/bracing/test_seismic_wbrace.py",
@@ -424,7 +433,7 @@ BRACING_VALIDATED = {f"bracing.{k}" for k in (
     "member_yield", "member_rupture", "bolts_gusset", "angle_block_shear",
     "gusset_block_shear", "beam_weld", "gusset_beam_edge", "beam_web_yielding",
     "beam_web_crippling", "column_web_yield_line")} | BRACING_SEISMIC_EXAMPLES | \
-    BRACING_CHEVRON_EXAMPLES | BRACING_W_EXAMPLES
+    BRACING_CHEVRON_EXAMPLES | BRACING_W_EXAMPLES | BRACING_CHEVRON_SEISMIC_EXAMPLES
 _BRACING_PARTIAL = ("la DG29 no da un valor comparable: cálculo manual o fórmulas del núcleo "
                     "ya validadas")
 
@@ -571,6 +580,7 @@ def main() -> int:
             else HSS_REFERENCE if hss
             else _SEISMIC_EXAMPLES if check_id in BRACING_SEISMIC_EXAMPLES
             else _CHEVRON_EXAMPLES if check_id in BRACING_CHEVRON
+            else _CHEVRON_SEISMIC_EXAMPLES if check_id in BRACING_CHEVRON_SEISMIC_EXAMPLES
             else _W_EXAMPLES if check_id in BRACING_W
             else REFERENCE.get(family, "—"),
             "test": BUTT_TEST if check_id.startswith("splice.butt_") else STIFFENER_TEST

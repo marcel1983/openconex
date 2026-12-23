@@ -957,6 +957,26 @@ Los resultados llevan el id `bracing.<cartela>.<lado>.<clave>` en cada arriostre
 | `bracing.stiffener_width`, `bracing.stiffener_thickness`, `bracing.stiffener_weld_min_size`, `bracing.stiffener_weld_min_length` | Proporciones y filetes mínimos de los atiezadores | §J10.8, Tabla B4.1a, §J2.2b |
 | `bracing.clearance_braces`, `bracing.angles_on_gusset` | Los dos arriostres no chocan y los ángulos caben en el borde de la cartela | geometría |
 
+### Arriostres en chevron: diseño sísmico (`connections/bracing/chevron_seismic.py`)
+
+OCBF (AISC 341-22 §F1) y SCBF (§F2), con `ChevronFrame`. `check_seismic_chevron` recibe las fuerzas de la combinación sísmica y se corre dos veces, con `post` falso y verdadero; `seismic_chevron_detailing` reúne los requisitos que no dependen de las cargas. Las resistencias esperadas y las verificaciones del arriostre son las de la [unión viga-columna](#arriostres-diseño-sísmico-connectionsbracingseismicpy). La longitud de los arriostres es obligatoria: sin ella, la fuerza que queda después del pandeo saldría alta, y eso va contra la seguridad de la viga.
+
+- **Sentido del sismo.** En cada cartela un arriostre tira y el otro empuja, aunque la gravedad comprima los dos. El sentido es el de la fuerza horizontal de la cartela en la combinación; `signs` lo reemplaza.
+- **SCBF** (§F2.3, §F2.6c). Análisis (a): tracción y compresión esperadas. Análisis (b), `post`: el comprimido conserva 0,3 de su resistencia y la fuerza vertical desbalanceada flexiona la viga.
+- **`limited_beam`** (§F2.3, Excepción (d)): para la flexión y la fuerza axial de la viga, la tracción no pasa de la compresión esperada. La viga fluye junto a la cartela, que es zona protegida en un largo igual a su peralte (§F2.5c(c)). La unión y el corte que ella deja en la viga conservan la tracción completa.
+- **OCBF.** La unión usa las fuerzas con sobrerresistencia, limitadas a las esperadas (§F1.6a). La viga se verifica además con `post` (§F1.4a): la tracción con sobrerresistencia y la compresión limitada a 0,3 P_n/α_s. El divisor α_s en ASD es una interpretación del programa.
+- **Cargas de la viga.** `beam_shear` y `beam_moment` se dan sin contar con el apoyo de los arriostres (§F1.4a(a)). Si se da la fuerza axial de la viga, el cambio de la fuerza horizontal de los arriostres se reparte por mitades a los dos lados del nudo (interpretación del programa).
+
+| `id` | Verificación | Norma |
+|---|---|---|
+| `bracing.beam_unbalanced_force` | Traza de las fuerzas de los arriostres para el diseño de la viga (informativa) | AISC 341-22 §F1.4a, §F2.3 |
+| `bracing.beam_flange_ductility` | SCBF: b_f/(2 t_f) de la viga ≤ 0,30 √(E/(R_y F_y)) | AISC 341-22 §F2.5a, Tabla D1.1b |
+| `bracing.beam_web_ductility` | SCBF: h/t_w de la viga con C_a = α_s P_r/(R_y F_y A_g): 2,45 (1 − 1,04 C_a) √(E/(R_y F_y)) si C_a ≤ 0,113, y máx(2,26 (1 − 0,38 C_a), 1,56) √(E/(R_y F_y)) si es mayor | AISC 341-22 §F2.5a, Tabla D1.1b, caso 13 |
+| `bracing.beam_brace_spacing` | SCBF: longitud sin arriostrar L_b ≤ 0,17 r_y E/(R_y F_y) | AISC 341-22 §F2.4b(b), Ec. D1-2 |
+| `bracing.beam_bracing_strength`, `bracing.beam_bracing_stiffness` | Arriostramiento lateral de cada ala en el nudo: P_br = 0,02 M_r/h_o y β_br = (1/φ) 10 M_r/(L_br h_o), con M_r = R_y F_y Z/α_s. Sin los datos del arriostramiento (`bracing`) solo se informa lo que se necesita. En OCBF, ese M_r queda del lado seguro | AISC 341-22 §F1.4a(b), §F2.4b, §D1.2a; AISC 360-22 Apéndice 6.3.1b |
+
+Las demás tienen el mismo id que en la unión viga-columna. `bracing.slenderness` es L_c/r ≤ 200 en SCBF y ≤ 4 √(E/F_y) en OCBF (§F1.5b), también en la X de dos pisos. `bracing.hinge_clearance` usa 6 t_g, medidos perpendicularmente a la viga desde la línea donde la cartela está sujeta hasta la esquina más próxima del arriostre (`horizontal`), o 2 t_g sobre su eje (`linear`). `bracing.beam_weld_ductility` no usa la excepción de §F2.6c.4, que admite filetes más pequeños. No se verifican la torsión que el pandeo del arriostre lleva a la viga, los pórticos de varios niveles entre pisos ni la distribución de los arriostres en el edificio (§F2.4a).
+
 ## Placa embebida en concreto (`connections/embedded_plate/`)
 
 Viga de acero que llega a un muro o una columna de concreto: una placa simple, convencional o extendida, soldada a una placa que quedó al ras del concreto y anclada con pernos de cabeza. Solo en el motor (`EmbeddedConnection`, `check_embedded_plate`, `check_embedded_envelope`, `embedded_detailing`; `check_anchorage` recibe las fuerzas en cualquier pieza soldada a la placa). La placa simple usa las verificaciones de las conexiones de corte, con la placa embebida como apoyo.
