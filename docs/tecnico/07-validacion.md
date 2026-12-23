@@ -264,6 +264,18 @@ Además, el equilibrio de la cartela por el otro lado, los diagramas de la viga 
 
 Diferencias con los ejemplos: el Manual sísmico y la DG29 verifican el alma con toda la longitud de la cartela y N + 4M/L; el programa usa la mitad de la longitud con N/2 + 2M/L, como la Parte 13 del Manual 16.ª ed. La soldadura del Manual sísmico (3,45 y 6,33/16 in) sale hasta 8 % distinta por el factor direccional del ángulo de la carga. La Guía suma al ancho de Whitmore la parte que cae en el alma de la viga y el programa no.
 
+### Diseño sísmico de los chevron
+
+`tests/bracing/test_chevron_seismic.py`, Seismic Design Manual 3.ª ed., nudo de los ejemplos 5.3.2 a 5.3.7 (X de dos pisos, W21×147, SCBF), en kip e in:
+
+| Qué se compara | Valor | Tolerancia |
+|---|---|---|
+| Fuerzas de los análisis (a) y (b) | tracción 312 y 560; compresión 228 y 449; después del pandeo 68,4 y 135 | 1 % |
+| Arriostramiento lateral de la viga con L_br = 150 in | P_br 19,5; β_br 86,8 kip/in | 0,5 % |
+| Distancia libre del arriostre superior a la línea de sujeción | 2,0 in | 0,07 in |
+
+El Manual usa F_y = 46 ksi en los HSS redondos; la prueba lo toma así. La longitud de los arriostres, 144 in, es la que da las dos compresiones del Manual, así que esos dos valores comprueban una sola longitud, no dos resultados independientes. No se encontró un ejemplo publicado de chevron OCBF ni de la Excepción (d) de §F2.3: se verifican con cálculos a mano.
+
 ## Placa embebida en concreto (F10c)
 
 `tests/kernel/test_studs.py` y `tests/embedded_plate/`, solo datos numéricos, en kip e in. Las dos guías usan las ecuaciones del Capítulo 17 (entonces Apéndice D); de ACI 349.2R se comparan resistencias nominales porque sus φ son otros.
