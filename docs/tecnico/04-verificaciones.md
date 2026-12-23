@@ -977,6 +977,15 @@ Viga de acero que llega a un muro o una columna de concreto: una placa simple, c
 
 **Fuerzas de otro análisis.** `check_stud_forces` recibe la tracción y el corte de cada perno, por ejemplo de un modelo de elementos finitos, y hace con ellas las mismas verificaciones de los pernos y del concreto (acero, arrancamiento, extracción, palanca trasera, refuerzo e interacción). Una tracción negativa cuenta como cero, y la torsión del grupo sale de los cortes. No verifica la placa, el aplastamiento ni el muro o la columna. Con las fuerzas del reparto propio da las mismas relaciones que `check_anchorage` (`test_stud_forces_of_another_analysis`).
 
+**Sismo (§17.10, categorías C a F).** `SeismicDemand` lleva la combinación con el sismo a nivel de resistencia (`strength`) y la parte del sismo (`quake`); las fuerzas que recibe `check_embedded_plate` son entonces las de §17.10.5.3(b), (c) o (d) y §17.10.6.3.
+
+- *Umbral del 20 %* (§17.10.5.1, §17.10.6.1): `seismic_scope` lo revisa por separado en tracción y en corte. La tracción no es lineal con la carga; su parte sísmica es la mayor entre lo que el sismo agrega y lo que da solo (interpretación del programa). Donde no se pasa del umbral, los pernos se verifican con `strength` y sin reducción.
+- *Concreto en tracción* por 0,75 (§17.10.5.4): arrancamiento, extracción y desprendimiento lateral. El acero, el refuerzo de anclaje (§17.10.5.5), el corte y la palanca trasera no se reducen.
+- *Perno dúctil* (`ductile`, §17.10.5.3(a)): la tracción es la de `strength`; se pide que el perno más cargado llegue a 1,2 N_sa antes que el concreto a su resistencia nominal y 8 d_a de longitud de estirado entre la placa y la cabeza. El vástago debe poder estirarse: el programa no comprueba que esté sin adherencia. El corte no tiene esta opción.
+- *Fluencia de la placa simple* (`tab_mechanism`, §17.10.5.3(b) y §17.10.6.3(a)): cuántas veces la combinación puede entregar la placa antes de fluir con 1,1 R_y F_y en flexión, corte o tracción. Cada mecanismo solo ya es un límite superior. La placa se verifica con `strength`.
+
+La norma no aplica en zonas de articulación plástica (§17.10.2); el programa no lo comprueba.
+
 Las verificaciones de cada perno y del grupo en tracción, la palanca y la interacción llevan los id de [Anclajes](#anclajes-kernelanchorspy-aci-318-19-cap-17-solo-lrfd).
 
 | `id` | Verificación | Norma |
@@ -993,6 +1002,7 @@ Las verificaciones de cada perno y del grupo en tracción, la palanca y la inter
 | `embedded_plate.stud_back_cover` | Los pernos y su recubrimiento caben en el espesor | ACI 318-19 §20.5.1.3 |
 | `embedded_plate.stud_side_cover` | Recubrimiento de la cabeza al borde, con la tolerancia | ACI 318-19 Tabla 17.9.2(a), §20.5.1.3 |
 | `embedded_plate.tab_on_plate` | La placa simple, su soldadura y la tolerancia caben en la altura de la placa | geometría |
+| `embedded_plate.stretch_length` | Pernos dúctiles: 8 d_a entre la placa y la cabeza | ACI 318-19 §17.10.5.3(a)(iii) |
 | `embedded_plate.reinforcement_distance` | Refuerzo de anclaje a 0,5 h_ef o menos del perno | ACI 318-19 §R17.5.2.1.1 |
 
 ## Paredes de HSS (`kernel/hss.py`, `kernel/yield_line.py`, AISC 360-22 Cap. K)
@@ -1029,6 +1039,7 @@ Fuerzas concentradas sobre una pared de HSS rectangular. Q_f según §K1.3 (Ec. 
 | `anchor.reinforcement_development` | Desarrollo del gancho sobre el plano de falla | §25.4.3.1 | con refuerzo LRFD |
 | `anchor.reinforcement_straight_development` | Desarrollo recto bajo el plano de falla, con reducción por exceso de área | §25.4.2.4, §25.4.10 | con refuerzo LRFD |
 | `anchor.reinforcement_embedment` | Empotramiento requerido para el refuerzo | §17.5.2.1 | con refuerzo LRFD |
+| `anchor.ductile_steel` | El acero (1,2 N_sa) llega antes que el concreto: N_ua,g/N_cbg, N_ua,i/N_pn y N_ua/N_sb ≤ N_ua,i/(1,2 N_sa) | §17.10.5.3(a) | placa embebida con sismo |
 | `anchor.shear_reinforcement` | Refuerzo de anclaje en corte: horquillas paralelas al corte | §17.5.2.1.2 | placa embebida |
 | `anchor.shear_reinforcement_development` | Desarrollo recto de las horquillas más allá de la rotura | §17.5.2.1.2, §25.4.2.4 | placa embebida |
 | `concrete.bearing` | Aplastamiento en el concreto (título reservado; la placa base usa `base_plate.bearing`) | AISC 360-22 §J8 | — |

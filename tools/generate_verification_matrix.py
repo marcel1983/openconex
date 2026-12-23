@@ -91,7 +91,7 @@ REFERENCE = {
     "columna_sobre_viga": ("sin ejemplo publicado: §J10, pernos, palanca y soldaduras con "
                            "cálculo manual"),
     "arriostres": "AISC DG29 (2014), ejemplos 5.1 a 5.7",
-    "placa_embebida": "ACI 349.2R-07, ejemplos B1(b) y B2(a); ACI 355.3R-11, ejemplo 10; "
+    "placa_embebida": "ACI 349.2R-07, ejemplos B1(b) y B2(a); ACI 355.3R-11, ejemplos 10 y 12; "
                       "ensayos de Smithaniuk (2022)",
     "hss": "AISC DG24 2.ª ed., ejemplos 3.2, 3.3, 4.1 y 8.3",
     "anclajes": "ACI 318-19 Cap. 17; DG1 4.7-3 a 4.7-6 y 4.7-15",
@@ -254,7 +254,8 @@ PARTIAL: dict[str, str] = {
     **{f"embedded_plate.{k}": _EMBEDDED_PARTIAL for k in (
         "breakout_shear_side", "breakout_shear_couple", "bearing", "plate_bending",
         "plate_bearing_bending", "member_flexure", "stud_spacing", "stud_diameter",
-        "stud_back_cover", "stud_side_cover", "tab_on_plate", "reinforcement_distance")},
+        "stud_back_cover", "stud_side_cover", "tab_on_plate", "reinforcement_distance",
+        "stretch_length")},
     "anchor.shear_reinforcement": _EMBEDDED_PARTIAL,
     "anchor.shear_reinforcement_development": _EMBEDDED_PARTIAL,
     **{k: _HSS_SEAT_PARTIAL for k in (
