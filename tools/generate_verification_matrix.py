@@ -54,6 +54,7 @@ FAMILY = {
     "Rigidización de la columna": "rigidizacion_columna",
     "Empalmes": "empalmes",
     "Apoyo de armadura": "apoyo_armadura",
+    "Nudos de armadura HSS": "nudos_hss",
     "Columna sobre viga": "columna_sobre_viga",
     "Arriostres": "arriostres",
     "Paredes de HSS": "hss",
@@ -98,6 +99,7 @@ REFERENCE = {
     "soldaduras": "AISC 360-22 §J2; Manual Tablas 8-3 a 8-11",
     "elementos": "AISC 360-22 §J4",
     "fuerzas_concentradas": "AISC 360-22 §J10",
+    "nudos_hss": "AISC DG24 2.ª ed., ejemplos 3.4, 3.5, 9.1 a 9.5 y 10.1 a 10.4",
 }
 
 TEST = {
@@ -122,6 +124,7 @@ TEST = {
                               "tests/moment/test_end_plate_dg4.py"),
     "empalmes": "tests/splice/test_splice.py",
     "apoyo_armadura": "tests/truss/test_support.py",
+    "nudos_hss": "tests/truss/test_hss_joint.py",
     "columna_sobre_viga": "tests/column_on_beam/test_support.py",
     "arriostres": "tests/bracing/test_corner.py; tests/bracing/test_brace.py",
     "hss": "tests/kernel/test_hss_dg24.py",
@@ -425,6 +428,11 @@ _BRACING_PARTIAL = ("la DG29 no da un valor comparable: cálculo manual o fórmu
 
 _BRACING_SEISMIC_PARTIAL = "sin ejemplo publicado contrastado: cálculo manual"
 
+# HSS truss joints without a published value to compare with.
+_JOINT_PARTIAL = "la DG24 no da un valor comparable: cálculo manual"
+JOINT_PARTIAL = {f"hss_joint.{k}" for k in (
+    "chord_shear", "chord_distortion", "chord_section", "weld_min_size")}
+
 HIGH_FAMILIES = set(FAMILY.values()) - {"conexion_corte"}
 
 # The catalog uses a wildcard for the five stability-angle checks.
@@ -491,6 +499,8 @@ def status_of(check_id: str, family: str) -> str:
         return "validado"
     if family == "arriostres":
         return "validado" if check_id in BRACING_VALIDATED else "parcial"
+    if check_id in JOINT_PARTIAL:
+        return "parcial"
     if check_id in PARTIAL or family in {"empalmes", "apoyo_armadura",
                                          "columna_sobre_viga"}:
         return "parcial"
@@ -541,7 +551,8 @@ def main() -> int:
             if hss else _SPLICE_PARTIAL if family == "empalmes"
             else _BRACING_SEISMIC_PARTIAL if check_id in BRACING_SEISMIC
             else _BRACING_SEISMIC_PARTIAL if check_id in BRACING_CHEVRON
-            else _BRACING_PARTIAL if family == "arriostres" else None)
+            else _BRACING_PARTIAL if family == "arriostres"
+            else _JOINT_PARTIAL if check_id in JOINT_PARTIAL else None)
         if note:
             description = f"{description} ({note})"
         notes = NOTES.get(check_id, "")
