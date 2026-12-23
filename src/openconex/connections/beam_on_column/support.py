@@ -10,6 +10,8 @@ Configurations (see ``docs/tecnico/04-verificaciones.md``):
 * VC-4: any of them near the end of the beam (``BeamAtColumn.end_distance``).
 * VC-5: any of them with a beam sloped along its axis (``BeamOnColumn.slope``): the cap
   plate follows the beam and the vertical column is cut on a bevel.
+* VC-7 and VC-8: any of them with a beam of variable depth, tapered or haunched
+  (``BeamAtColumn.profile``, see :mod:`.variable_depth`).
 
 The beam is a rolled or built-up I-shape; ``shape`` is its section over the column.
 
@@ -55,6 +57,11 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, replace
 
+from openconex.connections.beam_on_column.variable_depth import (
+    VariableDepth,
+    elastic_section,
+    variable_depth_checks,
+)
 from openconex.connections.column_on_beam.support import (
     BasePlate,
     BearingStiffeners,
@@ -137,6 +144,8 @@ class BeamAtColumn:
     """Half width of the web with its fillets; t_w/2 + (k_des - t_f) by default."""
     Cd: float = 1.0
     """C_d of §6.3.1b."""
+    profile: VariableDepth | None = None
+    """How the depth falls next to the column; None for a prismatic beam."""
 
     @property
     def half_web(self) -> float:
@@ -213,6 +222,8 @@ class BeamOnColumn:
             raise ValueError("the bolts must lie outside the column along the beam")
         if self.column_length <= 0 or self.beam.flange_brace_spacing <= 0:
             raise ValueError("the unbraced lengths must be positive")
+        if self.beam.profile is not None:
+            self.beam.profile.bottom(self.beam.shape)
 
     @property
     def configuration(self) -> str:
@@ -777,15 +788,24 @@ def _column_section(conn: BeamOnColumn, t: ColumnTopForces, Mx: float, method: M
                     Kind.STRESS)
 
 
-def _beam_section(conn: BeamOnColumn, f: SupportForces, method: Method, combo: str
-                  ) -> list[CheckResult]:
+def _beam_section(conn: BeamOnColumn, f: SupportForces, load: _Load, face: _Face,
+                  method: Method, combo: str) -> list[CheckResult]:
     """Section of the beam over the column; its lateral-torsional buckling belongs to the
     design of the member."""
     s = conn.beam.shape
-    out = [km.flexure(s, max(abs(f.M_left), abs(f.M_right)), 0.0, method,
-                      f"{PREFIX}.beam_flexure", combo=combo),
-           km.web_shear(s, max(abs(f.V_left), abs(f.V_right)), method, f"{PREFIX}.beam_shear",
-                        combo)]
+    profile = conn.beam.profile
+    if profile is None:
+        out = [km.flexure(s, max(abs(f.M_left), abs(f.M_right)), 0.0, method,
+                          f"{PREFIX}.beam_flexure", combo=combo),
+               km.web_shear(s, max(abs(f.V_left), abs(f.V_right)), method,
+                            f"{PREFIX}.beam_shear", combo)]
+    else:
+        # aligned stiffeners take the column faces straight into the web
+        bearing = [] if conn.aligned else [
+            (load.face, face.t / conn.cos + 5 * conn.tp),
+            (load.total, 2 * face.pivot + 5 * conn.tp), (load.tension, 0.0)]
+        out = variable_depth_checks(s, profile, (f.V_left, f.V_right), (f.M_left, f.M_right),
+                                    bearing, conn.beam.end_distance, method, combo)
     if conn.bolts is not None:
         m = s.material
         c = Calc(method, combo)
@@ -796,7 +816,8 @@ def _beam_section(conn: BeamOnColumn, f: SupportForces, method: Method, combo: s
                      clause)
         yt = c.step("Y_t", r"1.0\ (F_y/F_u \le 0.8),\ 1.1", 1.0 if m.Fy / m.Fu <= 0.8 else 1.1,
                     clause=clause)
-        sx = km.w_section(s).Sx
+        sx = (km.w_section(s).Sx if profile is None
+              else elastic_section(s, profile.haunch).S_bottom)
         mn = c.step("M_n", r"\frac{F_u A_{fn}}{A_{fg}} S_x", m.Fu * afn / afg * sx, Kind.MOMENT,
                     clause, S_x=(sx, Kind.SECTION_MODULUS))
         out.append(c.result(f"{PREFIX}.beam_flange_rupture", clause,
@@ -847,7 +868,7 @@ def check_beam_on_column(conn: BeamOnColumn, forces: SupportForces, method: Meth
     if not conn.full_stiffeners:
         out.append(_web_bending(conn, Mx, face, method, combo))
     out.append(_column_section(conn, t, Mx, method, combo))
-    return out + _beam_section(conn, forces, method, combo)
+    return out + _beam_section(conn, forces, load, face, method, combo)
 
 
 def detailing_checks(conn: BeamOnColumn) -> list[CheckResult]:
@@ -876,6 +897,15 @@ def detailing_checks(conn: BeamOnColumn) -> list[CheckResult]:
         r = welds.fillet_size_checks(conn.weld.size, 1.0,
                                      min(conn.column.face_thickness, other))[0]
         out.append(_tag(r, "column_weld_min_size"))
+    profile = conn.beam.profile
+    if profile is not None:
+        c = Calc(Method.LRFD)
+        need = c.step(r"L_{flat}", r"\text{plate, or column without a plate}",
+                      plate.length if plate is not None else conn.footprint.length, Kind.LENGTH,
+                      "geometry")
+        out.append(c.result(f"{PREFIX}.flat_length", "geometry", need, profile.flat, Kind.LENGTH))
+        r = welds.fillet_size_checks(profile.web_weld, 1.0, min(s.tw, s.tf))[0]
+        out.append(_tag(r, "web_weld_min_size"))
     st = conn.stiffeners
     if st is not None:
         b, t = (min(plate.width, s.bf), plate.thickness) if plate is not None else (

@@ -748,7 +748,7 @@ Fuera de un límite de aplicación las resistencias no valen y el nudo no cumple
 
 ## Viga sobre columna (`connections/beam_on_column/support.py`)
 
-Viga W o armada, continua sobre una columna W o HSS (rectangular, cuadrada o redonda). Solo en el motor (`BeamOnColumn`, `check_beam_on_column`, `check_beam_on_column_envelope`, `detailing_checks`); se usa desde OpenFEMConex. Configuraciones: VC-1 placa superior empernada con cuatro pernos, VC-2 con rigidizadores, VC-3 soldada (con o sin placa) y VC-4 cerca del extremo de la viga. VC-5 es cualquiera de ellas con la viga inclinada (`slope`, hasta 15°).
+Viga W o armada, continua sobre una columna W o HSS (rectangular, cuadrada o redonda). Solo en el motor (`BeamOnColumn`, `check_beam_on_column`, `check_beam_on_column_envelope`, `detailing_checks`); se usa desde OpenFEMConex. Configuraciones: VC-1 placa superior empernada con cuatro pernos, VC-2 con rigidizadores, VC-3 soldada (con o sin placa) y VC-4 cerca del extremo de la viga. VC-5 es cualquiera de ellas con la viga inclinada (`slope`, hasta 15°); VC-7 y VC-8, con la viga de peralte variable o acartelada (`BeamAtColumn.profile`).
 
 `SupportForces` lleva el corte que cada lado de la viga baja a la columna, el momento de la viga a cada lado (positivo tracciona el ala inferior), la carga sobre el ala superior en la columna y las fuerzas horizontales. `column_forces` saca por equilibrio la compresión y los momentos en la cabeza de la columna.
 
@@ -812,7 +812,30 @@ Viga W o armada, continua sobre una columna W o HSS (rectangular, cuadrada o red
 - El filete de la columna tiene la garganta de una unión en T oblicua, con ángulo agudo ψ = 90° − |θ|: w sen(ψ/2) en una HSS y el promedio de los dos lados, w [cos(ψ/2) + sen(ψ/2)]/2, en una W (AWS D1.1). Se aplica a todo el contorno, también a las caras paralelas a la viga.
 - Los rigidizadores se suponen perpendiculares a las alas. La torsión en la columna por la fuerza lateral del ala superior, F d sen θ, no se suma.
 
-**Fuera del alcance.** Más de una fila de pernos por lado, viga con pendiente mayor de 15°, quiebres del ala inferior en vigas variables o acarteladas, almas armadas no compactas (§F4, §F5), sismo y bloque en el proyecto `.ocnx`.
+**Viga de peralte variable y acartelada (VC-7, VC-8; `variable_depth.py`).** `BeamAtColumn.shape` es la sección sobre la columna, la más alta, y `VariableDepth` dice cómo baja el peralte a cada lado: el ala inferior es paralela a la placa en el largo `flat` y luego sube con su ángulo (`left`, `right`), o hasta el final de la cartela (`Haunch`, con la viga original y el largo de cada lado). El ala superior también puede bajar (`top_left`, `top_right`). Las verificaciones del apoyo usan el peralte y las chapas de esa sección. Además:
+
+| Identificador | Qué verifica | Referencia |
+|---|---|---|
+| `beam_on_column.beam_flexure` | Momento elástico de la sección con sus chapas (tres alas si hay cartela): fluencia, pandeo local del ala comprimida y alma esbelta (R_pg). Sin momento plástico y sin pandeo lateral, que es del miembro | §F4, §F5 |
+| `beam_on_column.beam_shear` | Paños del alma con el mayor de V y V_w = V + M (tan α_b + tan α_t)/h_o: con el ala inclinada, el momento del apoyo descarga el alma y el contrario la carga | §G2.1; equilibrio |
+| `beam_on_column.kink_bending` | Quiebre del ala inferior: la componente R = (abs(M)/h_o) sen α separa el ala comprimida del alma | §J10.1; equilibrio |
+| `beam_on_column.kink_yielding` | R sobre el alma, en los dos sentidos | §J10.2 |
+| `beam_on_column.kink_crippling` | R que empuja el alma, con el ala inferior traccionada | §J10.3 |
+| `beam_on_column.kink_stiffener` | Par de rigidizadores en el quiebre, que toma R en lugar del alma | §J10.8, §J4.1 |
+| `beam_on_column.kink_stiffener_weld` | Su soldadura al ala y al alma | §J2.4 |
+| `beam_on_column.ridge_bending` | Quiebre del ala superior sobre la columna: flexión local del ala, con la suma de los dos lados | §J10.1 |
+| `beam_on_column.ridge_yielding` | El mismo quiebre: fluencia local del alma | §J10.2 |
+| `beam_on_column.ridge_crippling` | El mismo quiebre: aplastamiento local del alma | §J10.3 |
+| `beam_on_column.haunch_end_bending` | Extremo de la cartela: flexión local del ala de la viga original | §J10.1 |
+| `beam_on_column.haunch_end_yielding` | Extremo de la cartela: fluencia local del alma de la viga original, con l_b = espesor del ala de la cartela | §J10.2 |
+| `beam_on_column.haunch_end_crippling` | Extremo de la cartela: aplastamiento local del alma de la viga original | §J10.3 |
+| `beam_on_column.web_flange_weld` | Filete del alma a las alas (y de la cartela a la viga): flujo de corte V_w/h_o con las fuerzas locales de la columna, los pernos y los quiebres repartidas en l_b + 5k | §J2.4; Manual Parte 8 |
+| `beam_on_column.web_weld_min_size` | Tamaño mínimo de ese filete | §J2.2b, Tabla J2.4 |
+| `beam_on_column.flat_length` | El ala plana cubre la placa, o la columna si no hay placa | geometría |
+
+La fuerza del ala, abs(M)/h_o, es una cota superior: no descuenta lo que toma el alma, y en los quiebres usa el momento de la columna. En el extremo de la cartela, M + V L no cuenta la carga de la viga en ese tramo. La soldadura a tope del ala de la cartela al ala de la viga, los rigidizadores en ese extremo y la viga fuera de la junta se diseñan aparte. Los rigidizadores sobre la columna deben seguir hasta el ala superior a través del ala intermedia de una viga acartelada.
+
+**Fuera del alcance.** Más de una fila de pernos por lado, viga con pendiente mayor de 15°, alas inclinadas más de 30° con el eje de la viga, viga variable que no sea más alta sobre la columna, pandeo lateral de la viga variable, almas armadas no compactas en una viga de peralte constante, sismo y bloque en el proyecto `.ocnx`.
 
 ## Nudos de armadura con cartela (`connections/truss/gusset_joint.py`)
 
