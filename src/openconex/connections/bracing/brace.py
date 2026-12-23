@@ -3,9 +3,9 @@
 """End of a diagonal brace and its gusset plate (AISC 360-22, Manual 16th ed.).
 
 What does not depend on where the gusset is welded: the brace section, the joint of the
-brace to the gusset (slotted and welded HSS, bolted angles, or HSS with a plate welded in
-its slot and bolted to the gusset), the gusset around the joint and its outline. The
-connections of the package add the interfaces.
+brace to the gusset (slotted and welded HSS, bolted angles, HSS with a plate welded in
+its slot and bolted to the gusset, or a W shape, see :mod:`.wbrace`), the gusset around the
+joint and its outline. The connections of the package add the interfaces.
 
 Gusset coordinates. Each gusset is drawn in its own plane: ``u`` runs along the beam (or
 the base plate) away from the column, from the column-side edge of the gusset, and ``w``
@@ -39,6 +39,7 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
@@ -61,9 +62,13 @@ from openconex.kernel.design import (
 )
 from openconex.units import Kind, to_internal
 
+if TYPE_CHECKING:
+    from openconex.connections.bracing.wbrace import WEnd
+
 __all__ = [
     "Brace", "BraceBolts", "BraceKind", "BraceSection", "Frame", "Gusset", "Joint",
-    "LapPlate", "Reinforcement", "ReinforcementLayout", "axis_length", "brace_outline",
+    "LapPlate", "Reinforcement", "ReinforcementLayout", "axis_length", "bolt_strength",
+    "brace_outline",
     "check_brace_end",
     "end_corners", "fillet_line", "frame_of", "gusset_polygon", "interface_yield", "joint_of",
     "net_area", "reinforcement_checks", "reinforcement_layout", "section_of",
@@ -91,6 +96,9 @@ class BraceKind(StrEnum):
     """Single angle bolted to one side of the gusset by its long leg."""
     DOUBLE_ANGLE = "double_angle"
     """Two angles back to back, the gusset between them, bolted."""
+    W = "w"
+    """W shape with its web in the plane of the gusset, joined by tees or angles
+    (:class:`.wbrace.WEnd`)."""
 
 
 @dataclass(frozen=True)
@@ -102,24 +110,28 @@ class BraceSection:
     area: float
     """Gross area of the whole brace (both angles of a 2L)."""
     t: float
-    """Wall (HSS, design thickness) or leg thickness."""
+    """Wall (HSS, design thickness), leg or flange (W) thickness."""
     height: float = 0.0
-    """HSS: dimension in the plane of the gusset (H, or D for round)."""
+    """HSS: dimension in the plane of the gusset (H, or D for round); W: depth."""
     width: float = 0.0
     """HSS: dimension perpendicular to the gusset (B, or D for round); angle: the
-    outstanding (short) leg."""
+    outstanding (short) leg; W: flange width."""
     round: bool = False
     leg: float = 0.0
     """Angle: connected (long) leg."""
     xbar: float = 0.0
     """Angle: distance from the back of the connected leg to the centroid."""
     r: float = 0.0
-    """Least radius of gyration: HSS, min(r_x, r_y); one angle, r_z."""
+    """Least radius of gyration: HSS and W, min(r_x, r_y); one angle, r_z."""
     i_long: float = 0.0
     """Angle: moment of inertia of one angle about the centroidal axis parallel to the
     connected (long) leg."""
     i_short: float = 0.0
     """Angle: the same about the axis parallel to the outstanding (short) leg."""
+    tw: float = 0.0
+    """W: web thickness."""
+    kdes: float = 0.0
+    """W: from the outer face of the flange to the toe of the fillet, for design."""
 
     def radius(self, gap: float = 0.0) -> float:
         """Least radius of gyration of the brace; a 2L with its angles ``gap`` apart
@@ -144,6 +156,11 @@ def section_of(label: str, kind: BraceKind | str) -> BraceSection:
         if p.get("OD"):
             return BraceSection(s.label, kind, p["A"], t, p["OD"], p["OD"], round=True, r=r)
         return BraceSection(s.label, kind, p["A"], t, p["Ht"], p["B"], r=r)
+    if kind is BraceKind.W:
+        if s.type != "W":
+            raise ValueError(f"{label} is not a W shape")
+        return BraceSection(s.label, kind, p["A"], p["tf"], p["d"], p["bf"],
+                            r=min(p["rx"], p["ry"]), tw=p["tw"], kdes=p["kdes"])
     if s.type != "L":
         raise ValueError(f"{label} is not an angle")
     long_leg = max(p["d"], p["b"])
@@ -279,9 +296,19 @@ class Brace:
     """Plates on the net section of the brace (AISC 341-22 §F2.5b(c))."""
     lap: LapPlate | None = None
     """HSS: plate in the slot, bolted to the gusset; ``tip`` is the end of the plate."""
+    w_end: WEnd | None = None
+    """W: the parts that join it to the gusset; ``tip`` is the end of those parts."""
 
     def __post_init__(self) -> None:
-        if self.section.kind is not BraceKind.HSS:
+        if (self.section.kind is BraceKind.W) != (self.w_end is not None):
+            raise ValueError("a W-shape brace, and only it, needs the parts that join it to "
+                             "the gusset")
+        if self.section.kind is BraceKind.W:
+            if self.lap is not None or self.bolts is not None:
+                raise ValueError("the bolts of a W-shape brace are given with its parts")
+            if self.reinforcement is not None:
+                raise ValueError("the reinforcement of W-shape braces is not available")
+        elif self.section.kind is not BraceKind.HSS:
             if self.lap is not None:
                 raise ValueError("only an HSS brace has a plate in its slot")
             if self.bolts is None:
@@ -326,7 +353,9 @@ class Brace:
 
     @property
     def section_end(self) -> float:
-        """From the work point to the end of the tube or of the angles."""
+        """From the work point to the end of the tube, of the angles or of the W."""
+        if self.w_end is not None:
+            return joint_of(self).s_start + self.w_end.free
         if self.lap is None:
             return self.tip
         return joint_of(self).s_start + self.lap.free
@@ -334,6 +363,10 @@ class Brace:
     @property
     def reduced_section(self) -> float:
         """Reduced section, from the work point: end of the slot or farthest bolt."""
+        if self.w_end is not None:
+            from openconex.connections.bracing import wbrace
+
+            return wbrace.reduced_section(self)
         if self.section.kind is BraceKind.HSS:
             return self.section_end + self.weld_length
         return joint_of(self).s_start
@@ -479,10 +512,17 @@ class Joint:
     """Width of the joint at its start (across the brace)."""
     half_width: float
     """Half width of the region of the gusset covered by the joint."""
+    strips: tuple[tuple[float, float], ...] = ()
+    """Parts of the Whitmore section, across the brace, of a joint made of several groups of
+    bolts; empty: one that spreads from ``width0``."""
 
 
 def joint_of(brace: Brace) -> Joint:
     sec = brace.section
+    if brace.w_end is not None:
+        from openconex.connections.bracing import wbrace
+
+        return wbrace.w_joint(brace)
     if brace.slotted:
         return Joint(brace.tip + brace.weld_length, brace.tip, sec.height, sec.height / 2)
     b = brace.bolt_group
@@ -494,7 +534,7 @@ def joint_of(brace: Brace) -> Joint:
 def _half_widths(brace: Brace) -> tuple[float, float]:
     """The section across the plane of the gusset, on each side of the axis."""
     sec = brace.section
-    if sec.kind is BraceKind.HSS:
+    if sec.kind in (BraceKind.HSS, BraceKind.W):
         return sec.height / 2, sec.height / 2
     return sec.leg - brace.axis_heel, brace.axis_heel
 
@@ -505,6 +545,11 @@ def end_corners(brace: Brace, ec: float) -> list[Point]:
     out = [f.at(brace.section_end, up), f.at(brace.section_end, -down)]
     if brace.lap is not None:
         half = brace.lap.width / 2
+        out += [f.at(brace.tip, half), f.at(brace.tip, -half)]
+    if brace.w_end is not None:
+        from openconex.connections.bracing import wbrace
+
+        half = wbrace.part_half_width(brace)
         out += [f.at(brace.tip, half), f.at(brace.tip, -half)]
     return out
 
@@ -529,15 +574,21 @@ def whitmore(brace: Brace, ec: float) -> tuple[float, float, float, float]:
     poly = gusset_polygon(brace, ec)
     j = joint_of(brace)
     lw = j.width0 + 2 * (j.s_start - j.s_end) * TAN30
+    if j.strips:
+        lw = sum(hi - lo for lo, hi in j.strips)
+    reach = j.strips[-1][1] if j.strips else lw / 2
     c = f.at(j.s_end)
     if not _inside(poly, c):
         # the brace reaches the plate or the column: flagged by the detail checks
         return lw, 0.0, 0.0, 0.0
-    up = min(_exit(poly, c, f.n), lw / 2)
-    down = min(_exit(poly, c, (-f.n[0], -f.n[1])), lw / 2)
+    up = min(_exit(poly, c, f.n), reach)
+    down = min(_exit(poly, c, (-f.n[0], -f.n[1])), reach)
     back = (-f.e[0], -f.e[1])
     lengths = [_exit(poly, f.at(j.s_end, t), back) for t in (0.0, up, -down)]
-    return lw, up + down, (up - down) / 2, sum(lengths) / 3
+    inside = up + down
+    if j.strips:
+        inside = sum(max(min(hi, up) - max(lo, -down), 0.0) for lo, hi in j.strips)
+    return lw, inside, (up - down) / 2, sum(lengths) / 3
 
 
 def axis_length(brace: Brace, ec: float) -> float:
@@ -646,8 +697,14 @@ def _hss_shear_lag(brace: Brace, tg: float) -> tuple[float, float]:
 
 
 def _net_brace(brace: Brace) -> tuple[float, float, float, float]:
-    """(A_n, U, x̄, l) of the brace alone at its reduced section (B4.3b, D3)."""
+    """(A_n, U, x̄, l) of the brace alone at its reduced section (B4.3b, D3). A W shape has
+    no plates that need x̄ and l: 0."""
     sec = brace.section
+    if brace.w_end is not None:
+        from openconex.connections.bracing import wbrace
+
+        n = wbrace.net_section(brace)
+        return n.An, n.U, 0.0, 0.0
     if sec.kind is BraceKind.HSS:
         an = sec.area - 2 * sec.t * (brace.slot_plate + brace.slot_gap)
         U, xbar = _hss_shear_lag(brace, brace.slot_plate)
@@ -1087,17 +1144,21 @@ def _gusset_bolt_edge(brace: Brace, ec: float) -> float:
     return _exit(poly, p, f.e) if _inside(poly, p) else 0.0
 
 
-def _bolt_group(brace: Brace, P: float, t: float, Fu: float, edge: float,
-                planes: int, method: Method, combo: str, check_id: str) -> CheckResult:
-    """Strength of the bolt group on one part: Σ min(shear, bearing, tearout) of each
-    bolt (Manual Part 7). Tearout uses the edge only in tension."""
-    b = brace.bolt_group
-    bolt = b.bolt
+def bolt_strength(b: BraceBolts, P: float, t: float, Fu: float, edge: float, planes: int,
+                  method: Method, combo: str, check_id: str, groups: int = 1,
+                  factor: float = 1.0) -> CheckResult:
+    """Strength of ``groups`` equal bolt groups on one part: Σ min(shear, bearing, tearout)
+    of each bolt (Manual Part 7). Tearout uses the edge only in tension. ``factor`` reduces
+    the shear of the bolts for fillers (§J5.2)."""
+    bolt, lines = b.bolt, groups * b.lines
     clause = f"{SPEC} §J3.7, §J3.11"
     c = Calc(method, combo)
     dh = bolt.hole_dimensions[0]
     shear = c.step("r_v", r"n_s F_{nv} A_b", planes * bolt.Fnv * bolt.area, Kind.FORCE, clause,
                    n_s=(planes, Kind.DIMENSIONLESS))
+    if factor < 1.0:
+        shear = c.step("r_v", r"k_{fill} r_v", factor * shear, Kind.FORCE, f"{SPEC} §J5.2(a)",
+                       k_fill=(factor, Kind.DIMENSIONLESS))
     bearing = c.step("r_b", "2.4 d t F_u", 2.4 * bolt.diameter * t * Fu, Kind.FORCE, clause,
                      t=(t, Kind.THICKNESS), F_u=(Fu, Kind.STRESS))
     if P > 0:
@@ -1108,12 +1169,18 @@ def _bolt_group(brace: Brace, P: float, t: float, Fu: float, edge: float,
         inner = min(shear, bearing, 1.2 * lc_in * t * Fu)
         rn = c.step("R_n", r"n_l\left[r_{edge} + (n-1) r_{inner}\right],\ "
                     r"r = \min(r_v, r_b, 1.2 l_c t F_u)",
-                    b.lines * (end + (b.rows - 1) * inner), Kind.FORCE, clause)
+                    lines * (end + (b.rows - 1) * inner), Kind.FORCE, clause)
     else:
-        rn = c.step("R_n", r"n_l\,n\,\min(r_v, r_b)", b.lines * b.rows * min(shear, bearing),
+        rn = c.step("R_n", r"n_l\,n\,\min(r_v, r_b)", lines * b.rows * min(shear, bearing),
                     Kind.FORCE, clause)
     cap = c.available(rn, BOLT, Kind.FORCE, clause)
     return c.result(check_id, clause, abs(P), cap, Kind.FORCE)
+
+
+def _bolt_group(brace: Brace, P: float, t: float, Fu: float, edge: float,
+                planes: int, method: Method, combo: str, check_id: str) -> CheckResult:
+    """:func:`bolt_strength` of the bolts of an angle brace or of the plate of an HSS."""
+    return bolt_strength(brace.bolt_group, P, t, Fu, edge, planes, method, combo, check_id)
 
 
 def check_brace_end(brace: Brace, P: float, ec: float, column_face: float | None = 0.0,
@@ -1135,7 +1202,12 @@ def check_brace_end(brace: Brace, P: float, ec: float, column_face: float | None
     g = brace.gusset
     pre = f"{brace.prefix}."
     gs = steel_grade(g.grade, library)
-    out = _member_checks(brace, P, method, combo, library, ec, steel, on_axis)
+    if brace.w_end is not None:
+        from openconex.connections.bracing import wbrace
+
+        out = wbrace.check_w_end(brace, P, ec, method, combo, library, steel)
+    else:
+        out = _member_checks(brace, P, method, combo, library, ec, steel, on_axis)
     lw, lw_in, _, lavg = whitmore(brace, ec)
     # Whitmore in tension and compression
     clause = f"{MANUAL} Part 9 (Whitmore); {SPEC} §J4.1(a)"
@@ -1178,7 +1250,7 @@ def check_brace_end(brace: Brace, P: float, ec: float, column_face: float | None
         out.append(_rename(ke.block_shear(agv, agv, brace.section.height * g.thickness, gs.Fy,
                                           gs.Fu, max(P, 0.0), method, 1.0, combo),
                            pre + "gusset_block_shear"))
-    elif brace.bolt_group.lines >= 2:
+    elif brace.w_end is None and brace.bolt_group.lines >= 2:
         b = brace.bolt_group
         hole = b.bolt.hole_dimensions[0] + SIXTEENTH
         lgv = _gusset_bolt_edge(brace, ec) + (b.rows - 1) * b.pitch
