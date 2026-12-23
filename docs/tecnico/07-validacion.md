@@ -264,6 +264,29 @@ Además, el equilibrio de la cartela por el otro lado, los diagramas de la viga 
 
 Diferencias con los ejemplos: el Manual sísmico y la DG29 verifican el alma con toda la longitud de la cartela y N + 4M/L; el programa usa la mitad de la longitud con N/2 + 2M/L, como la Parte 13 del Manual 16.ª ed. La soldadura del Manual sísmico (3,45 y 6,33/16 in) sale hasta 8 % distinta por el factor direccional del ángulo de la carga. La Guía suma al ancho de Whitmore la parte que cae en el alma de la viga y el programa no.
 
+## Placa embebida en concreto (F10c)
+
+`tests/kernel/test_studs.py` y `tests/embedded_plate/`, solo datos numéricos, en kip e in. Las dos guías usan las ecuaciones del Capítulo 17 (entonces Apéndice D); de ACI 349.2R se comparan resistencias nominales porque sus φ son otros.
+
+| Ejemplo | Qué se compara | Tolerancia |
+|---|---|---|
+| ACI 349.2R-07, A2 y A3 (un perno) | V_sa = N_sa 12,74 y 19,96; arrancamiento a corte 15,62 y 25,19; N_cb 25,95; N_pn 29,44; N_sb 116,5 | 0,5 % |
+| ACI 349.2R-07, B1(b) y B2(a) (cuatro pernos) | N_cbg 61,7; fila de atrás con c_a1 = 23: A_Vc 1332 in², V_b 59,8, V_cbg 33,5; tracción del par con M = 70 kip-in: 15,2 contra 14,0 | 0,5 % a 1 %; tracción +9 % |
+| ACI 355.3R-11, 10 (placa de 24 × 24 con ocho pernos, V = 20, M = 360 kip-in) | φN_cbg 45,9; φV_cbg 33,2; pernos de arriba 6,02 contra 6,20; relaciones 0,58 y 0,58 contra 0,51 y 0,60; interacción 1,16 contra 1,12 | 1 % en resistencias |
+| ACI 318, Fig. R17.7.2.1.2 | c_a1' 5,33 in, A_Vc 168 in², A_Vco 128 in² | 0,2 % |
+| Ensayos de Smithaniuk (2022), Universidad de Alberta: cuatro pernos de 16 mm a 150 mm del borde, V a 65 mm de la placa | Los seis ensayos con rotura del concreto (254 a 287 kN) dan 1,51 a 1,71 veces la resistencia nominal calculada, 168 kN sin φ y con concreto no fisurado; el modo previsto, corte hacia el borde, es el observado | ensayo/cálculo entre 1,45 y 1,75 |
+
+Además, la sección fisurada en una dirección, la torsión del grupo, el área de grupos que no son rectángulos, el desarrollo de las horquillas y la flexión del muro con cálculos a mano, y el equilibrio del reparto con dos momentos y fuerza axial.
+
+Las resistencias nominales de ACI 318 son un percentil bajo (5 %), no la media, por eso los ensayos quedan por encima.
+
+Diferencias con los ejemplos:
+
+- El límite 9 λ √f'c c_a1^1,5 de V_b (Ec. 17.7.2.2.1b) es posterior a las dos guías y gobierna con h_ef ≥ 8 d_a desde 5/8 in: la resistencia baja 6 % con 5/8 in y 21 % con 7/8 in.
+- ACI 355.3R limita c_a1 a 12 in con un solo borde lateral cercano; el programa lo hace solo con los dos (§17.7.2.1.2).
+- ACI 349.2R (B2) no agrega ψ_h,V, posterior, ni descuenta la cabeza de h_ef.
+- La Fig. R17.7.2.1.2 anota ψ_ed,V = 0,98; con la Ec. 17.7.2.4.1b sale 0,89, que es lo que usa el programa.
+
 ## Columna sobre viga (F9)
 
 `local.web_sidesway_buckling` (§J10.4) se compara en `tests/kernel/test_local.py` con las Ec. J10-6 y J10-7 evaluadas a mano en kip-in para un W18×50 (ala restringida y libre, C_r a la mitad con M_r ≥ M_y, y los límites 2,3 y 1,7 en que deja de aplicar); no hay ejemplo publicado en el proyecto. La columna sobre viga (`connections/column_on_beam/support.py`) no tiene ejemplo publicado del apoyo completo: `tests/column_on_beam/test_support.py` comprueba con cálculos manuales el reparto de la tracción entre pernos (concéntrica y con M_x), el corte con torsión, la geometría de los dos T-stub de palanca, las resultantes de la presión lineal bajo una columna soldada, la soldadura sobre el contorno de una HSS cuadrada y redonda (con y sin extremo fresado), el aplastamiento del extremo fresado, el voladizo de la placa, los rigidizadores (columna con franja de alma, aplastamiento y soldadura), §J10.5 con columna arriba y abajo, la torsión de la viga y el detallado. Las verificaciones del núcleo que usa (§J10.1 a §J10.3, pernos, palanca, soldaduras y elementos) ya están validadas en sus familias. En la matriz figuran como parciales.

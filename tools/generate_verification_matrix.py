@@ -34,6 +34,7 @@ COLUMNS = ("check_id", "familia", "clausula", "formula", "referencia_publicada",
 
 FAMILY = {
     "Placa base": "placa_base",
+    "Placa embebida en concreto": "placa_embebida",
     "Doble ángulo apernado": "doble_angulo",
     "Doble ángulo con carga axial": "doble_angulo_axial",
     "Conexión sesgada de doble placa doblada": "placa_doblada",
@@ -90,6 +91,8 @@ REFERENCE = {
     "columna_sobre_viga": ("sin ejemplo publicado: §J10, pernos, palanca y soldaduras con "
                            "cálculo manual"),
     "arriostres": "AISC DG29 (2014), ejemplos 5.1 a 5.7",
+    "placa_embebida": "ACI 349.2R-07, ejemplos B1(b) y B2(a); ACI 355.3R-11, ejemplo 10; "
+                      "ensayos de Smithaniuk (2022)",
     "hss": "AISC DG24 2.ª ed., ejemplos 3.2, 3.3, 4.1 y 8.3",
     "anclajes": "ACI 318-19 Cap. 17; DG1 4.7-3 a 4.7-6 y 4.7-15",
     "pernos": "AISC 360-22 §J3; Manual Tablas 7-6 a 7-14 y 14-2",
@@ -125,7 +128,9 @@ TEST = {
     "columna_sobre_viga": "tests/column_on_beam/test_support.py",
     "arriostres": "tests/bracing/test_corner.py; tests/bracing/test_brace.py",
     "hss": "tests/kernel/test_hss_dg24.py",
-    "anclajes": "tests/kernel/test_anchors.py",
+    "anclajes": "tests/kernel/test_anchors.py; tests/kernel/test_studs.py",
+    "placa_embebida": "tests/embedded_plate/test_check.py; tests/embedded_plate/test_plate.py; "
+                      "tests/embedded_plate/test_experiments.py",
     "pernos": "tests/kernel/test_bolts.py",
     "soldaduras": "tests/kernel/test_welds.py",
     "elementos": "tests/kernel/test_elements.py",
@@ -244,7 +249,14 @@ _DG16_PARTIAL = ("los ejemplos de la DG16 no la calculan; usa las fórmulas de A
                  "validadas en tests/kernel")
 _WEB_PARTIAL = ("sin ejemplo publicado: fórmulas de AISC 360-22 contrastadas con cálculos "
                 "manuales en tests/moment/test_column_web.py")
+_EMBEDDED_PARTIAL = "sin ejemplo publicado: cálculo manual en tests/embedded_plate y test_studs.py"
 PARTIAL: dict[str, str] = {
+    **{f"embedded_plate.{k}": _EMBEDDED_PARTIAL for k in (
+        "breakout_shear_side", "breakout_shear_couple", "bearing", "plate_bending",
+        "plate_bearing_bending", "member_flexure", "stud_spacing", "stud_diameter",
+        "stud_back_cover", "stud_side_cover", "tab_on_plate", "reinforcement_distance")},
+    "anchor.shear_reinforcement": _EMBEDDED_PARTIAL,
+    "anchor.shear_reinforcement_development": _EMBEDDED_PARTIAL,
     **{k: _HSS_SEAT_PARTIAL for k in (
         "seated.hss_flat_width", "seated.hss_wall_rupture", "stiffened_seat.hss_flat_width",
         "stiffened_seat.hss_wall")},
@@ -400,7 +412,8 @@ DETAIL = (
     "min_spacing", "max_spacing", "min_edge", "max_edge", "clearance",
     "support_thickness", "beam_web_thickness", "plate_thickness", "compact",
     "seat_plate_width", "seat_plate_thickness", "seat_plate_weld_length",
-    "stiffener_thickness", "anchor_plate_edge", "anchor_column_clearance",
+    "stud_spacing", "stud_diameter", "stud_back_cover", "stud_side_cover", "tab_on_plate",
+    "reinforcement_distance", "stiffener_thickness", "anchor_plate_edge", "anchor_column_clearance",
     "anchor_lug_clearance", "anchor_rebar_clearance", "a2_over_a1",
 )
 
