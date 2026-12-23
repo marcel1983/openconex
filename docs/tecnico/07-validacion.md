@@ -276,6 +276,10 @@ Diferencias con los ejemplos: el Manual sísmico y la DG29 verifican el alma con
 
 El Manual usa F_y = 46 ksi en los HSS redondos; la prueba lo toma así. La longitud de los arriostres, 144 in, es la que da las dos compresiones del Manual, así que esos dos valores comprueban una sola longitud, no dos resultados independientes. No se encontró un ejemplo publicado de chevron OCBF ni de la Excepción (d) de §F2.3: se verifican con cálculos a mano.
 
+### Arriostres de perfil W en chevron
+
+`tests/bracing/test_chevron_wbrace.py`: el extremo del ejemplo 5.5 de la DG29 (W12×58 con dos WT5×16,5), llevado a la mitad de una viga W24×131, da las mismas nueve resistencias en kip (765, 707, 373, 378, 304, 455, 437, 350 y 306) con una tolerancia de 0,7 %. Lo demás se comprueba con cálculos a mano: ductilidad de las alas y del alma, esbeltez sobre el eje débil, fuerzas de los dos análisis, zona libre hasta el extremo de las piezas y choque de los dos arriostres. No se halló un ejemplo publicado de chevron con arriostres W.
+
 ## Placa embebida en concreto (F10d)
 
 `tests/kernel/test_studs.py` y `tests/embedded_plate/`, solo datos numéricos, en kip e in. Las dos guías usan las ecuaciones del Capítulo 17 (entonces Apéndice D); de ACI 349.2R se comparan resistencias nominales porque sus φ son otros.
