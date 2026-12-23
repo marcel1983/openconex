@@ -153,6 +153,18 @@ Calcula un proyecto con `truss_support` (armadura apernada al costado de una col
 ```bash
 openconex truss examples/truss_support_hss.ocnx --html --dxf --step
 ```
+
+## `openconex column-on-beam`: calcular una columna sobre viga
+
+```bash
+openconex column-on-beam proyecto.ocnx [opciones]
+```
+
+Calcula un proyecto con `column_on_beam` (columna W o HSS sobre una viga W o HSS rectangular) en todas sus combinaciones e imprime la verificación que gobierna de cada tipo y el detallado. Devuelve 0 si todo cumple, 1 si algo no cumple y 2 si el proyecto es de otro tipo. Opciones: `-o`/`--output`, `--lang`, `--units`, `--html`, `--docx`, `--pdf`, `--dxf` (elevación a lo largo de la viga y corte de la viga en la columna) y `--step`/`--stl`, como en `openconex moment`.
+
+```bash
+openconex column-on-beam examples/column_on_beam_bolted.ocnx --html --dxf --step
+```
 ## `openconex beams`: extremos de viga de SAP2000
 
 ```bash

@@ -171,6 +171,12 @@ def _truss(args: argparse.Namespace) -> int:
     return 2 if project is None else _write_outputs(args, project)
 
 
+def _column_on_beam(args: argparse.Namespace) -> int:
+    """Check a column on beam project and write the requested outputs."""
+    project = _load(args, "column_on_beam")
+    return 2 if project is None else _write_outputs(args, project)
+
+
 def _supports(args: argparse.Namespace) -> int:
     """List the supports, columns and governing reactions of a SAP2000 / ETABS export."""
     import math
@@ -421,6 +427,20 @@ def build_parser() -> argparse.ArgumentParser:
                        ("stl", "STL 3D model (needs openconex[3d])")):
         tru.add_argument(f"--{flag}", action="store_true", help=text)
     tru.set_defaults(func=_truss)
+
+    cob = sub.add_parser("column-on-beam",
+                         help="check a column on a W or HSS beam project (.ocnx) and write "
+                              "outputs")
+    cob.add_argument("project", help="project file (.ocnx)")
+    cob.add_argument("-o", "--output", help="output path without extension")
+    cob.add_argument("--lang", choices=["es", "en"], help="report language")
+    cob.add_argument("--units", choices=sorted(PRESETS), help="unit system of the outputs")
+    for flag, text in (("html", "HTML report"), ("docx", "Word report"),
+                       ("pdf", "PDF report (needs openconex[pdf])"), ("dxf", "DXF drawing"),
+                       ("step", "STEP 3D model (needs openconex[3d])"),
+                       ("stl", "STL 3D model (needs openconex[3d])")):
+        cob.add_argument(f"--{flag}", action="store_true", help=text)
+    cob.set_defaults(func=_column_on_beam)
 
     sup = sub.add_parser("supports",
                          help="list supports and reactions exported from SAP2000 / ETABS (.xlsx)")

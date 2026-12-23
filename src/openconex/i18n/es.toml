@@ -22,6 +22,13 @@ moment_of_inertia = "Momento de inercia"
 dimensionless = "Adimensional"
 
 [report]
+subtitle_column_on_beam = "Columna sobre viga"
+beam_forces = "Viga en la columna (N, M)"
+lower_forces = "Columna inferior"
+assumption_column_on_beam = "Las fuerzas de los casos son las del extremo de la columna en la cara superior de la placa (o del ala o del tubo si se suelda directo), en ejes de la viga: P de compresión positiva, V a lo largo de la viga, V débil a través, M en el plano de la viga, M débil alrededor del eje de la viga y T torsión. El momento (y en vigas HSS la fuerza axial) de la viga en la columna se da por caso en beam_forces, combinado con los mismos factores. La soldadura de la columna se verifica por el método elástico (k_ds = 1); con el extremo fresado la compresión pasa por contacto (§J7) y la soldadura toma solo la tracción."
+assumption_column_on_beam_w = "Viga W: los pernos toman la tracción con el eje neutro elástico a lo largo de la viga (Manual AISC Parte 7) y M débil repartido entre las columnas de pernos; efecto palanca en la placa y en el ala (Parte 9), corte, interacción, deslizamiento, aplastamiento y desgarro (§J3). El voladizo de la placa fuera del ala trabaja como ménsula (§J4.5). La viga se verifica en flexión local del ala y en fluencia, aplastamiento y pandeo lateral del alma (§J10.1 a §J10.5); con atiezadores, estos toman toda la compresión como columna con 25 t_w de alma (§J10.8, Design Guide 13). La torsión de la viga (analogía de flexión de alas, Design Guide 9) es informativa y requiere declarar las restricciones torsionales."
+assumption_column_on_beam_hss = "Viga HSS rectangular: la columna es una rama en T sobre la cara superior del tubo (Capítulo K). Plastificación de la cara, punzonamiento y carga desigual de la rama usan las ecuaciones de las Tablas K3.2 y K4.2 de AISC 360-16 (modelos de la Tabla C-K1.1 del Comentario de 360-22); las paredes laterales, §J10.2 y §J10.3. Entre β = 0,85 y 1 se interpola linealmente (CIDECT DG3). Una columna W es una rama rectangular equivalente y una redonda, una cuadrada de lado D con resistencias × π/4. Q_f con la tensión de la viga en la junta (§K1.3). La sección de la viga se verifica con su momento, su fuerza axial y la torsión."
+assumption_column_on_beam_scope = "Se verifican la unión y la viga en la junta; no se verifican la columna ni la viga como miembros completos. La columna es vertical."
 subtitle_truss = "Apoyo de armadura en columna"
 assumption_truss = "La armadura se suelda a una placa apernada a la columna. Las fuerzas de los extremos de las barras (N de tracción positiva, cortes, torsión y momentos en ejes de barra) se reducen al centroide del grupo de pernos. Los pernos toman las tracciones elásticas con el eje neutro por equilibrio (Manual AISC Parte 7, Caso II) más el momento fuera del plano repartido entre las columnas de pernos, y el corte y la torsión por el método elástico (§J3.6 a §J3.11, deslizamiento §J3.9 si corresponde). Cada placa alrededor de un perno trabaja como un mecanismo de líneas de fluencia entre atiezadores (o como T-stub de la Parte 9 sin ellos). Las barras se verifican en su extremo: soldaduras (elástico) y fluencia y rotura por tracción (§J4.1). Cargas del proyecto: P (compresión positiva) y M de la columna en la junta en los casos; las fuerzas de las barras en member_forces, combinadas con los mismos factores."
 assumption_truss_hss = "Columna HSS rectangular: la compresión de la zona de contacto y la tracción de los pernos llegan a ambas paredes laterales en el largo de apoyo más 5 t_p (§K2.3, §J10.2, §J10.3, Q_f de §K1.3). Cada atiezador lleva la tracción de un perno a una pared: soldaduras a la placa y a la pared, fluencia local (Ec. K1-1) y plastificación de la pared bajo la mitad traccionada de la soldadura (análisis racional, §J3.13). La placa de columna se suelda a las esquinas con soldaduras de bisel abocinado (Tabla J2.2) que toman V y H."
@@ -734,6 +741,13 @@ embedded_uplift_breakout = "Arrancamiento del concreto por levantamiento de la b
 embedded_uplift_pullout = "Extracción de la placa embebida por levantamiento"
 
 [input]
+configuration = "Configuración"
+eccentricity = "Excentricidad"
+column_weld = "Soldadura de la columna"
+milled = "Extremo de la columna fresado (§J1.4)"
+bearing_stiffeners = "Atiezadores de apoyo"
+column_turned = "girada 90° (d a través de la viga)"
+cap_plate = "Placa de apoyo sobre el tubo"
 column_plate = "Placa de columna"
 truss_plate = "Placa de armadura"
 truss_stiffeners = "Atiezadores (espesor; filete × largo en placa / en pared)"
@@ -900,6 +914,7 @@ doubler_plate = "Dobles placas del alma (espesor total)"
 weld_reinforcement = "Refuerzo de la soldadura CJP"
 
 [drawing]
+beam_section = "CORTE DE LA VIGA"
 truss_plate_face = "CARA DE LA PLACA DE ARMADURA"
 section = "CORTE"
 plan = "PLANTA"
