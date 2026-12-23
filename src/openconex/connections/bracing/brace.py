@@ -240,7 +240,9 @@ class Reinforcement:
     Rectangular HSS: one plate on each wall parallel to the gusset (the walls that are
     not slotted). Round HSS and pipe: one flat or square bar on each side, on the outside
     of the tube, 90° from the slot. Angles: one plate on the outer face of the outstanding
-    leg of each angle. Each plate is centred on its wall or leg, crosses the reduced
+    leg of each angle. W: one plate on the outer face of each flange, under the claw angles
+    and drilled with the flange; it starts at the end of the brace, whatever ``before`` says.
+    Each plate is centred on its wall or leg, crosses the reduced
     section (the end of the slot, or the bolt farthest from the work point) and is welded
     to the brace with a fillet along each long edge: ``before`` on the gusset side of the
     reduced section and ``beyond`` past it.
@@ -253,7 +255,8 @@ class Reinforcement:
     thickness: float
     width: float
     before: float
-    """Length of the plate (and of its welds) on the gusset side of the reduced section."""
+    """Length of the plate (and of its welds) on the gusset side of the reduced section; not
+    used in a W."""
     beyond: float
     """Length of the plate (and of its welds) past the reduced section."""
     grade: str = "ASTM A572 Gr. 50"
@@ -307,7 +310,11 @@ class Brace:
             if self.lap is not None or self.bolts is not None:
                 raise ValueError("the bolts of a W-shape brace are given with its parts")
             if self.reinforcement is not None:
-                raise ValueError("the reinforcement of W-shape braces is not available")
+                end = required(self.w_end, "w_end")
+                if end.web is None or end.flanges is None or not isinstance(
+                        end.flanges.brace, BraceBolts):
+                    raise ValueError("a W-shape brace is reinforced on its flanges, under claw "
+                                     "angles bolted to them, and with parts on its web too")
         elif self.section.kind is not BraceKind.HSS:
             if self.lap is not None:
                 raise ValueError("only an HSS brace has a plate in its slot")
@@ -730,14 +737,14 @@ class ReinforcementLayout:
     """Where the reinforcing plates of a brace sit (see :class:`Reinforcement`)."""
 
     count: int
-    """Number of plates: two on an HSS or a double angle, one on a single angle."""
+    """Number of plates: two on an HSS, a double angle or a W, one on a single angle."""
     area: float
-    """Area of all the plates across the reduced section."""
+    """Area of all the plates across the reduced section, less their holes in a W."""
     distance: float
     """From the plane of the connection (the gusset centre for an HSS, the back of the
     connected leg for angles) to the centroid of a plate, the x̄ of the plate."""
     flat: float
-    """Flat width of the wall (H − 3t) or the outstanding leg that receives a plate;
+    """Flat width of the wall (H − 3t), outstanding leg or flange that receives a plate;
     0 for a round tube, which has none."""
     wall: float
     """Thickness of the wall or leg under the plate."""
@@ -745,6 +752,8 @@ class ReinforcementLayout:
     """Length of the brace on the gusset side of the reduced section, from its end."""
     s_reduced: float
     """Reduced section along the brace axis, from the work point."""
+    before: float
+    """Length of a plate and of its welds on the gusset side of the reduced section."""
     overrun: float = 0.0
     """Length of the slot past the welds: the edge of the gusset beyond them."""
     length: float = 0.0
@@ -772,7 +781,15 @@ def reinforcement_layout(brace: Brace) -> ReinforcementLayout | None:
     sec = brace.section
     s_red = brace.reduced_section
     gap = tilt = 0.0
-    if sec.kind is BraceKind.HSS:
+    room, before = s_red - brace.section_end, r.before
+    area = r.thickness * r.width
+    if sec.kind is BraceKind.W:
+        n, before = 2, room
+        distance, flat = (sec.height + r.thickness) / 2, sec.width
+        b = required(required(brace.w_end, "w_end").flanges, "flanges").brace
+        assert isinstance(b, BraceBolts)
+        area -= 2 * (b.bolt.hole_dimensions[0] + SIXTEENTH) * r.thickness
+    elif sec.kind is BraceKind.HSS:
         n = 2
         distance = sec.width / 2 + r.thickness / 2
         flat = 0.0 if sec.round else sec.height - 3 * sec.t
@@ -787,9 +804,8 @@ def reinforcement_layout(brace: Brace) -> ReinforcementLayout | None:
         distance = sec.width / 2
         flat = sec.width
     overrun = brace.gusset.edge if brace.slotted else 0.0
-    return ReinforcementLayout(n, n * r.thickness * r.width, distance, flat, sec.t,
-                               s_red - brace.section_end, s_red, overrun,
-                               r.before + overrun + r.beyond, gap, tilt)
+    return ReinforcementLayout(n, n * area, distance, flat, sec.t, room, s_red, before, overrun,
+                               before + overrun + r.beyond, gap, tilt)
 
 
 def net_area(brace: Brace) -> tuple[float, float]:
@@ -801,6 +817,8 @@ def net_area(brace: Brace) -> tuple[float, float]:
     if lay is None:
         return an, U * an
     total = an + lay.area
+    if brace.w_end is not None:
+        return total, U * total  # flanges and web connected: U does not depend on x̄
     xr = (an * _plane_xbar(brace) + lay.area * lay.distance) / total
     Ur = max(1 - xr / lj, 0.0) if lj > 0 else 0.0
     return total, Ur * total
@@ -852,8 +870,8 @@ def reinforcement_checks(brace: Brace, P: float, method: Method, combo: str, lib
     an = _net_brace(brace)[0]
     out: list[CheckResult] = []
     FEXX = ELECTRODES[brace.electrode].FEXX
-    a1 = r.thickness * r.width
-    for side, length in (("near", r.before), ("far", r.beyond)):
+    a1 = lay.area / lay.count
+    for side, length in (("near", lay.before), ("far", r.beyond)):
         clause = f"{SPEC} §J2.4; {REINFORCEMENT_CLAUSE}"
         c = Calc(method, combo)
         if force is None:
@@ -887,7 +905,7 @@ def reinforcement_checks(brace: Brace, P: float, method: Method, combo: str, lib
                            pre + f"reinforcement_base_metal_{side}",
                            f"{SPEC} §J4.2(b); {REINFORCEMENT_CLAUSE}"))
     out.extend(_rename(x, pre + "reinforcement_weld_" + x.id.split(".")[-1])
-               for x in kw.fillet_size_checks(r.weld, min(r.before, r.beyond),
+               for x in kw.fillet_size_checks(r.weld, min(lay.before, r.beyond),
                                               min(lay.wall, r.thickness), r.thickness))
     # detailing: the plate and its fillets on the flat of the wall or leg (on a round tube,
     # the gap under the edges of the bar within what a fillet admits), the welds
@@ -902,16 +920,18 @@ def reinforcement_checks(brace: Brace, P: float, method: Method, combo: str, lib
     else:
         need = c.step("b_r + 2w", r"b_r + 2 w", r.width + 2 * r.weld, Kind.LENGTH, clause,
                       b_r=(r.width, Kind.LENGTH), w=(r.weld, Kind.THICKNESS))
-        flat = c.step("b_{flat}", (r"H - 3t" if brace.section.kind is BraceKind.HSS
-                                    else r"\text{outstanding leg}"), lay.flat, Kind.LENGTH,
-                      clause)
+        expr = {BraceKind.HSS: "H - 3t", BraceKind.W: "b_f"}.get(
+            brace.section.kind, r"\text{outstanding leg}")
+        flat = c.step("b_{flat}", expr, lay.flat, Kind.LENGTH, clause)
     out.append(c.result(pre + "reinforcement_fit", clause, need, flat, Kind.LENGTH))
     clause = f"{SPEC} §J2.2b"
     c = Calc(Method.LRFD)
-    lmin = c.step("l", r"\min(l_{before},\ l_{beyond})", min(r.before, r.beyond),
+    lmin = c.step("l", r"\min(l_{before},\ l_{beyond})", min(lay.before, r.beyond),
                   Kind.LENGTH, clause)
     out.append(c.result(pre + "reinforcement_weld_vs_width", clause, r.width, lmin,
                         Kind.LENGTH))
+    if brace.w_end is not None:
+        return out  # it starts at the end of the brace
     c = Calc(Method.LRFD)
     room = c.step("l_{room}", r"\text{brace end to reduced section}",
                   lay.room, Kind.LENGTH, GEOMETRY)
@@ -1284,7 +1304,7 @@ def _detail_checks(brace: Brace, ec: float, column_face: float | None) -> list[C
     corners = end_corners(brace, ec)
     heel = _half_widths(brace)[1]
     lay = reinforcement_layout(brace)
-    if lay is not None and sec.kind is not BraceKind.HSS:
+    if lay is not None and sec.kind not in (BraceKind.HSS, BraceKind.W):
         # the plate on the outstanding leg stands out of the heel
         corners.append(f.at(lay.s_reduced - brace.plates.before,
                             -heel - brace.plates.thickness))

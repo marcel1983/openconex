@@ -7,6 +7,10 @@ demands only. The empirical equations of ACI 318 are written in psi and inches; 
 evaluated in those units and converted back, so results do not depend on the
 unit system of the user. Inputs and outputs are in internal units (N, mm, MPa).
 
+Headed studs welded to a plate (``stud=True``, ``welded=True``) differ from threaded rods:
+the whole shank area resists (no threads), the steel shear strength has no 0.6 factor
+(§17.7.1.2a) and the basic breakout strength in shear may use the coefficient 8 (§17.7.2.2.2).
+
 Groups are rectangular: ``span_x`` and ``span_y`` are the distances between
 the outermost anchors, and ``edges`` gives the distance from those anchors to
 each concrete edge (left, right, bottom, top); ``None`` means no edge.
@@ -37,8 +41,10 @@ __all__ = [
     "pryout",
     "pullout",
     "pullout_hook",
+    "shank_area",
     "shear_lug_bearing",
     "shear_lug_breakout",
+    "shear_reinforcement",
     "side_face_blowout",
     "steel_shear",
     "steel_tension",
@@ -105,6 +111,11 @@ def tensile_stress_area(d: float) -> float:
     return to_internal(a, "in**2", Kind.AREA)
 
 
+def shank_area(d: float) -> float:
+    """Ase = π d²/4 of a headed stud, which has no threads [mm²]."""
+    return math.pi / 4 * d * d
+
+
 def heavy_hex_bearing_area(d: float) -> float:
     """Net bearing area of a heavy hex nut, hexagon (F = 1.5d + 1/8 in.) minus rod [mm²]."""
     d_in = _in(d)
@@ -153,14 +164,20 @@ def projected_area_tension(hef: float, span_x: float, span_y: float,
             * (span_y + side(edges.bottom) + side(edges.top)))
 
 
+def _ase(c: Calc, symbol: str, d: float, stud: bool, clause: str) -> float:
+    if stud:
+        return c.step(symbol, r"\frac{\pi}{4} d_a^2", shank_area(d), Kind.AREA, clause)
+    return c.step(symbol, r"\frac{\pi}{4}\left(d_a - \frac{0.9743}{n_t}\right)^2",
+                  tensile_stress_area(d), Kind.AREA, clause)
+
+
 def steel_tension(d: float, Fu: float, Fy: float, demand: float, method: Method,
-                  combo: str = "") -> CheckResult:
-    """Nsa = Ase,N futa of one anchor (§17.6.1, Eq. 17.6.1.2)."""
+                  combo: str = "", stud: bool = False) -> CheckResult:
+    """Nsa = Ase,N futa of one anchor (§17.6.1, Eq. 17.6.1.2); ``stud``: headed stud."""
     clause = f"{ACI} §17.6.1.2"
     _require_lrfd(method)
     c = Calc(method, combo)
-    ase = c.step("A_{se,N}", r"\frac{\pi}{4}\left(d_a - \frac{0.9743}{n_t}\right)^2",
-                 tensile_stress_area(d), Kind.AREA, clause)
+    ase = _ase(c, "A_{se,N}", d, stud, clause)
     fu = c.step("f_{uta}", r"\min(f_{uta}, 1.9 f_{ya}, 125\ ksi)", futa(Fu, Fy), Kind.STRESS,
                 clause)
     rn = c.step("N_{sa}", "A_{se,N} f_{uta}", ase * fu, Kind.FORCE, clause)
@@ -172,8 +189,13 @@ def breakout_tension(hef: float, fc: float, demand: float, method: Method, span_
                      span_y: float = 0.0, edges: Edges = NO_EDGES, eccentricity: float = 0.0,
                      cracked: bool = True, lightweight: float = 1.0,
                      supplementary: bool = False, seismic: bool = False,
-                     combo: str = "", anchors: int | None = None) -> CheckResult:
+                     combo: str = "", anchors: int | None = None,
+                     eccentricity_y: float = 0.0, area: float | None = None) -> CheckResult:
     """Concrete breakout of a cast-in anchor group in tension (§17.6.2).
+
+    ``eccentricity_y`` is the eccentricity about the other axis; ψec,N is then the product
+    of both factors (§17.6.2.3.2). ``area`` replaces A_Nc for a group that is not a full
+    rectangle.
 
     ``anchors`` is the number of anchors in the group; with it, A_Nc is limited
     to n A_Nco (§17.6.2.1.1), which governs when the anchors are more than
@@ -185,7 +207,8 @@ def breakout_tension(hef: float, fc: float, demand: float, method: Method, span_
     h = c.step("h_{ef}", "h_{ef}' (17.6.2.1.2)", _effective_hef(hef, edges, span_x, span_y),
                Kind.LENGTH, clause)
     anc = c.step("A_{Nc}", r"(s_x + 2c)(s_y + 2c),\ c \le 1.5h_{ef}",
-                 projected_area_tension(h, span_x, span_y, edges), Kind.AREA,
+                 projected_area_tension(h, span_x, span_y, edges) if area is None else area,
+                 Kind.AREA,
                  f"{ACI} §17.6.2.1.1")
     anco = c.step("A_{Nco}", "9 h_{ef}^2", 9 * h * h, Kind.AREA, f"{ACI} Eq. 17.6.2.1.4")
     if anchors is not None and anc > anchors * anco:
@@ -201,6 +224,10 @@ def breakout_tension(hef: float, fc: float, demand: float, method: Method, span_
     nb = c.step("N_b", expr, _lbf(nb), Kind.FORCE, f"{ACI} Eq. {eq}")
     psi_ec = c.step(r"\psi_{ec,N}", r"\frac{1}{1 + e'_N/(1.5h_{ef})}",
                     1 / (1 + eccentricity / (1.5 * h)), clause=f"{ACI} §17.6.2.3")
+    if eccentricity_y:
+        psi_ec = c.step(r"\psi_{ec,N}", r"\psi_{ec,N,x}\ \psi_{ec,N,y}",
+                        psi_ec / (1 + eccentricity_y / (1.5 * h)),
+                        clause=f"{ACI} §17.6.2.3.2")
     ca_min = min(edges.values(), default=math.inf)
     psi_ed = c.step(r"\psi_{ed,N}", r"0.7 + 0.3\frac{c_{a,min}}{1.5h_{ef}} \le 1",
                     1.0 if ca_min >= 1.5 * h else 0.7 + 0.3 * ca_min / (1.5 * h),
@@ -280,35 +307,54 @@ def side_face_blowout(ca1: float, bearing_area: float, fc: float, demand: float,
 
 
 def steel_shear(d: float, Fu: float, Fy: float, demand: float, method: Method,
-                grout_pad: bool = False, combo: str = "") -> CheckResult:
-    """Vsa = 0.6 Ase,V futa of one cast-in anchor (§17.7.1.2b); 0.80 with a grout pad."""
+                grout_pad: bool = False, combo: str = "", stud: bool = False) -> CheckResult:
+    """Vsa = 0.6 Ase,V futa of one cast-in anchor (§17.7.1.2b); 0.80 with a grout pad.
+
+    A headed stud (``stud``) has Vsa = Ase,V futa with its whole shank (§17.7.1.2a).
+    """
     clause = f"{ACI} §17.7.1"
     _require_lrfd(method)
     c = Calc(method, combo)
-    ase = tensile_stress_area(d)
-    rn = c.step("V_{sa}", "0.6 A_{se,V} f_{uta}", 0.6 * ase * futa(Fu, Fy), Kind.FORCE,
-                f"{ACI} Eq. 17.7.1.2b")
+    if stud:
+        ase = _ase(c, "A_{se,V}", d, True, clause)
+        rn = c.step("V_{sa}", "A_{se,V} f_{uta}", ase * futa(Fu, Fy), Kind.FORCE,
+                    f"{ACI} Eq. 17.7.1.2a")
+    else:
+        ase = tensile_stress_area(d)
+        rn = c.step("V_{sa}", "0.6 A_{se,V} f_{uta}", 0.6 * ase * futa(Fu, Fy), Kind.FORCE,
+                    f"{ACI} Eq. 17.7.1.2b")
     if grout_pad:
         rn = c.step("V_{sa}", "0.80 V_{sa}", 0.80 * rn, Kind.FORCE, f"{ACI} §17.7.1.2.1")
     cap = c.available(rn, STEEL_SHEAR, Kind.FORCE, clause, "V_{sa}")
     return c.result("anchor.steel_shear", clause, demand, cap, Kind.FORCE)
 
 
-def _vb(c: Calc, d: float, le: float, ca1: float, fc: float, lightweight: float) -> float:
+def _vb(c: Calc, d: float, le: float, ca1: float, fc: float, lightweight: float,
+        welded: bool = False) -> float:
     root = lightweight * math.sqrt(_psi(fc)) * _in(ca1) ** 1.5
-    v1 = 7 * (_in(le) / _in(d)) ** 0.2 * math.sqrt(_in(d)) * root
+    k = 8 if welded else 7
+    v1 = k * (_in(le) / _in(d)) ** 0.2 * math.sqrt(_in(d)) * root
     v2 = 9 * root
-    return c.step("V_b", r"\min\left[7\left(\frac{l_e}{d_a}\right)^{0.2}\sqrt{d_a},\ 9\right]"
+    return c.step("V_b", rf"\min\left[{k}"
+                  r"\left(\frac{l_e}{d_a}\right)^{0.2}\sqrt{d_a},\ 9\right]"
                   r"\lambda_a\sqrt{f'_c}c_{a1}^{1.5}", _lbf(min(v1, v2)), Kind.FORCE,
-                  f"{ACI} Eq. 17.7.2.2.1")
+                  f"{ACI} Eq. {'17.7.2.2.2' if welded else '17.7.2.2.1'}")
 
 
 def breakout_shear(d: float, hef: float, ca1: float, fc: float, demand: float, method: Method,
                    spacing: float = 0.0, ca2: tuple[float | None, float | None] = (None, None),
                    ha: float | None = None, eccentricity: float = 0.0, cracked: bool = True,
                    supplementary: bool = False, lightweight: float = 1.0,
-                   combo: str = "", anchors: int | None = None) -> CheckResult:
+                   combo: str = "", anchors: int | None = None, welded: bool = False,
+                   parallel: bool = False, narrow: bool = False,
+                   psi_c: float | None = None) -> CheckResult:
     """Concrete breakout in shear toward an edge at ca1 (§17.7.2).
+
+    ``welded``: anchors welded to a plate that meet §17.7.2.2.2 (coefficient 8 in V_b).
+    ``parallel``: the shear is parallel to the edge at ca1; twice the strength with
+    ψed,V = 1 (§17.7.2.1(c)). ``narrow``: limit ca1 in a narrow and thin member
+    (§17.7.2.1.2), where ``ca2`` and ``ha`` are all below 1.5 ca1. ``psi_c`` replaces
+    ψc,V for reinforced edges (§17.7.2.5).
 
     ``spacing`` is the extent of the anchors parallel to the edge, ``ca2`` the
     side distances (None = far), ``ha`` the member thickness (None = deep).
@@ -318,6 +364,13 @@ def breakout_shear(d: float, hef: float, ca1: float, fc: float, demand: float, m
     clause = f"{ACI} §17.7.2"
     _require_lrfd(method)
     c = Calc(method, combo)
+    sides = [s for s in ca2 if s is not None]
+    if (narrow and len(sides) == 2 and ha is not None
+            and max(*sides, ha) < 1.5 * ca1):
+        ca1 = c.step("c_{a1}'", r"\max\left(\frac{c_{a2,max}}{1.5}, \frac{h_a}{1.5}, "
+                     r"\frac{s}{3}\right) \le c_{a1}",
+                     min(ca1, max(max(sides) / 1.5, ha / 1.5, spacing / 3)), Kind.LENGTH,
+                     f"{ACI} §17.7.2.1.2")
     r = 1.5 * ca1
     width = spacing + sum(r if s is None else min(s, r) for s in ca2)
     height = r if ha is None else min(ha, r)
@@ -326,17 +379,21 @@ def breakout_shear(d: float, hef: float, ca1: float, fc: float, demand: float, m
     if anchors is not None and avc > anchors * avco:
         avc = c.step("A_{Vc}", r"n A_{Vco}", anchors * avco, Kind.AREA, f"{ACI} §17.7.2.1.1",
                      n=(anchors, Kind.DIMENSIONLESS))
-    vb = _vb(c, d, min(hef, 8 * d), ca1, fc, lightweight)
+    vb = _vb(c, d, min(hef, 8 * d), ca1, fc, lightweight, welded)
     psi_ec = 1 / (1 + eccentricity / (1.5 * ca1))
     ca2_min = min((s for s in ca2 if s is not None), default=math.inf)
     psi_ed = c.step(r"\psi_{ed,V}", r"0.7 + 0.3\frac{c_{a2}}{1.5c_{a1}} \le 1",
-                    1.0 if ca2_min >= r else 0.7 + 0.3 * ca2_min / r, clause=f"{ACI} §17.7.2.4")
-    psi_c = 1.0 if cracked else 1.4
+                    1.0 if parallel or ca2_min >= r else 0.7 + 0.3 * ca2_min / r,
+                    clause=f"{ACI} §17.7.2.4")
+    if psi_c is None:
+        psi_c = 1.0 if cracked else 1.4
     psi_h = c.step(r"\psi_{h,V}", r"\sqrt{1.5c_{a1}/h_a} \ge 1",
                    1.0 if ha is None else max(1.0, math.sqrt(r / ha)), clause=f"{ACI} §17.7.2.6")
     rn = c.step("V_{cbg}", r"\frac{A_{Vc}}{A_{Vco}}\psi_{ec,V}\psi_{ed,V}\psi_{c,V}\psi_{h,V}V_b",
                 avc / avco * psi_ec * psi_ed * psi_c * psi_h * vb, Kind.FORCE,
                 f"{ACI} Eq. 17.7.2.1b")
+    if parallel:
+        rn = c.step("V_{cbg}", r"2 V_{cbg,\perp}", 2 * rn, Kind.FORCE, f"{ACI} §17.7.2.1(c)")
     cap = c.available(rn, CONCRETE_A if supplementary else CONCRETE_B, Kind.FORCE, clause,
                       "V_{cbg}")
     return c.result("anchor.concrete_breakout_shear", clause, demand, cap, Kind.FORCE)
@@ -518,6 +575,31 @@ def anchor_reinforcement(demand: float, fy: float, area: float, method: Method,
     rn = c.step("N_n", "A_s f_y", area * fy, Kind.FORCE, clause, A_s=(area, Kind.AREA))
     cap = c.available(rn, ANCHOR_REINFORCEMENT, Kind.FORCE, clause, "N_n")
     return c.result("anchor.reinforcement", clause, demand, cap, Kind.FORCE)
+
+
+def shear_reinforcement(demand: float, fy: float, area: float, db: float, le: float,
+                        cb: float, fc: float, method: Method,
+                        combo: str = "") -> list[CheckResult]:
+    """Anchor reinforcement for shear toward an edge (§17.5.2.1.2), φ = 0.75.
+
+    Hairpins that enclose and touch the anchors, parallel to the shear and developed
+    beyond the breakout surface: ``area`` of all their legs, ``le`` straight length of a
+    leg beyond that surface and ``cb`` the least of cover to the bar centre and half its
+    spacing. The whole f_y is developed: the length is not reduced for excess area.
+    """
+    clause = f"{ACI} §17.5.2.1.2"
+    _require_lrfd(method)
+    c = Calc(method, combo)
+    rn = c.step("V_n", "A_s f_y", area * fy, Kind.FORCE, clause, A_s=(area, Kind.AREA))
+    cap = c.available(rn, ANCHOR_REINFORCEMENT, Kind.FORCE, clause, "V_n")
+    strength = c.result("anchor.shear_reinforcement", clause, demand, cap, Kind.FORCE)
+    bar = straight_bar_ld(fy, fc, db, cb)
+    c = Calc(method, combo)
+    ld = c.step("l_d", r"\frac{3}{40}\frac{f_y\psi_t\psi_e\psi_s\psi_g}"
+                r"{\lambda\sqrt{f'_c}}\frac{d_b}{\frac{c_b+K_{tr}}{d_b}}",
+                bar.ld, Kind.LENGTH, f"{ACI} Eq. 25.4.2.4a")
+    return [strength, c.result("anchor.shear_reinforcement_development",
+                               f"{ACI} §17.5.2.1.2, §25.4.2.4", ld, le, Kind.LENGTH)]
 
 
 def anchor_reinforcement_design(demand: float, fy: float, area: float, db: float,

@@ -30,7 +30,7 @@ and Design Guide 29 (Example 6.1a) take that length.
 Requirements that do not depend on the loads (:func:`seismic_detailing`):
 
 * width-to-thickness of the brace, Table D1.1a: moderately ductile in OCBF (F1.5a), highly
-  ductile in SCBF (F2.5a);
+  ductile in SCBF (F2.5a); in a W, of its flanges and of its web;
 * SCBF: L_c/r ≤ 200 (F2.5b(a)), effective net area not less than the gross area
   (F2.5b(c)) and its reinforcement, room for the out-of-plane rotation of the brace end
   (F2.6c.3(b)), welds of the gusset for 0.6 R_y F_y t_g/α_s (F2.6c.4) and the
@@ -42,7 +42,12 @@ the brace stays out of a band 8 t wide next to the quarter of ellipse that joins
 of the restrained edges, with its centre at the opposite corner (Lehman et al., 2008;
 Roeder et al., 2011). With plates or angles on the column, the gusset is taken as
 restrained up to their far edge; the same with angles on the beam. An HSS bolted through
-a plate ends, for this purpose, where its plate ends.
+a plate ends, for this purpose, where its plate ends, and a W where the parts that join it
+to the gusset end.
+
+A W-shape brace has its web in the plane of the gusset, so it buckles about its weak axis,
+out of that plane. Its parts are all bolted or all welded to it, because bolts and welds do
+not share the force of a brace (D2.2(b)).
 
 Beam-to-column connection of an SCBF (F2.6b). Without a moment connection the assembly has
 to turn 0.025 rad as a simple connection (option (a)): this module checks that the gap at
@@ -103,6 +108,7 @@ from .corner import (
     joint_forces,
     placed_brace,
 )
+from .wbrace import PartWeld
 
 __all__ = ["HSS", "BracedFrame", "Capacity", "Clearance", "SeismicFrame", "alpha_s",
            "beam_moment", "capacity", "capacity_forces", "check_seismic_bracing",
@@ -227,9 +233,13 @@ def capacity(brace: Brace, system: BracedFrame,
                     min(T, Fne * sec.area / factor))
 
 
-def _no_w_braces(joint: BeamColumnBrace) -> None:
-    if any(side.brace.section.kind is BraceKind.W for _, side in joint.sides()):
-        raise ValueError("the seismic checks of W-shape braces are not available")
+def _one_kind_of_joint(joint: BeamColumnBrace) -> None:
+    for _, side in joint.sides():
+        end = side.brace.w_end
+        if end is not None and end.web is not None and end.flanges is not None and \
+                isinstance(end.web.brace, PartWeld) != isinstance(end.flanges.brace, PartWeld):
+            raise ValueError(f"{SPEC} D2.2(b): bolts and welds do not share the force of a "
+                             "brace; join its web and its flanges in the same way")
 
 
 def capacity_forces(joint: BeamColumnBrace, frame: SeismicFrame, f: BracingForces,
@@ -240,7 +250,7 @@ def capacity_forces(joint: BeamColumnBrace, frame: SeismicFrame, f: BracingForce
     ``signs`` gives the sense of each SCBF brace, by role, under the earthquake (tension
     positive); by default, the sign of its force in ``f``. ``post`` is analysis (b).
     """
-    _no_w_braces(joint)
+    _one_kind_of_joint(joint)
     a = alpha_s(method)
     old = {"upper": f.upper, "lower": f.lower}
     new = dict(old)
@@ -354,7 +364,7 @@ def check_seismic_bracing(joint: BeamColumnBrace, frame: SeismicFrame, f: Bracin
                           post: bool = False) -> list[CheckResult]:
     """Checks of the joint in a capacity-design combination, with the forces of
     :func:`capacity_forces`. :func:`seismic_detailing` is apart."""
-    _no_w_braces(joint)
+    _one_kind_of_joint(joint)
     moment = isinstance(joint.beam_column, MomentConnection)
     scbf = frame.system is BracedFrame.SCBF
     out: list[CheckResult] = []
@@ -453,7 +463,10 @@ def _ductility(joint: BeamColumnBrace, brace: Brace, frame: SeismicFrame,
     c = Calc(Method.LRFD)
     root = st.E / (Ry * st.Fy)
     k: float
-    if sec.kind is not BraceKind.HSS:
+    if sec.kind is BraceKind.W:
+        lam = c.step(r"\lambda", "b_f/(2 t_f)", sec.width / (2 * sec.t), clause=clause)
+        k, expr, root = (0.30 if high else 0.38), r"\sqrt{E/(R_y F_y)}", math.sqrt(root)
+    elif sec.kind is not BraceKind.HSS:
         lam = c.step(r"\lambda", "b/t", max(sec.leg, sec.width) / sec.t, clause=clause)
         k, expr, root = (0.30 if high else 0.38), r"\sqrt{E/(R_y F_y)}", math.sqrt(root)
     elif sec.round:
@@ -468,6 +481,23 @@ def _ductility(joint: BeamColumnBrace, brace: Brace, frame: SeismicFrame,
     return c.result(pre + "ductility", clause, lam, limit, D)
 
 
+def _web_ductility(joint: BeamColumnBrace, brace: Brace, frame: SeismicFrame,
+                   pre: str) -> CheckResult:
+    """Width-to-thickness ratio of the web of a W-shape brace (Table D1.1a, Case 4): the
+    same limit for both levels of ductility."""
+    clause = f"{SPEC} {'F2.5a' if frame.system is BracedFrame.SCBF else 'F1.5a'}, Table D1.1a"
+    st = steel_grade(brace.grade, joint.library)
+    Ry = _brace_ratios(brace)[0]
+    sec = brace.section
+    c = Calc(Method.LRFD)
+    lam = c.step(r"\lambda", "(d - 2 k_{des})/t_w", (sec.height - 2 * sec.kdes) / sec.tw,
+                 clause=clause)
+    limit = c.step(r"\lambda_{max}", r"1.49 \sqrt{E/(R_y F_y)}",
+                   1.49 * math.sqrt(st.E / (Ry * st.Fy)), clause=clause, R_y=(Ry, D),
+                   F_y=(st.Fy, Kind.STRESS))
+    return c.result(pre + "web_ductility", clause, lam, limit, D)
+
+
 def _net_section(joint: BeamColumnBrace, brace: Brace, method: Method,
                  pre: str) -> list[CheckResult]:
     clause = f"{SPEC} F2.5b(c)"
@@ -479,7 +509,8 @@ def _net_section(joint: BeamColumnBrace, brace: Brace, method: Method,
         ae = c.step("A_e", r"U A_n\ \text{(AISC 360-22 D3)}", ae, Kind.AREA, clause)
     else:
         c.step("A_n", r"\text{AISC 360-22 B4.3b}", an - lay.area, Kind.AREA, clause)
-        c.step("A_r", r"n_r t_r b_r", lay.area, Kind.AREA, clause)
+        c.step("A_r", r"n_r t_r b_r" if brace.w_end is None
+               else r"2 (b_r - 2 (d_h + 1/16)) t_r", lay.area, Kind.AREA, clause)
         ae = c.step("A_e", r"U_r (A_n + A_r)", ae, Kind.AREA, clause)
     out = [c.result(pre + "net_area", clause, brace.section.area, ae, Kind.AREA)]
     if lay is None:
@@ -573,13 +604,15 @@ def _rotation_gap(joint: BeamColumnBrace) -> CheckResult:
 def seismic_detailing(joint: BeamColumnBrace, frame: SeismicFrame,
                       method: Method = Method.LRFD) -> list[CheckResult]:
     """Requirements of AISC 341-22 that do not depend on the loads."""
-    _no_w_braces(joint)
+    _one_kind_of_joint(joint)
     out: list[CheckResult] = []
     scbf = frame.system is BracedFrame.SCBF
     for role, side in joint.sides():
         brace, _ = placed_brace(joint, role)
         pre = f"{brace.prefix}."
         part = [_ductility(joint, brace, frame, pre)]
+        if brace.section.kind is BraceKind.W:
+            part.append(_web_ductility(joint, brace, frame, pre))
         if scbf:
             cap = capacity(brace, frame.system, joint.library)
             if cap.KL:
