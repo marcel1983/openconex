@@ -186,7 +186,8 @@ class BeamOnColumn:
         if plate is not None:
             if self.bolts is None and self.plate_weld <= 0:
                 raise ValueError("the cap plate needs bolts or a weld to the beam")
-            if col.length > plate.length + 1e-9 or col.width > plate.width + 1e-9:
+            if (col.length > plate.length + 1e-9
+                    or col.width + 2 * abs(self.eccentricity) > plate.width + 1e-9):
                 raise ValueError("the column does not fit under the cap plate")
         if self.bolts is not None and self.bolts.spacing <= col.length:
             raise ValueError("the bolts must lie outside the column along the beam")
@@ -371,14 +372,13 @@ def _restraint(conn: BeamOnColumn, P: float, f: SupportForces, method: Method, c
         have = _joint_stiffness(conn, c)
         r = c.result(f"{PREFIX}.joint_stiffness", clause, beta, have, Kind.FORCE_PER_LENGTH)
         out.append(_off(r) if by_brace else r)
-    declared = conn.beam.top_flange_braced and (conn.brace is not None or conn.full_stiffeners)
     c = Calc(method, combo)
     clause = f"{DG24} §6.1; {APP6}"
-    c.step("n", r"\text{restraints: top flange, and brace or full-depth stiffeners}",
-           float(conn.beam.top_flange_braced) + float(conn.brace is not None
-                                                      or conn.full_stiffeners), clause=clause)
-    out.insert(0, c.result(f"{PREFIX}.support_restraint", clause, 1.0, 1.0 if declared else 0.0,
-                           D))
+    missing = c.step("n", r"\text{missing restraints: top flange; brace or full-depth stiffeners}",
+                     float(not conn.beam.top_flange_braced)
+                     + float(conn.brace is None and not conn.full_stiffeners), clause=clause)
+    out.insert(0, c.result(f"{PREFIX}.support_restraint", clause, missing,
+                           0.0 if missing else 1.0, D))
     if by_brace or not conn.full_stiffeners:
         return out, p1, 0.0
     return out, total, total * conn.beam.shape.d

@@ -157,7 +157,7 @@ def test_support_without_restraint_does_not_comply():
                  dg24(beam=replace(BEAM, top_flange_braced=False))):
         r = by_id(check_beam_on_column(conn, f, LRFD))
         assert r["support_restraint"].ratio > 1
-    assert by_id(check_beam_on_column(dg24(), f, LRFD))["support_restraint"].ratio == 1.0
+    assert by_id(check_beam_on_column(dg24(), f, LRFD))["support_restraint"].ratio == 0.0
 
 
 @pytest.mark.parametrize(("method", "factor"), [(LRFD, 1 / 0.75), (ASD, 2.0)])
@@ -237,9 +237,16 @@ def test_round_column():
     assert r["column_wall_yielding"].demand / KIP == pytest.approx(45 / 2)
 
 
+def test_eccentric_column_must_fit_under_the_plate():
+    with pytest.raises(ValueError, match="does not fit"):
+        dg24(eccentricity=1.0 * IN)
+
+
 def test_eccentric_column_loses_strip():
+    wide = BasePlate(14 * IN, 10 * IN, 0.5 * IN, 50 * KSI, 65 * KSI)
     # the strip is held by the nearer edge of the column: 2 (4 - 1) in.
-    r = by_id(check_beam_on_column(dg24(eccentricity=1.0 * IN), loads(45, 0), LRFD))
+    conn = dg24(eccentricity=1.0 * IN, plate=wide)
+    r = by_id(check_beam_on_column(conn, loads(45, 0), LRFD))
     assert r["column_wall_yielding"].capacity / KIP == pytest.approx(50 * 0.233 * 6.0, rel=0.005)
 
 
