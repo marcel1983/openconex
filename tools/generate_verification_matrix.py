@@ -187,7 +187,8 @@ _W_EXAMPLES = "AISC DG29 (2014), ejemplo 5.5"
 # Chevron joints (beam midspan) and those compared with a published example.
 BRACING_CHEVRON = {f"bracing.{k}" for k in (
     "gusset_middle", "gusset_free_edge", "clearance_braces", "angles_on_gusset",
-    "stiffener_compression", "stiffener_bearing", "stiffener_weld", "stiffener_web_shear",
+    "stiffener_compression", "stiffener_bearing", "stiffener_tension",
+    "stiffener_flange_weld", "stiffener_weld", "stiffener_web_shear",
     "stiffener_width", "stiffener_thickness", "stiffener_weld_min_size",
     "stiffener_weld_min_length", "beam_shear", "beam_flexure", "beam_compression",
     "beam_interaction")}
