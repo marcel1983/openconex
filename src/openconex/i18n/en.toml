@@ -213,6 +213,23 @@ reinforcement = "Anchor reinforcement in tension"
 reinforcement_development = "Anchor reinforcement hook development"
 reinforcement_straight_development = "Anchor reinforcement straight development"
 reinforcement_embedment = "Required embedment for anchor reinforcement"
+shear_reinforcement = "Anchor reinforcement in shear"
+shear_reinforcement_development = "Development of the anchor reinforcement in shear"
+
+[check.embedded_plate]
+stud_spacing = "Minimum spacing of the headed studs"
+stud_diameter = "Headed stud diameter against the plate thickness"
+stud_back_cover = "Concrete cover behind the headed studs"
+stud_side_cover = "Edge cover of the headed studs"
+tab_on_plate = "The single plate fits on the embedded plate"
+reinforcement_distance = "Distance from the anchor reinforcement to the stud"
+breakout_shear_edge = "Concrete breakout in shear toward the edge"
+breakout_shear_side = "Concrete breakout in shear parallel to the side edge"
+breakout_shear_couple = "Concrete breakout in shear from the torsion of the group"
+bearing = "Concrete bearing under the embedded plate"
+plate_bending = "Embedded plate bending from studs in tension"
+plate_bearing_bending = "Embedded plate bending from the concrete compression"
+member_flexure = "Bending of the wall or column from the connection"
 
 [check.prying]
 tension = "Bolt tension including prying action"

@@ -881,6 +881,42 @@ Los resultados llevan el id `bracing.<cartela>.<lado>.<clave>` en cada arriostre
 | `bracing.stiffener_width`, `bracing.stiffener_thickness`, `bracing.stiffener_weld_min_size`, `bracing.stiffener_weld_min_length` | Proporciones y filetes mínimos de los atiezadores | §J10.8, Tabla B4.1a, §J2.2b |
 | `bracing.clearance_braces`, `bracing.angles_on_gusset` | Los dos arriostres no chocan y los ángulos caben en el borde de la cartela | geometría |
 
+## Placa embebida en concreto (`connections/embedded_plate/`)
+
+Viga de acero que llega a un muro o una columna de concreto: una placa simple, convencional o extendida, soldada a una placa que quedó al ras del concreto y anclada con pernos de cabeza. Solo en el motor (`EmbeddedConnection`, `check_embedded_plate`, `check_embedded_envelope`, `embedded_detailing`; `check_anchorage` recibe las fuerzas en cualquier pieza soldada a la placa). La placa simple usa las verificaciones de las conexiones de corte, con la placa embebida como apoyo.
+
+**Fuerzas.** La viga entrega V en los pernos de la placa simple, a la distancia a del concreto: M = V a, más N por su excentricidad. El programa no cuenta el rozamiento bajo la zona comprimida ni la palanca de la placa.
+
+**Tracción de los pernos.** La placa gira como cuerpo rígido; los pernos trabajan solo a tracción (E_s A_se) y el concreto solo a compresión (E_c), con dos momentos y la fuerza axial. El concreto se apoya en el contorno de la placa simple más una franja de 2t (`projection`), no en toda la placa: así una placa delgada no cuenta con un brazo de palanca que no tiene.
+
+**Corte.** Partes iguales más la torsión V e_x con la inercia polar del grupo. En los pernos soldados a una misma placa, la fila más alejada del borde toma todo el corte (§17.7.2.1). Si las filas de adelante se romperían antes con su parte, solo la fila de atrás cuenta para el acero (interpretación del programa a partir de R17.7.2.1).
+
+**Coeficiente 8 en V_b** (§17.7.2.2.2) solo si la placa mide al menos 3/8 in y d_a/2, los pernos están a 2 1/2 in o más y las esquinas a menos de 1,5 h_ef llevan refuerzo (`corner_reinforcement`); si no, 7.
+
+**h_ef** va de la cara del concreto a la cara de apoyo de la cabeza e incluye el espesor de la placa si esta queda dentro de la superficie de rotura (nota del ejemplo B1(b) de ACI 349.2R-07).
+
+**Tolerancia de colocación** (`tolerance_x`, `tolerance_y`, 1 in si no se indica): la placa se corre a las cuatro esquinas de ese rectángulo con la viga en su sitio, lo que cambia la excentricidad y los bordes, y queda el peor resultado de cada verificación.
+
+**Refuerzo de anclaje.** `TensionBars` reemplaza el arrancamiento en tracción por barras junto a cada perno; `ShearHairpins` reemplaza el arrancamiento hacia el borde, pero no el paralelo a los bordes laterales. La interacción de §17.8 usa la mayor relación de tracción y la mayor de corte.
+
+Las verificaciones de cada perno y del grupo en tracción, la palanca y la interacción llevan los id de [Anclajes](#anclajes-kernelanchorspy-aci-318-19-cap-17-solo-lrfd).
+
+| `id` | Verificación | Norma |
+|---|---|---|
+| `embedded_plate.breakout_shear_edge` | Arrancamiento a corte hacia el borde al que apunta V, desde la fila más alejada; con c_a1 limitado en piezas angostas y delgadas | ACI 318-19 §17.7.2, §17.7.2.1.2 |
+| `embedded_plate.breakout_shear_side` | Arrancamiento a corte paralelo a cada borde lateral: el doble, con ψ_ed,V = 1 | ACI 318-19 §17.7.2.1(c) |
+| `embedded_plate.breakout_shear_couple` | Fuerzas horizontales de la torsión hacia cada borde lateral | ACI 318-19 §17.7.2 |
+| `embedded_plate.bearing` | Aplastamiento con el área centrada en la resultante de la compresión | ACI 318-19 §22.8.3.2 |
+| `embedded_plate.plate_bending` | Flexión de la placa entre el perno más exigente y la placa simple; ancho efectivo a 45° | AISC 360-22 §F11; ACI 349.2R-07 Ej. B1(b) |
+| `embedded_plate.plate_bearing_bending` | Flexión de la franja que se apoya en el concreto | AISC 360-22 §F11 |
+| `embedded_plate.member_flexure` | Flexión del muro (franja B + 2h) o la columna con α V (a + h/2) y su fuerza axial, si se dan las barras (`MemberBars`) | ACI 318-19 §22.2 a §22.4 |
+| `embedded_plate.stud_spacing` | Separación entre pernos ≥ 4 d_a | ACI 318-19 Tabla 17.9.2(a) |
+| `embedded_plate.stud_diameter` | d_a ≤ 2,5 t | AISC 360-22 §I8.1 |
+| `embedded_plate.stud_back_cover` | Los pernos y su recubrimiento caben en el espesor | ACI 318-19 §20.5.1.3 |
+| `embedded_plate.stud_side_cover` | Recubrimiento de la cabeza al borde, con la tolerancia | ACI 318-19 Tabla 17.9.2(a), §20.5.1.3 |
+| `embedded_plate.tab_on_plate` | La placa simple, su soldadura y la tolerancia caben en la altura de la placa | geometría |
+| `embedded_plate.reinforcement_distance` | Refuerzo de anclaje a 0,5 h_ef o menos del perno | ACI 318-19 §R17.5.2.1.1 |
+
 ## Paredes de HSS (`kernel/hss.py`, `kernel/yield_line.py`, AISC 360-22 Cap. K)
 
 Fuerzas concentradas sobre una pared de HSS rectangular. Q_f según §K1.3 (Ec. K1-3/K1-4, U de la Ec. K1-6 con F_c = F_y en LRFD y 0,6 F_y en ASD). §K2.3 remite las fuerzas en las paredes laterales al Capítulo J (§J10) con t_w = t, d = H − 3t y dos paredes; la fuerza de pernos en tracción sobre la pared se trata por análisis racional (§J3.13) con la línea de fluencia de la Ec. K2-13 de AISC 360-10.
@@ -915,6 +951,8 @@ Fuerzas concentradas sobre una pared de HSS rectangular. Q_f según §K1.3 (Ec. 
 | `anchor.reinforcement_development` | Desarrollo del gancho sobre el plano de falla | §25.4.3.1 | con refuerzo LRFD |
 | `anchor.reinforcement_straight_development` | Desarrollo recto bajo el plano de falla, con reducción por exceso de área | §25.4.2.4, §25.4.10 | con refuerzo LRFD |
 | `anchor.reinforcement_embedment` | Empotramiento requerido para el refuerzo | §17.5.2.1 | con refuerzo LRFD |
+| `anchor.shear_reinforcement` | Refuerzo de anclaje en corte: horquillas paralelas al corte | §17.5.2.1.2 | placa embebida |
+| `anchor.shear_reinforcement_development` | Desarrollo recto de las horquillas más allá de la rotura | §17.5.2.1.2, §25.4.2.4 | placa embebida |
 | `concrete.bearing` | Aplastamiento en el concreto (título reservado; la placa base usa `base_plate.bearing`) | AISC 360-22 §J8 | — |
 
 ## Pernos (`kernel/bolts.py`, AISC 360-22 §J3)
