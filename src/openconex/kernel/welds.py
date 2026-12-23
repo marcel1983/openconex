@@ -131,6 +131,8 @@ def fillet_size_checks(size: float, length: float, thinner_part: float,
         wmax = c.step("w_{max}", r"t\ (t < 1/4\ in.),\ t - 1/16\ in.",
                       edge_thickness if edge_thickness < quarter else edge_thickness - sixteenth,
                       Kind.THICKNESS, f"{SPEC} §J2.2b(b)")
+        # 5/16 in. on a 3/8 in. plate is the limit: no rounding error may exceed it
+        wmax = max(wmax, size) if math.isclose(size, wmax, rel_tol=1e-9) else wmax
         results.append(c.result("weld.max_size", f"{SPEC} §J2.2b(b)", size, wmax,
                                 Kind.THICKNESS))
     c = Calc(Method.LRFD)
