@@ -279,6 +279,20 @@ def test_anchors_are_those_of_the_kernel():
     assert not asd["anchors_lrfd_only"].applicable
 
 
+def test_loaded_anchors_do_not_pass_with_asd_alone():
+    """ACI 318-19 has no ASD strength: without LRFD combinations nothing checks the anchors."""
+    def note(method, *cases):
+        found = check_truss_seat_envelope(seat(CONCRETE), cases, method)
+        return next((c for c in found if c.id == "truss_seat.anchors_lrfd_only"), None)
+
+    pressed, pushed, lifted = forces(45, 0), forces(45, 5), forces(-6, 3)
+    for cases in ([("U", lifted)], [("U", pushed)], [("D", pressed), ("U", lifted)]):
+        got = note(Method.ASD, *cases)
+        assert got.status is Status.NG and got.combo == "U"
+    assert note(Method.ASD, ("D", pressed)).status is Status.NOT_APPLICABLE
+    assert note(Method.LRFD, ("U", lifted)) is None
+
+
 def test_sliding_seat():
     free = Slide(slot=2 * IN, movement=0.5 * IN, friction=0.2)
     s = seat(slide=free)
