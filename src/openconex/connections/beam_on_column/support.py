@@ -29,7 +29,7 @@ Load path:
    negative moment, need a lateral brace (DG24 §6.1). It is given either by a brace to the
    bottom flange or by full-depth stiffeners that extend the column to the braced top
    flange. Required strength and stiffness: Appendix 6, column point brace (§6.2.2) plus
-   beam lateral point brace (§6.3.1b); adding both is a criterion of the program. In the
+   beam lateral point brace (§6.3.1b), added as §6.4(b) does for a beam-column. In the
    second case the force times the beam depth is a moment M_x in the joint, and the
    stiffness is that of the stiffeners in series with the column, pinned at its base. A
    support without either does not comply. §J10.4 does not apply to a restrained support.
@@ -143,7 +143,8 @@ class BeamAtColumn:
     k1: float | None = None
     """Half width of the web with its fillets; t_w/2 + (k_des - t_f) by default."""
     Cd: float = 1.0
-    """C_d of §6.3.1b."""
+    """C_d of §6.3.1a: 1.0, or 2.0 for the brace closest to the inflection point of a beam in
+    double curvature."""
     profile: VariableDepth | None = None
     """How the depth falls next to the column; None for a prismatic beam."""
 
@@ -189,7 +190,7 @@ class BeamOnColumn:
     beam: BeamAtColumn
     weld: ColumnWeld
     column_length: float
-    """Unbraced length of the column across the beam (L_br of §6.2.2)."""
+    """Unbraced length of the column across the beam (L_br of §6.2.2), the actual one (§6.4(b))."""
     plate: BasePlate | None = None
     bolts: CapBolts | None = None
     plate_weld: float = 0.0

@@ -19,6 +19,7 @@ from openconex.connections.beam_on_column.variable_depth import (
     Haunch,
     VariableDepth,
     elastic_section,
+    variable_depth_checks,
 )
 from openconex.connections.column_on_beam.support import (
     BasePlate,
@@ -92,6 +93,37 @@ def test_flexure_of_a_slender_web():
     aw = 676 * 4 / 2400
     rpg = 1 - aw / (1200 + 300 * aw) * (169 - 5.7 * root)
     assert steps(r)["R_{pg}"] == pytest.approx(rpg) and rpg < 1
+
+
+KIP_IN = 4448.2216 * 25.4
+
+
+@pytest.mark.parametrize(("web", "S", "rpg", "Mu", "Mn"), [
+    (15.8, 28.7, 1.0, 560, 1360),
+    (19.5, 37.0, 0.976, 1120, 1690),
+    (21.8, 42.4, 0.955, 1460, 1900),
+    (24.0, 47.8, 0.932, 1800, 2090),
+])
+def test_flexure_of_design_guide_25(web, S, rpg, Mu, Mn):
+    """AISC Design Guide 25 (2011), Example 5.3: section modulus, R_pg and strength by local
+    buckling of the flange at four depths of a web-tapered beam (kip, in, F_y = 55 ksi). The
+    guide rounds each step; with the noncompact web of the first section it also uses
+    R_pc = 1.01, which the program leaves out."""
+    shape = IShape(name="DG25", d=(web + 0.5) * 25.4, bf=6 * 25.4, tf=0.25 * 25.4,
+                   tw=0.125 * 25.4, k_des=0.25 * 25.4, grade="ASTM A572 Gr. 55")
+    profile = VariableDepth(flat=400.0, web_weld=5.0)
+
+    def flexure(method, M):
+        return by_id(variable_depth_checks(shape, profile, (0.0, 0.0), (-M * KIP_IN, 0.0), [],
+                                           None, method))["beam_flexure"]
+
+    r = flexure(LRFD, Mu)
+    assert elastic_section(shape, None).S_bottom / 25.4**3 == pytest.approx(S, rel=0.003)
+    assert steps(r)["R_{pg}"] == pytest.approx(rpg, abs=0.001)
+    assert steps(r)["M_n"] / KIP_IN == pytest.approx(Mn, rel=0.015)
+    if web == 24.0:
+        assert r.ratio == pytest.approx(0.957, rel=0.01)
+        assert flexure(Method.ASD, 1200).ratio == pytest.approx(0.959, rel=0.01)
 
 
 def test_inclined_flange_takes_shear_with_negative_moment():
