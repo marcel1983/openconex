@@ -319,7 +319,18 @@ Diferencias con los ejemplos:
 
 Diferencias: el ejemplo no hace pasar la compresión por la soldadura; el programa solo lo admite con el extremo fresado (`milled`), que es como corre la prueba. La distribución elástica de P y M en el contorno pide un poco más de soldadura (0,86 contra 0,78 de un filete de 1/8 in).
 
-El ejemplo no calcula la sujeción lateral. Esa parte (fuerza y rigidez del Apéndice 6, rigidez de los rigidizadores con la columna), la columna W girada, la redonda, la succión, el extremo de viga y la unión soldada se comprueban con cálculos a mano y equilibrio. La viga inclinada (VC-5) tampoco tiene ejemplo publicado: se comprueba que una reacción vertical baja por el eje de la columna sin corte ni momento, el brazo de una fuerza horizontal, la garganta de la soldadura oblicua, el corte por perno y la fuerza en la pared a mano, que con pendiente casi cero salen todos los resultados de la viga horizontal (W, HSS y redonda) y que la pendiente contraria con las fuerzas reflejadas da lo mismo. La viga variable y la acartelada se comprueban a mano en `tests/beam_on_column/test_variable_depth.py`: propiedades de la sección, R_pg, corte con las alas inclinadas, fuerzas en los quiebres y en el extremo de la cartela, y soldadura del alma. No hay un ejemplo publicado de ese apoyo; falta contrastar la sección con un ejemplo de la AISC Design Guide 25.
+El ejemplo no calcula la sujeción lateral. Esa parte (fuerza y rigidez del Apéndice 6, rigidez de los rigidizadores con la columna), la columna W girada, la redonda, la succión, el extremo de viga y la unión soldada se comprueban con cálculos a mano y equilibrio. La viga inclinada (VC-5) tampoco tiene ejemplo publicado: se comprueba que una reacción vertical baja por el eje de la columna sin corte ni momento, el brazo de una fuerza horizontal, la garganta de la soldadura oblicua, el corte por perno y la fuerza en la pared a mano, que con pendiente casi cero salen todos los resultados de la viga horizontal (W, HSS y redonda) y que la pendiente contraria con las fuerzas reflejadas da lo mismo. La viga variable y la acartelada se comprueban a mano en `tests/beam_on_column/test_variable_depth.py`: propiedades de la sección, R_pg, corte con las alas inclinadas, fuerzas en los quiebres y en el extremo de la cartela, y soldadura del alma. Las fórmulas del Apéndice 6 (Ec. A-6-3, A-6-4, A-6-7 y A-6-8, φ, Ω y la suma de §6.4(b)) se revisaron contra el PDF de la 360-22 el 2026-12-24.
+
+La flexión de la sección variable se compara con el ejemplo 5.3 de la AISC Design Guide 25 (2011, basada en la 360-05): alas de 6×1/4 in, alma de 0,125 in, F_y = 55 ksi.
+
+| Altura del alma (in) | S_x (in³) | R_pg | M_n por pandeo local del ala, guía (kip-in) | Programa (kip-in) |
+|---|---|---|---|---|
+| 15,8 | 28,7 | 1,0 | 1360 | 1354 |
+| 19,5 | 37,0 | 0,976 | 1690 | 1694 |
+| 21,8 | 42,4 | 0,955 | 1900 | 1899 |
+| 24,0 | 47,8 | 0,932 | 2090 | 2089 |
+
+En la sección de 24 in la utilización coincide: 0,957 (LRFD) y 0,959 (ASD). En la de 15,8 in la guía usa además R_pc = 1,01, que el programa no cuenta. El cortante de su ejemplo 5.5 no se compara: usa el k_v y el C_v de la 360-05, distintos de los de §G2.1 de la 360-22. La guía no trae ejemplos del apoyo ni de la fuerza en el quiebre del ala, que siguen solo con cálculo manual.
 
 ## Columna sobre viga (F9)
 

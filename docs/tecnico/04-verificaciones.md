@@ -755,8 +755,8 @@ Viga W o armada, continua sobre una columna W o HSS (rectangular, cuadrada o red
 | Identificador | Qué verifica | Referencia |
 |---|---|---|
 | `beam_on_column.support_restraint` | El ala superior está sujeta y hay riostra al ala inferior o rigidizadores de altura completa; si no, la conexión no cumple | DG24 §6.1; Apéndice 6 |
-| `beam_on_column.brace_strength` | Fuerza exigida a la riostra: 0,01 P_r de la columna más 0,02 M_r C_d/h_o del ala inferior comprimida (la suma es criterio del programa) | Apéndice 6 §6.2.2, §6.3.1b |
-| `beam_on_column.brace_stiffness` | Rigidez exigida: (1/φ o Ω)(8 P_r/L_br,c + 10 M_r C_d/(L_br,b h_o)), φ = 0,75, Ω = 2,00 | Apéndice 6 §6.2.2, §6.3.1b |
+| `beam_on_column.brace_strength` | Fuerza exigida a la riostra: 0,01 P_r de la columna más 0,02 M_r C_d/h_o del ala inferior comprimida, sumadas como en una viga-columna (§6.4(b)) | Apéndice 6 §6.2.2, §6.3.1b |
+| `beam_on_column.brace_stiffness` | Rigidez exigida: (1/φ o Ω)(8 P_r/L_br,c + 10 M_r C_d/(L_br,b h_o)), φ = 0,75, Ω = 2,00, con las longitudes reales sin arriostrar | Apéndice 6 §6.2.2, §6.3.1b |
 | `beam_on_column.joint_stiffness` | La misma rigidez, dada por los rigidizadores en voladizo desde el ala inferior en serie con la columna articulada en la base: [d³/(3 E I_st) + d² L_c/(3 E I_c)]⁻¹. No cuenta pernos ni placa | DG24 §6.1; elasticidad |
 | `beam_on_column.bolt_tension` | Pernos que giran sobre la cara comprimida de la columna, más la tracción por el momento fuera del plano | DG24 Ej. 6.1; §J3.7 |
 | `beam_on_column.bolt_shear` | Fuerzas horizontales y fuerza de la sujeción entre cuatro pernos | §J3.7 |
