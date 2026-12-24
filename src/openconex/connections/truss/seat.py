@@ -1087,10 +1087,16 @@ def _spacing(b: SeatBolts, pitch: float | None, edge: float, t: float,
 
 def check_truss_seat_envelope(seat: TrussSeat, cases: Iterable[tuple[str, SeatForces]],
                               method: Method = Method.LRFD) -> list[CheckResult]:
-    """Governing result of each check over the combinations, with the detailing."""
+    """Governing result of each check over the combinations, with the detailing.
+
+    ACI 318-19 has no ASD strength for the anchors. :func:`check_truss_seat` leaves a note, since
+    the LRFD combinations of the same joint check them; here every combination is of the same
+    method, so with ASD the loaded anchors are not checked and the seat does not pass."""
     best: dict[str, CheckResult] = {}
     for name, f in cases:
         for r in check_truss_seat(seat, f, method, name):
+            if r.id == f"{PREFIX}.anchors_lrfd_only" and r.demand > 1.0:
+                r = r.model_copy(update={"applicable": True})
             old = best.get(r.id)
             if old is None or (r.applicable and (not old.applicable or r.ratio > old.ratio)):
                 best[r.id] = r
