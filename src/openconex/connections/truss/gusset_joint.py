@@ -101,8 +101,9 @@ from openconex.units import Kind, to_internal
 __all__ = [
     "AngleChord", "ChordForces", "EdgeForces", "GussetJoint", "GussetJointForces",
     "HSSChord", "JointMember", "TeeChord", "check_gusset_joint",
-    "check_gusset_joint_envelope", "chord_right", "edge_forces", "gusset_joint_detailing",
-    "gusset_outline", "placed_members", "section_forces",
+    "check_gusset_joint_envelope", "check_gusset_members", "chord_right", "edge_forces",
+    "gusset_joint_detailing", "gusset_member_detailing", "gusset_outline", "open_section",
+    "open_shear", "placed_members", "section_forces",
 ]
 
 PREFIX = "gusset_joint"
@@ -989,17 +990,23 @@ def _hss_section(joint: GussetJoint, chord: HSSChord, f: GussetJointForces, e: E
 
 # ---------------------------------------------------------------- checks
 
-def check_gusset_joint(joint: GussetJoint, forces: GussetJointForces,
-                       method: Method = Method.LRFD, combo: str = "") -> list[CheckResult]:
-    """Checks of the joint under one combination, without the detailing."""
-    e = edge_forces(joint, forces)
+def check_gusset_members(joint: GussetJoint, forces: GussetJointForces, method: Method,
+                         combo: str = "") -> list[CheckResult]:
+    """The members, their ends, and the gusset."""
     library: Library = joint.library
     out: list[CheckResult] = []
     for side, m in placed_members(joint).items():
         P = forces.of(side)
         results = check_brace_end(m, P, -m.offset, None, method, combo, library, on_axis=True)
         out += [_retitled(r) for r in results]
-    out += _gusset_checks(joint, forces, e, method, combo)
+    return out + _gusset_checks(joint, forces, edge_forces(joint, forces), method, combo)
+
+
+def check_gusset_joint(joint: GussetJoint, forces: GussetJointForces,
+                       method: Method = Method.LRFD, combo: str = "") -> list[CheckResult]:
+    """Checks of the joint under one combination, without the detailing."""
+    e = edge_forces(joint, forces)
+    out = check_gusset_members(joint, forces, method, combo)
     chord = joint.chord
     if isinstance(chord, HSSChord):
         out += _hss_checks(joint, chord, forces, e, method, combo)
@@ -1035,12 +1042,10 @@ def _connectors(m: JointMember, tg: float) -> CheckResult:
     return c.result("x", clause, ratio, limit, Kind.DIMENSIONLESS)
 
 
-def gusset_joint_detailing(joint: GussetJoint) -> list[CheckResult]:
-    """Checks that do not depend on the loads: welds and bolts of the chord, members clear
-    of each other, connectors of the double angles and limits of an HSS chord. Those of the
-    end of each member are in :func:`check_gusset_joint`."""
+def gusset_member_detailing(joint: GussetJoint) -> list[CheckResult]:
+    """Members clear of each other and connectors of the double angles."""
     out: list[CheckResult] = []
-    t, chord = joint.thickness, joint.chord
+    t = joint.thickness
     outlines = {}
     for side, m in placed_members(joint).items():
         poly = _outline(m, -m.offset)
@@ -1053,6 +1058,15 @@ def gusset_joint_detailing(joint: GussetJoint) -> list[CheckResult]:
     for a, b, _ in _cuts(joint):
         out.append(_flag("clearance_members", CLEARANCE, _polygon_gap(outlines[a], outlines[b]),
                          ("g_{min}", "g"), part=f"{a}_{b}"))
+    return out
+
+
+def gusset_joint_detailing(joint: GussetJoint) -> list[CheckResult]:
+    """Checks that do not depend on the loads: welds and bolts of the chord, members clear
+    of each other, connectors of the double angles and limits of an HSS chord. Those of the
+    end of each member are in :func:`check_gusset_joint`."""
+    out = gusset_member_detailing(joint)
+    t, chord = joint.thickness, joint.chord
     if isinstance(chord, HSSChord):
         out += _hss_detailing(joint, chord)
     elif isinstance(chord, AngleChord):

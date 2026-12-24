@@ -69,6 +69,7 @@ from openconex.connections.truss.gusset_joint import (
     GussetJointForces,
     JointMember,
     TeeChord,
+    gusset_member_detailing,
     open_section,
     open_shear,
     placed_members,
@@ -1073,28 +1074,22 @@ def _bolt_details(b: BraceBolts, edges: Iterable[float], t: float, key: str,
 def spliced_chord_detailing(joint: SplicedChordJoint) -> list[CheckResult]:
     """Checks that do not depend on the loads: fasteners of the pieces and of the plate, and
     parts clear of each other."""
-    base, out = joint.base, []
-    t = base.thickness
-    outlines = {}
+    base = joint.base
+    out, t = gusset_member_detailing(base), base.thickness
     pieces = {side: [_axes(joint, side).at(s, w) for s, w in (
         (p.setback, 0.0), (p.reach + 10 * p.depth, 0.0), (p.reach + 10 * p.depth, p.depth),
         (p.setback, p.depth))] for side, p in joint.pieces.items()}
     for side, m in placed_members(base).items():
         poly = _outline(m, -m.offset)
         corners = end_corners(m, -m.offset)
-        outlines[side] = _mirror(poly) if side == "left" else poly
+        poly = _mirror(poly) if side == "left" else poly
         tips = _mirror(corners) if side == "left" else corners
         # the end of the member, against the line of each piece
-        gap = min(_polygon_gap(outlines[side], q) for q in pieces.values())
+        gap = min(_polygon_gap(poly, q) for q in pieces.values())
         if any(_axes(joint, s).of(q)[1] < p.depth for q in tips
                for s, p in joint.pieces.items() if (q[0] < joint.cut) == (s == "left")):
             gap = 0.0
         out.append(_flag("clearance", CLEARANCE, gap, ("g_{min}", "g"), side))
-        if m.connector_spacing > 0:
-            out.append(gj._own(gj._connectors(m, t), "connector_spacing", side))
-    for a, b, _ in gj._cuts(base):
-        out.append(_flag("clearance_members", CLEARANCE, _polygon_gap(outlines[a], outlines[b]),
-                         ("g_{min}", "g"), f"{a}_{b}"))
     for side, p in joint.pieces.items():
         ch, name, run = p.chord, f"chord_{side}", p.reach - p.setback
         if isinstance(ch, TeeChord):
