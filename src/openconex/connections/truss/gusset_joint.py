@@ -101,8 +101,9 @@ from openconex.units import Kind, to_internal
 __all__ = [
     "AngleChord", "ChordForces", "EdgeForces", "GussetJoint", "GussetJointForces",
     "HSSChord", "JointMember", "TeeChord", "check_gusset_joint",
-    "check_gusset_joint_envelope", "chord_right", "edge_forces", "gusset_joint_detailing",
-    "gusset_outline", "placed_members", "section_forces",
+    "check_gusset_joint_envelope", "check_gusset_members", "chord_right", "edge_forces",
+    "gusset_joint_detailing", "gusset_member_detailing", "gusset_outline", "open_section",
+    "open_shear", "placed_members", "section_forces",
 ]
 
 PREFIX = "gusset_joint"
@@ -854,56 +855,79 @@ def _reduced_width(lam: float, lr: float, Fy: float) -> float:
     return min((1 - 0.22 * ratio) * ratio, 1.0)
 
 
-def _open_section(joint: GussetJoint, chord: AngleChord | TeeChord, f: GussetJointForces,
-                  e: EdgeForces, method: Method, combo: str) -> list[CheckResult]:
-    """2L or WT chord on each side of the joint, without member buckling."""
-    st = steel_grade(chord.grade, joint.library)
-    root = math.sqrt(E_STEEL / st.Fy)
+def _open_parts(chord: AngleChord | TeeChord, Fy: float) -> tuple[float, int, float, float, str]:
+    """(thickness of the web, webs, effective area, F_cr/F_y of the edge of the web, clause)."""
+    root = math.sqrt(E_STEEL / Fy)
     if isinstance(chord, AngleChord):
         depth, tw, webs = chord.leg, chord.t, 2
         other = chord._shape["d"] + chord._shape["b"] - chord.leg
         lost = [(depth, tw, 0.45), (other, tw, 0.45)] * 2
-        kf = _edge_stress(depth / tw, st.Fy, (0.54, 0.91), (1.24, 0.446), 0.71)
+        kf = _edge_stress(depth / tw, Fy, (0.54, 0.91), (1.24, 0.446), 0.71)
         flexure = f"{SPEC} §F9.4(b), §F10.3 (yield moment)"
     else:
         depth, tw, webs = chord.d, chord.tw, 1
         lost = [(depth, tw, 0.75), (chord.bf / 2, chord.tf, 0.56), (chord.bf / 2, chord.tf, 0.56)]
-        kf = _edge_stress(depth / tw, st.Fy, (0.84, 1.52), (1.43, 0.515), 1.52)
+        kf = _edge_stress(depth / tw, Fy, (0.84, 1.52), (1.43, 0.515), 1.52)
         flexure = f"{SPEC} §F9.4(a) (yield moment)"
-    A = chord.area
-    Ae = A - sum(b * t * (1 - _reduced_width(b / t, lr * root, st.Fy)) for b, t, lr in lost)
-    S = chord.inertia / chord.e
+    Ae = chord.area - sum(b * t * (1 - _reduced_width(b / t, lr * root, Fy)) for b, t, lr in lost)
+    return tw, webs, Ae, kf, flexure
+
+
+def open_section(chord: AngleChord | TeeChord, Fy: float, x: ChordForces, node: float,
+                 method: Method, combo: str, share: float = 0.5) -> CheckResult:
+    """2L or WT chord under N and M (§H1.1), without member buckling. ``node`` is a moment of
+    the joint of which the section takes the fraction ``share``."""
+    _, _, Ae, kf, flexure = _open_parts(chord, Fy)
+    A, S = chord.area, chord.inertia / chord.e
+    clause = f"{SPEC} §H1.1"
+    c = Calc(method, combo)
+    if x.N >= 0:
+        pn = c.step("P_n", "F_y A_g", Fy * A, Kind.FORCE, f"{SPEC} §D2(a)", A_g=(A, Kind.AREA))
+    else:
+        c.step("A_e", r"A_g - \sum (b - b_e) t", Ae, Kind.AREA, f"{SPEC} §E7.1",
+               A_g=(A, Kind.AREA))
+        pn = c.step("P_n", "F_y A_e", Fy * Ae, Kind.FORCE, f"{SPEC} §E7 (F_n = F_y)")
+    pc = c.available(pn, TENSION_YIELD, Kind.FORCE, clause, "P_n")
+    # the edge next to the gusset taken in compression, whatever the sign of M
+    mn = c.step("M_n", r"F_{cr} \frac{I}{e}", kf * Fy * S, Kind.MOMENT, flexure,
+                F_cr=(kf * Fy, Kind.STRESS), e=(chord.e, Kind.LENGTH))
+    mc = c.available(mn, FLEXURE, Kind.MOMENT, clause, "M_n")
+    mr = c.step("M_r", r"|M| + \frac{|M_{node}|}{2}" if share == 0.5 else
+                r"|M| + k |M_{node}|", abs(x.M) + abs(node) * share, Kind.MOMENT, clause,
+                M=(x.M, Kind.MOMENT), M_node=(node, Kind.MOMENT),
+                **({} if share == 0.5 else {"k": (share, Kind.DIMENSIONLESS)}))
+    p = abs(x.N) / pc
+    ratio = c.step(r"\eta", r"\frac{P_r}{P_c} + \frac{8}{9}\frac{M_r}{M_c}" if p >= 0.2 else
+                   r"\frac{P_r}{2 P_c} + \frac{M_r}{M_c}",
+                   p + 8 / 9 * mr / mc if p >= 0.2 else p / 2 + mr / mc, clause=clause,
+                   P_r=(x.N, Kind.FORCE))
+    return c.result("x", clause, ratio, 1.0, Kind.DIMENSIONLESS)
+
+
+def open_shear(chord: AngleChord | TeeChord, Fy: float, c: Calc, vr: float,
+               clause: str) -> CheckResult:
+    """Shear of the vertical legs or of the stem (§G3)."""
+    tw, webs, _, _, _ = _open_parts(chord, Fy)
+    depth = chord.leg if isinstance(chord, AngleChord) else chord.d
     lam = depth / tw
-    kv = math.sqrt(1.2 * E_STEEL / st.Fy)
+    kv = math.sqrt(1.2 * E_STEEL / Fy)
     cv = 1.0 if lam <= 1.10 * kv else 1.10 * kv / lam if lam <= 1.37 * kv else \
-        1.51 * 1.2 * E_STEEL / (lam**2 * st.Fy)
+        1.51 * 1.2 * E_STEEL / (lam**2 * Fy)
+    vn = c.step("V_n", r"0.60 F_y b t C_{v2}", 0.6 * Fy * webs * depth * tw * cv, Kind.FORCE,
+                clause, b=(depth, Kind.LENGTH), t=(webs * tw, Kind.THICKNESS),
+                C_v2=(cv, Kind.DIMENSIONLESS))
+    return c.result("x", clause, vr, c.available(vn, FLEXURE, Kind.FORCE, clause, "V_n"),
+                    Kind.FORCE)
+
+
+def _open_section(joint: GussetJoint, chord: AngleChord | TeeChord, f: GussetJointForces,
+                  e: EdgeForces, method: Method, combo: str) -> list[CheckResult]:
+    """2L or WT chord on each side of the joint, without member buckling."""
+    Fy = steel_grade(chord.grade, joint.library).Fy
     right = chord_right(joint, f)
     node = node_moment(joint, f)
-    out = []
-    for name, x in (("chord_left", f.chord), ("chord_right", right)):
-        clause = f"{SPEC} §H1.1"
-        c = Calc(method, combo)
-        if x.N >= 0:
-            pn = c.step("P_n", "F_y A_g", st.Fy * A, Kind.FORCE, f"{SPEC} §D2(a)",
-                        A_g=(A, Kind.AREA))
-        else:
-            c.step("A_e", r"A_g - \sum (b - b_e) t", Ae, Kind.AREA, f"{SPEC} §E7.1",
-                   A_g=(A, Kind.AREA))
-            pn = c.step("P_n", "F_y A_e", st.Fy * Ae, Kind.FORCE, f"{SPEC} §E7 (F_n = F_y)")
-        pc = c.available(pn, TENSION_YIELD, Kind.FORCE, clause, "P_n")
-        # the edge next to the gusset taken in compression, whatever the sign of M
-        mn = c.step("M_n", r"F_{cr} \frac{I}{e}", kf * st.Fy * S, Kind.MOMENT, flexure,
-                    F_cr=(kf * st.Fy, Kind.STRESS), e=(chord.e, Kind.LENGTH))
-        mc = c.available(mn, FLEXURE, Kind.MOMENT, clause, "M_n")
-        mr = c.step("M_r", r"|M| + \frac{|M_{node}|}{2}", abs(x.M) + abs(node) / 2, Kind.MOMENT,
-                    clause, M=(x.M, Kind.MOMENT), M_node=(node, Kind.MOMENT))
-        p = abs(x.N) / pc
-        ratio = c.step(r"\eta", r"\frac{P_r}{P_c} + \frac{8}{9}\frac{M_r}{M_c}" if p >= 0.2 else
-                       r"\frac{P_r}{2 P_c} + \frac{M_r}{M_c}",
-                       p + 8 / 9 * mr / mc if p >= 0.2 else p / 2 + mr / mc, clause=clause,
-                       P_r=(x.N, Kind.FORCE))
-        out.append(_own(c.result("x", clause, ratio, 1.0, Kind.DIMENSIONLESS), "chord_section",
-                        name))
+    out = [_own(open_section(chord, Fy, x, node, method, combo), "chord_section", name)
+           for name, x in (("chord_left", f.chord), ("chord_right", right))]
     clause = f"{SPEC} §G3"
     c = Calc(method, combo)
     vr = c.step("V_r", r"\max(|V_{left}|, |V_{right}|)", max(abs(f.chord.V), abs(right.V)),
@@ -912,11 +936,7 @@ def _open_section(joint: GussetJoint, chord: AngleChord | TeeChord, f: GussetJoi
         clause = f"{SPEC} §G3; {MANUAL}, Part 13 (local shear of the gusset moment)"
         vr = c.step("V_r", r"V_r + \frac{2 |M|}{L}", vr + 2 * abs(e.M) / joint.length,
                     Kind.FORCE, clause, M=(e.M, Kind.MOMENT), L=(joint.length, Kind.LENGTH))
-    vn = c.step("V_n", r"0.60 F_y b t C_{v2}", 0.6 * st.Fy * webs * depth * tw * cv, Kind.FORCE,
-                clause, b=(depth, Kind.LENGTH), t=(webs * tw, Kind.THICKNESS),
-                C_v2=(cv, Kind.DIMENSIONLESS))
-    out.append(_own(c.result("x", clause, vr, c.available(vn, FLEXURE, Kind.FORCE, clause, "V_n"),
-                             Kind.FORCE), "chord_shear"))
+    out.append(_own(open_shear(chord, Fy, c, vr, clause), "chord_shear"))
     if isinstance(chord, AngleChord) and chord.bolts is not None:
         out.append(_net_chord(joint, chord, chord.bolts, f.chord.N, right.N, method, combo))
     return out
@@ -970,17 +990,23 @@ def _hss_section(joint: GussetJoint, chord: HSSChord, f: GussetJointForces, e: E
 
 # ---------------------------------------------------------------- checks
 
-def check_gusset_joint(joint: GussetJoint, forces: GussetJointForces,
-                       method: Method = Method.LRFD, combo: str = "") -> list[CheckResult]:
-    """Checks of the joint under one combination, without the detailing."""
-    e = edge_forces(joint, forces)
+def check_gusset_members(joint: GussetJoint, forces: GussetJointForces, method: Method,
+                         combo: str = "") -> list[CheckResult]:
+    """The members, their ends, and the gusset."""
     library: Library = joint.library
     out: list[CheckResult] = []
     for side, m in placed_members(joint).items():
         P = forces.of(side)
         results = check_brace_end(m, P, -m.offset, None, method, combo, library, on_axis=True)
         out += [_retitled(r) for r in results]
-    out += _gusset_checks(joint, forces, e, method, combo)
+    return out + _gusset_checks(joint, forces, edge_forces(joint, forces), method, combo)
+
+
+def check_gusset_joint(joint: GussetJoint, forces: GussetJointForces,
+                       method: Method = Method.LRFD, combo: str = "") -> list[CheckResult]:
+    """Checks of the joint under one combination, without the detailing."""
+    e = edge_forces(joint, forces)
+    out = check_gusset_members(joint, forces, method, combo)
     chord = joint.chord
     if isinstance(chord, HSSChord):
         out += _hss_checks(joint, chord, forces, e, method, combo)
@@ -1016,12 +1042,10 @@ def _connectors(m: JointMember, tg: float) -> CheckResult:
     return c.result("x", clause, ratio, limit, Kind.DIMENSIONLESS)
 
 
-def gusset_joint_detailing(joint: GussetJoint) -> list[CheckResult]:
-    """Checks that do not depend on the loads: welds and bolts of the chord, members clear
-    of each other, connectors of the double angles and limits of an HSS chord. Those of the
-    end of each member are in :func:`check_gusset_joint`."""
+def gusset_member_detailing(joint: GussetJoint) -> list[CheckResult]:
+    """Members clear of each other and connectors of the double angles."""
     out: list[CheckResult] = []
-    t, chord = joint.thickness, joint.chord
+    t = joint.thickness
     outlines = {}
     for side, m in placed_members(joint).items():
         poly = _outline(m, -m.offset)
@@ -1034,6 +1058,15 @@ def gusset_joint_detailing(joint: GussetJoint) -> list[CheckResult]:
     for a, b, _ in _cuts(joint):
         out.append(_flag("clearance_members", CLEARANCE, _polygon_gap(outlines[a], outlines[b]),
                          ("g_{min}", "g"), part=f"{a}_{b}"))
+    return out
+
+
+def gusset_joint_detailing(joint: GussetJoint) -> list[CheckResult]:
+    """Checks that do not depend on the loads: welds and bolts of the chord, members clear
+    of each other, connectors of the double angles and limits of an HSS chord. Those of the
+    end of each member are in :func:`check_gusset_joint`."""
+    out = gusset_member_detailing(joint)
+    t, chord = joint.thickness, joint.chord
     if isinstance(chord, HSSChord):
         out += _hss_detailing(joint, chord)
     elif isinstance(chord, AngleChord):

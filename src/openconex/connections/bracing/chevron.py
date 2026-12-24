@@ -665,6 +665,20 @@ def _stiffener_weld_length(beam: IShape, st: EndStiffeners) -> float:
     return (clear if st.full_depth else clear / 2) - 2 * st.clip
 
 
+def free_edge_strength(c: Calc, h: float, free: float, t: float, Fy: float) -> float:
+    """Available stress of the free edge, ``free`` long, of a section of depth ``h``."""
+    clause = f"{DG29}, Appendix C.4 (free edge buckling)"
+    ksi = from_internal(Fy, Kind.STRESS, "ksi")
+    lam = c.step(r"\lambda", r"\frac{(h/t) \sqrt{F_y}}{5 \sqrt{475 + 1120/(a/h)^2}}",
+                 h / t * math.sqrt(ksi) / (5 * math.sqrt(475 + 1120 / (free / h) ** 2)),
+                 clause=clause, a=(free, Kind.LENGTH))
+    q = c.step("Q", r"1\ (\lambda \le 0.7),\ 1.34 - 0.486 \lambda\ (\le 1.41),\ 1.30/\lambda^2",
+               1.0 if lam <= 0.7 else 1.34 - 0.486 * lam if lam <= 1.41 else 1.30 / lam**2,
+               clause=clause)
+    return c.available(c.step("F_{cr}", "Q F_y", q * Fy, Kind.STRESS, clause), TENSION_YIELD,
+                      Kind.STRESS, clause, "F_{cr}")
+
+
 def _middle_checks(prefix: str, m: MiddleForces, t: float, Fy: float, method: Method,
                    combo: str) -> list[CheckResult]:
     """Vertical section of the gusset between the braces and its free edge."""
@@ -680,15 +694,7 @@ def _middle_checks(prefix: str, m: MiddleForces, t: float, Fy: float, method: Me
                N=(m.N, Kind.FORCE), M=(m.M, Kind.MOMENT), h=(m.h, Kind.LENGTH))
     f = c.step("f_a", r"\frac{N_e}{h t}", n / (m.h * t), Kind.STRESS, clause,
                t=(t, Kind.THICKNESS))
-    ksi = from_internal(Fy, Kind.STRESS, "ksi")
-    lam = c.step(r"\lambda", r"\frac{(h/t) \sqrt{F_y}}{5 \sqrt{475 + 1120/(a/h)^2}}",
-                 m.h / t * math.sqrt(ksi) / (5 * math.sqrt(475 + 1120 / (m.free / m.h) ** 2)),
-                 clause=clause, a=(m.free, Kind.LENGTH))
-    q = c.step("Q", r"1\ (\lambda \le 0.7),\ 1.34 - 0.486 \lambda\ (\le 1.41),\ 1.30/\lambda^2",
-               1.0 if lam <= 0.7 else 1.34 - 0.486 * lam if lam <= 1.41 else 1.30 / lam**2,
-               clause=clause)
-    fcr = c.available(c.step("F_{cr}", "Q F_y", q * Fy, Kind.STRESS, clause), TENSION_YIELD,
-                      Kind.STRESS, clause, "F_{cr}")
+    fcr = free_edge_strength(c, m.h, m.free, t, Fy)
     out.append(_named(c.result("x", clause, f, fcr, Kind.STRESS), prefix, "gusset_free_edge"))
     return out
 
