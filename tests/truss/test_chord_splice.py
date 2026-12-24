@@ -117,6 +117,17 @@ def test_section_at_the_cut_by_hand(plate):
     assert r.status is (Status.OK if plate else Status.NG)
 
 
+@pytest.mark.parametrize("plate, stress, ratio", [(None, 81.2, 1.80), (0.5, 21.4, 0.47)])
+def test_worked_example_of_the_docs(plate, stress, ratio):
+    """docs/tecnico/07-validacion.md: the joint without the plate and with it."""
+    r = run(joint(under(plate) if plate else None), forces())
+    assert r["cut_gusset"].demand / KSI == pytest.approx(stress, abs=0.05)
+    assert r["cut_gusset"].ratio == pytest.approx(ratio, abs=0.01)
+    assert any(x.status is Status.NG for x in r.values()) is (plate is None)
+    if plate:
+        assert r["chord_left.plate_bolts"].ratio == pytest.approx(0.65, abs=0.01)
+
+
 def test_closed_form_of_nchrp():
     j = joint(under())
     f = forces()

@@ -57,6 +57,9 @@ FAMILY = {
     "Nudos de armadura HSS": "nudos_hss",
     "Viga sobre columna": "viga_sobre_columna",
     "Nudos de armadura con cartela": "nudos_cartela",
+    "Cordón de armadura empalmado": "cordon_empalmado",
+    "Apoyo de armadura sobre un asiento": "apoyo_armadura_asiento",
+    "Apoyo de armadura contra una columna": "apoyo_armadura_columna",
     "Columna sobre viga": "columna_sobre_viga",
     "Arriostres": "arriostres",
     "Paredes de HSS": "hss",
@@ -104,6 +107,7 @@ REFERENCE = {
     "elementos": "AISC 360-22 §J4",
     "fuerzas_concentradas": "AISC 360-22 §J10",
     "nudos_hss": "AISC DG24 2.ª ed., ejemplos 3.4, 3.5, 9.1 a 9.5 y 10.1 a 10.4",
+    "cordon_empalmado": "NCHRP Project 12-84, Apéndice J",
     "nudos_cartela": "AISC DG29 (2014), ejemplo 5.9; AISC DG24 2.ª ed., ejemplos 7.2 y 8.1",
 }
 
@@ -132,6 +136,9 @@ TEST = {
     "nudos_hss": "tests/truss/test_hss_joint.py",
     "viga_sobre_columna": "tests/beam_on_column/test_support.py",
     "nudos_cartela": "tests/truss/test_gusset_joint.py",
+    "cordon_empalmado": "tests/truss/test_chord_splice.py",
+    "apoyo_armadura_asiento": "tests/truss/test_truss_seat.py",
+    "apoyo_armadura_columna": "tests/truss/test_column_gusset.py",
     "columna_sobre_viga": "tests/column_on_beam/test_support.py",
     "arriostres": "tests/bracing/test_corner.py; tests/bracing/test_brace.py",
     "hss": "tests/kernel/test_hss_dg24.py",
@@ -465,6 +472,15 @@ GUSSET_JOINT_VALIDATED = {f"gusset_joint.{k}" for k in (
 _GUSSET_JOINT_PARTIAL = "sin ejemplo publicado del nudo completo: cálculo manual o fórmulas " \
     "de los arriostres ya validadas"
 
+# Spliced chords and truss supports: no published example, each with what it is compared to.
+TRUSS_END_PARTIAL = {
+    "cordon_empalmado": "sin ejemplo publicado: fórmula de NCHRP 12-84, estática y cálculo manual",
+    "apoyo_armadura_asiento": "sin ejemplo publicado: estática, cálculo manual y funciones ya "
+                              "validadas",
+    "apoyo_armadura_columna": "sin ejemplo publicado del nudo: cálculo manual o unión de los "
+                              "arriostres ya validada",
+}
+
 HIGH_FAMILIES = set(FAMILY.values()) - {"conexion_corte"}
 
 # The catalog uses a wildcard for the five stability-angle checks.
@@ -537,6 +553,8 @@ def status_of(check_id: str, family: str) -> str:
         return "validado" if check_id in BEAM_ON_COLUMN_DG24 else "parcial"
     if family == "nudos_cartela":
         return "validado" if check_id in GUSSET_JOINT_VALIDATED else "parcial"
+    if family in TRUSS_END_PARTIAL:
+        return "parcial"
     if check_id in PARTIAL or family in {"empalmes", "apoyo_armadura",
                                          "columna_sobre_viga"}:
         return "parcial"
@@ -589,7 +607,8 @@ def main() -> int:
             else _BRACING_SEISMIC_PARTIAL if check_id in BRACING_CHEVRON
             else _BRACING_PARTIAL if family == "arriostres"
             else _JOINT_PARTIAL if check_id in JOINT_PARTIAL
-            else _GUSSET_JOINT_PARTIAL if family == "nudos_cartela" else None)
+            else _GUSSET_JOINT_PARTIAL if family == "nudos_cartela"
+            else TRUSS_END_PARTIAL.get(family))
         if note:
             description = f"{description} ({note})"
         notes = NOTES.get(check_id, "")

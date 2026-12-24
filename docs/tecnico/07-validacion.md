@@ -381,6 +381,30 @@ Con cálculos a mano: el momento en el plano sobre la cara del tubo (339 kip-in 
 
 Sin valor publicado con el que comparar: el momento en el plano sobre la cara (la Guía da la ecuación, pero ningún ejemplo de placa longitudinal con momento), la interacción lineal de la cara y el plano parcial de corte con los factores de AISC. El modelo de elementos finitos de OpenFEMConex los contrastará con ensayos.
 
+## Cordón empalmado y apoyos de armadura (F14)
+
+No se encontró un ejemplo numérico publicado de un cordón empalmado en el nudo ni ensayos hasta la rotura, y no se han leído todavía los ejemplos II.C-1 y II.C-2 de los *Design Examples* de AISC, que tratan nudos de armadura. Las pruebas comparan por partes:
+
+| Prueba | Con qué se compara |
+|---|---|
+| `tests/truss/test_chord_splice.py` | La sección en el corte, con la fórmula cerrada del informe NCHRP 12-84, P = F S A/(S + e A), y con un cálculo a mano; el equilibrio de cada mitad de la cartela; el nudo reflejado; los grupos de pernos y de filetes, los rellenos y el quiebre, a mano |
+| `tests/truss/test_truss_seat.py` | La reacción y su momento, por estática; las alas verticales y el concreto, a mano; el alma, los anclajes, la viga y la columna, con las funciones ya validadas |
+| `tests/truss/test_column_gusset.py` | La unión a la columna, con la de los arriostres (validada con la DG29) cuando no hay momento; los filetes, la línea de pernos y la placa de extremo, a mano |
+
+**Ejemplo del cordón empalmado** (kip e in, LRFD). Nudo en K con diagonales 2L4×3×3/8 a 45° con ±60, cordón 2L4×4×3/8 (A572 Gr. 50) cortado en el nudo con 185 en un lado, y cartela de 3/8. En el corte pasan 185 − 60 cos 45° = 142,6.
+
+| | Sin placa | Con placa de 1/2 × 8 1/2 bajo las alas |
+|---|---|---|
+| Esfuerzo mayor en la cartela | 81,2 ksi | 21,4 ksi |
+| Utilización en el corte (45 ksi) | 1,80, no cumple | 0,47, cumple |
+| Pernos de la placa, 2 filas de 4 de 3/4 in por lado | — | 0,65 |
+
+La fuerza del cordón va 1,1 in por encima de los talones y la cartela sola tiene su centro mucho más arriba: la excentricidad, y no la fuerza, es lo que la agota. La placa baja el centro de la sección hasta la línea de la fuerza. Por eso el ejemplo la lleva puesta, aunque es opcional.
+
+**Ejemplo del apoyo sobre asiento.** Reacción de 45 a 3 in del nudo: el cordón 2L4×4×3/8 recibe 135 kip-in y llega a 1,09, no cumple. Con el asiento centrado bajo el nudo, lo que gobierna en resistencia es la rotura por corte de la cartela junto a la diagonal, 0,53.
+
+Sin valor publicado con el que comparar: las resistencias de AISC con el método del informe NCHRP, las alas verticales del cordón sobre el asiento por analogía con el alma de una viga, y el momento en la placa de extremo de la cartela. El modelo de elementos finitos de OpenFEMConex los contrastará.
+
 ## Hallazgos de la validación
 
 - **DG16, ejemplo 3.2.4, procedimiento 2:** φM_np = 1045 ≤ φ_b M_pl/1,11 = 1064 k-in, así que el diagrama del Apéndice B corregido por la errata de 2016 clasifica la placa como gruesa y da mín(φM_np, φ_b M_pl/γ_r) = 945 k-in (fluencia de la placa). La Guía publica 901 k-in (rotura de pernos con palanca), que corresponde a la rama de placa delgada. La prueba comprueba 945 y 1045 k-in.

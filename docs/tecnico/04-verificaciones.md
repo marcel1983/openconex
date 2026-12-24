@@ -889,6 +889,98 @@ Los resultados llevan el id `gusset_joint.<barra>.<clave>` en cada barra (`gusse
 
 El corte 2M/L se compara con el cordón solo, sin contar la cartela que lo acompaña: es lo que el Manual hace con el alma de una viga y queda del lado de la seguridad. Alargar la cartela lo reduce. Se revisa solo la zona del nudo: el pandeo de las barras y del cordón sale del modelo de la armadura.
 
+## Cordón de armadura empalmado en el nudo (`connections/truss/chord_splice.py`)
+
+El nudo con cartela de la sección anterior, con el cordón de dos ángulos o T cortado en él. Solo en el motor (`SplicedChordJoint`, `check_spliced_chord`, `check_spliced_chord_envelope`, `spliced_chord_detailing`, `cut_forces`, `piece_actions`, `chord_beyond`, `spliced_outline`). Los dos tramos (`ChordPiece`) pueden ser de distinto tamaño y tener pendiente: sirve para cumbreras y cordones quebrados.
+
+**Placa de las alas** (`FlangePlate`). Es opcional: con `plate=None` la cartela sola pasa toda la fuerza del cordón. Va sobre la cara exterior de las alas salientes o del ala de la T, empernada o soldada a cada tramo; si las caras de los dos tramos quedan a distinta altura (`shift`), el programa cuenta el relleno que hace falta (§J5.2). Con pendientes distintas, la placa va doblada en el corte.
+
+**Sección en el corte.** La cartela y la placa trabajan como una sola sección elástica con toda la fuerza de un lado del corte y su excentricidad, σ = N/A − M (w − w_c)/I. Es el método del proyecto NCHRP 12-84 para cartelas de puentes; no está en AISC 360-22. Las resistencias son las de AISC 360-22 (φ = 0,90 y 0,75): el informe propone un factor menor para puentes nuevos. Una barra o una carga que cruza el corte se cuenta en el lado más desfavorable. No se cuenta el contacto entre los extremos de los dos tramos (§J1.4).
+
+**Reparto.** La placa toma su esfuerzo medio por su área. Lo demás entra a la cartela por las alas verticales o el alma de cada tramo, cuya unión toma también el momento que deja ese reparto.
+
+Las barras conservan los ids `gusset_joint.<barra>.<clave>`. Lo de cada tramo lleva el id `chord_splice.chord_left.<clave>` o `chord_splice.chord_right.<clave>`; la sección entre dos barras, `chord_splice.<barra>_<barra>.<clave>`; el corte, `chord_splice.<clave>`.
+
+| Id | Qué verifica | Cláusula |
+|---|---|---|
+| `chord_splice.cut_gusset`, `chord_splice.cut_gusset_rupture` | Corte del cordón: la cartela y la placa como una sección. Esfuerzo en los bordes de la cartela contra la fluencia o el pandeo entre los dos tramos, y rotura en la sección neta | NCHRP 12-84; §J4.1, §J4.4; DG29 Apéndice C.4 |
+| `chord_splice.cut_shear` | Corte del cordón: la cartela con la fuerza transversal | §J4.2(a) |
+| `chord_splice.cut_plate`, `chord_splice.cut_plate_rupture` | Corte del cordón: esfuerzo en la placa de las alas (fluencia o pandeo entre los primeros sujetadores) y rotura en la sección neta | NCHRP 12-84; §J4.1, §J4.4 |
+| `chord_splice.web_weld`, `chord_splice.web_base_metal` | Cada tramo: filetes (2L) o soldadura del alma (T) a la cartela, por el método elástico con el momento que deja el reparto, y metal base | §J2.4, §J4.2(b); Manual Parte 8 |
+| `chord_splice.web_bolts`, `chord_splice.web_block_shear`, `chord_splice.gusset_block_shear` | Cada tramo 2L empernado: perno más cargado (método elástico) y bloque de corte de los ángulos y de la cartela | §J3.7, §J3.11, §J4.3; Manual Parte 7 |
+| `chord_splice.gusset_edge`, `chord_splice.stem_edge` | La cartela a lo largo de cada tramo, y el alma de la T junto a ella, con N, V y M | Manual Ec. 9-1 |
+| `chord_splice.gusset_middle`, `chord_splice.gusset_free_edge` | Cartela en la sección entre dos barras que no coincide con el corte del cordón, y su borde libre | Manual Ec. 9-1; DG29 Apéndice C.4 |
+| `chord_splice.flange_yield`, `chord_splice.flange_block_shear` | Alas salientes de cada tramo: fuerza de la placa y bloque de corte | §J4.1(a), §J4.3, §J4.4 |
+| `chord_splice.plate_weld`, `chord_splice.plate_base_metal` | Placa de las alas soldada: filetes longitudinales y metal base | §J2.4, §J2.2b(d), §J4.2(b) |
+| `chord_splice.plate_bolts`, `chord_splice.plate_block_shear`, `chord_splice.plate_rupture` | Placa de las alas empernada: corte (reducido por los rellenos), aplastamiento, desgarre, bloque de corte y sección neta efectiva | §J3.7, §J3.11, §J5.2, §J4.3, §J4.1(b) |
+| `chord_splice.plate_bolts_tension`, `chord_splice.plate_bend` | Cordón quebrado: la fuerza transversal q = F (tan β_i + tan β_d) en el quiebre, en los pernos con corte y en la flexión de la placa | §J3.8, §H1.1, §J4.5 |
+| `chord_splice.chord_section`, `chord_splice.chord_shear`, `chord_splice.chord_rupture` | Cada tramo fuera de la cartela: N con M, corte y rotura con el rezago de corte | §H1.1, §G3, §D2(b), Tabla D3.1 |
+| `chord_splice.clearance`, `chord_splice.gusset_recess`, `chord_splice.web_weld_fit`, `chord_splice.plate_weld_fit`, `chord_splice.plate_bolt_clearance` | La barra se separa del cordón, la cartela no sobresale de los ángulos bajo la placa, y caben las soldaduras y los pernos | geometría |
+| `chord_splice.web_weld_min_size`, `chord_splice.web_weld_max_size`, `chord_splice.web_weld_min_length`, `chord_splice.plate_weld_min_size`, `chord_splice.plate_weld_max_size`, `chord_splice.plate_weld_min_length` | Filetes de los tramos y de la placa: tamaño y longitud | §J2.2b |
+| `chord_splice.web_bolt_min_spacing`, `chord_splice.web_bolt_max_spacing`, `chord_splice.web_bolt_min_edge`, `chord_splice.web_bolt_max_edge`, `chord_splice.web_bolt_gage_min_spacing`, `chord_splice.web_bolt_gage_max_spacing`, `chord_splice.plate_bolt_min_spacing`, `chord_splice.plate_bolt_max_spacing`, `chord_splice.plate_bolt_min_edge`, `chord_splice.plate_bolt_max_edge`, `chord_splice.plate_bolt_gage_min_spacing`, `chord_splice.plate_bolt_gage_max_spacing` | Pernos de los tramos y de la placa: separación y distancias al borde | §J3.3 a §J3.5 |
+
+**Fuera del alcance.** Cordón HSS (se empalma fuera del nudo), T empernada por el alma, sismo, fatiga y pandeo del cordón como barra.
+
+## Apoyo de armadura sobre un asiento (`connections/truss/seat.py`)
+
+Nudo de extremo de la armadura con cartela, apoyado sobre un asiento. Solo en el motor (`TrussSeat`, `SeatForces`, `check_truss_seat`, `check_truss_seat_envelope`, `truss_seat_detailing`, `seat_reaction`, `seat_joint_forces`). El asiento va bajo el cordón inferior o, con `gusset_side`, bajo el cordón superior de una armadura colgada. Debajo hay una placa superior de columna W o HSS (`SeatColumn`), el ala de una viga W (`SeatBeam`) o concreto (`SeatConcrete`).
+
+**Reacción.** El usuario da las fuerzas de las barras y del cordón; la reacción R y la fuerza horizontal H salen del equilibrio. La reacción actúa en el centro del asiento. Si no queda bajo el nudo, deja un momento M = R s + H a, que toma el cordón salvo que el usuario dé una parte a las barras (`member_shares`). El asiento no toma momento.
+
+**Asiento fijo o deslizante.** El fijo pasa H por los pernos o los anclajes. El deslizante (`Slide`, ranuras largas) la pasa solo por fricción: si H es mayor que μR no cumple, y donde μR es mayor que H se usa μR.
+
+**Reacción en el cordón.** Las alas verticales, el alma o las paredes del tubo se verifican como el alma de una viga sobre su apoyo, por analogía; el borde de la cartela no se cuenta. Si no alcanzan, se agregan rigidizadores (`SeatStiffeners`).
+
+Las barras, la cartela y el cordón conservan los ids `gusset_joint.*`; lo propio del apoyo lleva `truss_seat.<clave>`.
+
+| Id | Qué verifica | Cláusula |
+|---|---|---|
+| `truss_seat.web_yielding`, `truss_seat.web_crippling`, `truss_seat.web_buckling` | Cordón sobre el asiento: alas verticales, alma o paredes del tubo; el extremo del cordón cuenta como extremo de barra | §J10.2, §J10.3, §J10.5, §K2.3 |
+| `truss_seat.gusset_strip` | Franja de la cartela que recibe la reacción, con K = 1,2 (editable) | §J4.4 |
+| `truss_seat.edge_near_seat` | Filetes o pernos de la cartela en la zona del asiento, con la reacción concentrada | §J2.4, §J3.7, §J3.11 |
+| `truss_seat.chord_overhang`, `truss_seat.chord_overhang_shear` | Asiento fuera de la cartela: el cordón entre los dos con N, M y V | §H1.1, §G3 |
+| `truss_seat.stiffener_compression`, `truss_seat.stiffener_bearing`, `truss_seat.stiffener_weld`, `truss_seat.stiffener_gusset_shear`, `truss_seat.stiffener_slenderness` | Rigidizadores sobre el asiento: columna de 0,75 h, aplastamiento, filetes, corte de la cartela y esbeltez | §J10.8, §J4.4, §J7(a), §J2.4, §J4.2 |
+| `truss_seat.member_bending` | Barra a la que el usuario da una parte del momento | §H1.1 |
+| `truss_seat.plate_weld` | Filetes de la placa de apoyo al cordón | §J2.4 |
+| `truss_seat.plate_bending`, `truss_seat.legs_bending`, `truss_seat.concrete_bearing` | Asiento sobre concreto: flexión de la placa y de las alas con presión uniforme, y aplastamiento | Manual Parte 14; §J4.5; §J8 |
+| `truss_seat.bolt_shear`, `truss_seat.bolt_tension`, `truss_seat.uplift_bending` | Pernos o anclajes: corte, tracción por levantamiento con corte, y palanca en las alas o en la placa | §J3.7, §J3.8; Manual Parte 9 |
+| `truss_seat.chord_bearing`, `truss_seat.chord_tearout`, `truss_seat.support_bearing`, `truss_seat.support_tearout` | Aplastamiento y desgarre en el cordón o su placa y en el apoyo | §J3.11 |
+| `truss_seat.slide_friction`, `truss_seat.slot_length` | Asiento deslizante: la fuerza horizontal no pasa de μR y la ranura alcanza para el movimiento en los dos sentidos | estática; Tabla J3.3 |
+| `truss_seat.not_held` | Asiento sin pernos con levantamiento o fuerza horizontal | estática |
+| `truss_seat.beam_web_yielding`, `truss_seat.beam_web_crippling`, `truss_seat.beam_web_tension`, `truss_seat.beam_flange_prying` | Viga W de apoyo: alma bajo la reacción, y alma y ala con levantamiento | §J10.2, §J10.3; Manual Parte 9 |
+| `truss_seat.column_wall_yielding`, `truss_seat.column_wall_crippling`, `truss_seat.column_weld`, `truss_seat.cap_prying` | Columna de apoyo con placa superior: pared, soldadura y palanca. Son las de la viga sobre columna | §J10.2, §J10.3, §K2.3, §J2.4; Manual Parte 9 |
+| `truss_seat.anchor_steel_tension`, `truss_seat.anchor_concrete_breakout_tension`, `truss_seat.anchor_pullout`, `truss_seat.anchor_side_face_blowout`, `truss_seat.anchor_steel_shear`, `truss_seat.anchor_concrete_breakout_shear`, `truss_seat.anchor_pryout`, `truss_seat.anchor_interaction` | Anclajes con cabeza, con levantamiento y corte, con y sin mortero | ACI 318-19 §17.6 a §17.8 |
+| `truss_seat.anchors_lrfd_only` | Los anclajes no se revisan con ASD: no cumple hasta dar combinaciones LRFD | ACI 318-19 Cap. 17 |
+| `truss_seat.anchor_spacing`, `truss_seat.anchor_edge`, `truss_seat.anchor_depth` | Anclajes: separación, distancia al borde y espesor del concreto | ACI 318-19 Tabla 17.9.2(a), §20.5.1.3 |
+| `truss_seat.bolt_clearance`, `truss_seat.support_bolt_clearance`, `truss_seat.seat_on_support`, `truss_seat.plate_weld_fit`, `truss_seat.stiffener_clearance` | Caben las tuercas, la soldadura, los rigidizadores y el asiento | geometría |
+| `truss_seat.plate_weld_min_size`, `truss_seat.plate_weld_max_size`, `truss_seat.plate_weld_min_length`, `truss_seat.stiffener_weld_min_size`, `truss_seat.stiffener_weld_max_size`, `truss_seat.stiffener_weld_min_length` | Filetes de la placa y de los rigidizadores: tamaño y longitud | §J2.2b |
+| `truss_seat.chord_bolt_min_spacing`, `truss_seat.chord_bolt_max_spacing`, `truss_seat.chord_bolt_min_edge`, `truss_seat.chord_bolt_max_edge`, `truss_seat.chord_bolt_gage_min_spacing`, `truss_seat.support_bolt_min_spacing`, `truss_seat.support_bolt_max_spacing`, `truss_seat.support_bolt_min_edge`, `truss_seat.support_bolt_max_edge`, `truss_seat.support_bolt_gage_min_spacing` | Pernos en el cordón o su placa y en el apoyo: separación y distancias al borde | §J3.3 a §J3.5 |
+
+**Fuera del alcance.** Asiento que no es paralelo al cordón, fuerzas perpendiculares a la armadura, momento en el asiento, columna, viga o pedestal como elementos, llave de corte y sismo.
+
+## Apoyo de armadura contra una columna (`connections/truss/column_gusset.py`)
+
+El cordón y la diagonal extrema llegan a una cartela unida al ala o al alma de una columna W, sin asiento. Solo en el motor (`TrussColumnGusset`, `check_truss_column_gusset`, `check_truss_column_gusset_envelope`, `truss_column_detailing`, `column_moment`). La unión puede ser soldada (`GussetWeld`), con placa simple o ángulos dobles (`GussetShear`) o con placa de extremo (`GussetEndPlate`). Las tres primeras son las de los arriostres.
+
+**Dónde está la articulación.** Con el punto de trabajo en el eje de la columna, la unión toma el momento de la excentricidad entre ese eje y la cara. Con el punto en la cara (`work_point = 0`) la unión es una articulación y el momento va a la columna: `column_moment` lo da, y hay que incluirlo en el diseño de la columna. En los pernos en línea, M se suma a N en proporción a la distancia al centro.
+
+Las barras y la cartela conservan los ids `gusset_joint.*` (`left` diagonal inferior, `middle` cordón, `right` diagonal superior). Lo propio lleva `truss_column.<clave>`, y la placa simple o los ángulos, `truss_column.connection.<clave>` con los títulos de las conexiones a corte.
+
+| Id | Qué verifica | Cláusula |
+|---|---|---|
+| `truss_column.column_weld` | Filetes de la cartela a la columna o a la placa de extremo: el mayor entre el máximo y 1,25 veces el promedio | §J2.4; Manual Parte 13 |
+| `truss_column.gusset_column_edge` | Cartela a lo largo de la columna con N, V y M | Manual Ec. 9-1 |
+| `truss_column.gusset_column_rupture`, `truss_column.gusset_column_block_shear`, `truss_column.gusset_column_block_shear_axial`, `truss_column.gusset_column_block_shear_interaction` | Cartela empernada a la placa simple o a los ángulos: rotura y bloque de corte | §J4.2(b), §J4.3 |
+| `truss_column.column_web_yielding`, `truss_column.column_web_crippling`, `truss_column.column_web_yield_line`, `truss_column.column_flange_prying` | Ala o alma de la columna frente a N, con el momento de la unión | §J10.2, §J10.3; Manual Parte 9 |
+| `truss_column.angles_without_prying` | Ángulos en un alma flexible: tan gruesos que no dependen de la palanca | Manual Parte 9 |
+| `truss_column.plate_bolt_shear`, `truss_column.plate_bolt_tension`, `truss_column.plate_bolt_bearing`, `truss_column.plate_bolt_tearout`, `truss_column.column_bolt_bearing`, `truss_column.column_bolt_tearout` | Placa de extremo: pernos con corte y la tracción de N y M, y aplastamiento y desgarre en la placa y en la columna | §J3.7, §J3.8, §J3.11; Manual Parte 7 |
+| `truss_column.plate_shear_yield`, `truss_column.plate_shear_rupture`, `truss_column.plate_block_shear`, `truss_column.plate_prying` | Placa de extremo: corte, bloque de corte y palanca | §J4.2, §J4.3; Manual Parte 9 |
+| `truss_column.plate_bolt_clearance`, `truss_column.column_bolt_clearance`, `truss_column.plate_covers_edge`, `truss_column.connection_width`, `truss_column.connection_on_edge`, `truss_column.clearance_connection` | Caben los pernos, la placa y los ángulos, y las barras se separan de la unión | geometría |
+| `truss_column.column_weld_min_size`, `truss_column.column_weld_max_size`, `truss_column.column_weld_min_length` | Filetes de la cartela: tamaño y longitud | §J2.2b |
+| `truss_column.gusset_column_bolt_min_spacing`, `truss_column.gusset_column_bolt_max_spacing`, `truss_column.gusset_column_bolt_min_edge`, `truss_column.gusset_column_bolt_max_edge`, `truss_column.plate_bolt_min_spacing`, `truss_column.plate_bolt_max_spacing`, `truss_column.plate_bolt_min_edge`, `truss_column.plate_bolt_max_edge`, `truss_column.column_bolt_min_spacing`, `truss_column.column_bolt_max_spacing`, `truss_column.column_bolt_min_edge`, `truss_column.column_bolt_max_edge` | Pernos de la cartela, de la placa de extremo y de los ángulos: separación y distancias al borde | §J3.3 a §J3.5 |
+
+**Fuera del alcance.** Columna HSS, unión que no quede centrada en el borde de la cartela, la columna como barra y sismo.
+
 ## Columna sobre viga (`connections/column_on_beam/support.py`)
 
 Columna W o HSS (rectangular, cuadrada o redonda) apoyada sobre el ala superior de una viga W. Motor: `ColumnOnBeam`, `check_column_on_beam`, `check_column_on_beam_envelope`, `detailing_checks`. En el proyecto, bloque `column_on_beam` (`io/column_on_beam_project.py`, que también arma la viga HSS de B-1: los casos dan las fuerzas de la columna en ejes de la viga, P de compresión positiva, y `beam_forces` y `lower_forces` las de la viga y la columna inferior por caso), comando `openconex column-on-beam` y su ventana (`gui/column_on_beam.py`); también se usa desde OpenFEMConex. Configuraciones: A-1 columna soldada a una placa base apernada al ala, A-2 la misma con rigidizadores de apoyo a ambos lados del alma (`BearingStiffeners`, un par bajo cada cara de la columna que cruza la viga o un par bajo el eje), A-3 columna soldada directamente al ala, A-4 viga entre una columna arriba y otra abajo (`through=True`, mismo detalle en las dos alas, columna inferior opcional `lower_column`). La columna puede girar 90° (`ColumnSection.web_along_beam`) y quedar desplazada del alma (`eccentricity`). Ejes: x a lo largo de la viga, y transversal, z hacia arriba; las fuerzas de la columna (`ColumnBaseForces`: N en tracción positiva, V_x, V_y, M_x alrededor del eje de la viga, M_y en el plano de la viga, T) se dan en la cara superior de la placa y se trasladan a la cara de contacto. La columna inclinada es una fase posterior.
