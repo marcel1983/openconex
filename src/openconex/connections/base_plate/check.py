@@ -19,8 +19,8 @@ Shear lug (DG1 §4.5, Example 4.7-5; ACI 318-19 §17.11): the lug takes the
 shear component across its width (V2 for a lug along B, V3 for a lug along N,
 both for a cruciform lug); the rest goes to friction or to the rods. Its
 moment V e, with e = grout + h_sl/2, is added to the plate moment about the
-same axis and resisted by bearing and the rods. Checks: concrete bearing
-(ψbrg,sl from the axial load) and breakout toward an edge (when ca1 is given),
+same axis and resisted by bearing and the rods. Checks: concrete bearing down to
+2 t_sl (ψbrg,sl from the axial load) and breakout toward an edge (when ca1 is given),
 shear and flexure of the lug plate, its fillet welds, and hef ≥ 2.5 h_sl.
 """
 
@@ -84,7 +84,7 @@ class ShearLug:
     width: float
     """b_sl, across the shear."""
     embedment: float
-    """h_sl, depth bearing on the concrete (below the grout)."""
+    """h_sl, depth inside the concrete (below the grout); only 2 t_sl of it bears."""
     thickness: float
     weld: float
     """Fillet weld size on both faces of the lug."""
@@ -610,7 +610,8 @@ def _rod_strengths(bp: BasePlate) -> tuple[float, float]:
 
 def _lug_bearing(bp: BasePlate, P_: float, V: float, method: Method,
                  combo: str) -> CheckResult:
-    """Bearing of the lug with ψbrg,sl from the axial load (ACI 318-19 §17.11.2.2)."""
+    """Bearing of the lug down to 2 t_sl (ACI 318-19 §17.11.2.1.1), with ψbrg,sl from the
+    axial load (§17.11.2.2)."""
     lug = required(bp.shear_lug, "shear lug")
     c = Calc(method, combo)
     if P_ < 0:
@@ -621,7 +622,13 @@ def _lug_bearing(bp: BasePlate, P_: float, V: float, method: Method,
         psi = c.step(r"\psi_{brg,sl}", r"1 + \frac{4 P_u}{A_{bp} f'_c} \le 2",
                      min(1 + 4 * P_ / (bp.N * bp.B * bp.fc), 2.0),
                      clause="ACI 318-19 §17.11.2.2")
-    check = anchors.shear_lug_bearing(lug.width, lug.embedment, bp.fc, V, method, psi, combo)
+    crossed = lug.direction == "both"
+    depth = anchors.shear_lug_bearing_depth(lug.width, lug.embedment, lug.thickness, crossed)
+    stiffened = depth > min(lug.embedment, 2 * lug.thickness)
+    c.step("h_{ef,sl}", r"2 t_{sl} + (h_{sl} - 2 t_{sl}) \min(5 t_{sl}/b_{sl},\ 1)" if stiffened
+           else r"\min(h_{sl},\ 2 t_{sl})", depth, Kind.LENGTH, "ACI 318-19 §17.11.2.1.1",
+           h_sl=(lug.embedment, Kind.LENGTH), t_sl=(lug.thickness, Kind.THICKNESS))
+    check = anchors.shear_lug_bearing(lug.width, depth, bp.fc, V, method, psi, combo)
     return check.model_copy(update={"steps": (*c.steps, *check.steps)})
 
 

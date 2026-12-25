@@ -1289,7 +1289,7 @@ Fuerzas concentradas sobre una pared de HSS rectangular. Q_f según §K1.3 (Ec. 
 | `anchor.interaction` | Interacción tracción–corte | §17.8 | ✔ tracción y corte en anclajes |
 | `anchor.embedment_missing` | Concreto no verificado porque falta `hef` con barras traccionadas o con corte: no cumple (capacidad 0) | §17.6.2, §17.6.4, §17.7.3 | ✔ LRFD con `hef` = 0 |
 | `anchor.concrete_asd` | Recordatorio en cada combinación ASD con carga en las barras: el concreto (ACI 318) solo se verifica con combinaciones LRFD; estado «No aplica» | Cap. 17 | ✔ ASD |
-| `anchor.shear_lug_bearing` | Aplastamiento del concreto en la llave de corte | §17.11.2 | ✔ con llave |
+| `anchor.shear_lug_bearing` | Aplastamiento del concreto en la llave de corte, hasta dos espesores de profundidad | §17.11.2 | ✔ con llave |
 | `anchor.shear_lug_breakout` | Arrancamiento del concreto por la llave | §17.11.3 | ✔ con llave y `ca1` |
 | `anchor.reinforcement` | Refuerzo de anclaje en tracción | §17.5.2.1 | con refuerzo LRFD |
 | `anchor.reinforcement_development` | Desarrollo del gancho sobre el plano de falla | §25.4.3.1 | con refuerzo LRFD |

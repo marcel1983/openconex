@@ -133,8 +133,8 @@ Esta página se genera desde `src/openconex/i18n/help.es.toml`. Cada entrada res
 |---|---|---|---|---|---|
 | `shear_lug` | Placa soldada bajo la placa base para transmitir corte. | Active el bloque y defina ancho, empotramiento, espesor, soldadura y bordes. | Añade las comprobaciones de aplastamiento, flexión y soldadura. | — | PB |
 | `shear_lug.width` | Ancho de la llave de corte. | Escriba el ancho; debe ser positivo. | Afecta el aplastamiento y la flexión. | — | PB |
-| `shear_lug.embedment` | Profundidad embebida de la llave. | Escriba la profundidad; debe ser positiva. | Afecta el aplastamiento del concreto. | — | PB |
-| `shear_lug.thickness` | Espesor de la placa de la llave. | Escriba el espesor; debe ser positivo. | Afecta flexión y soldadura. | — | PB |
+| `shear_lug.embedment` | Profundidad embebida de la llave. | Escriba la profundidad; debe ser positiva. | Afecta el arrancamiento, el brazo de la llave y el aplastamiento del concreto, que cuenta solo hasta dos espesores de profundidad (ACI 318-19 §17.11.2.1.1). | — | PB |
+| `shear_lug.thickness` | Espesor de la placa de la llave. | Escriba el espesor; debe ser positivo. | Afecta flexión, soldadura y aplastamiento del concreto: apoyan dos espesores de profundidad. | — | PB |
 | `shear_lug.weld` | Filete de soldadura de la llave a la placa base. | Escriba el tamaño; debe ser positivo. | Afecta la capacidad de la soldadura. | — | PB |
 | `shear_lug.direction` | Orientación de la llave respecto a los ejes. | Elija strong, weak o both. | Cambia la geometría y las comprobaciones de flexión. | strong | PB |
 | `shear_lug.grade` | Acero de la llave de corte. | Elija un acero de la biblioteca. | Define Fy y Fu de la llave. | ASTM A572 Gr. 50 | PB |

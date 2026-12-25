@@ -43,6 +43,7 @@ __all__ = [
     "pullout_hook",
     "shank_area",
     "shear_lug_bearing",
+    "shear_lug_bearing_depth",
     "shear_lug_breakout",
     "shear_reinforcement",
     "side_face_blowout",
@@ -428,17 +429,33 @@ def tension_shear_interaction(Nua: float, phiNn: float, Vua: float, phiVn: float
     return c.result("anchor.interaction", clause, value, 1.2, Kind.DIMENSIONLESS)
 
 
-def shear_lug_bearing(width: float, embedment: float, fc: float, demand: float, method: Method,
+def shear_lug_bearing_depth(width: float, embedment: float, thickness: float,
+                            crossed: bool = False) -> float:
+    """Depth h_ef,sl that bears, so that A_ef,sl = b_sl h_ef,sl (§17.11.2.1.1) [mm].
+
+    Only 2 t_sl below the surface of the concrete bears. In a cruciform lug
+    (``crossed``) each plate stiffens the other one: below that depth, the stiffener
+    and 2 t_sl at each side of it (5 t_sl in all) bear too, if the stiffener projects
+    at least 0.5 h_sl from the lug (§17.11.2.3). That strip is given as the
+    equivalent depth over the whole width.
+    """
+    depth = min(embedment, 2 * thickness)
+    if crossed and (width - thickness) / 2 >= 0.5 * embedment:
+        depth += (embedment - depth) * min(5 * thickness / width, 1.0)
+    return depth
+
+
+def shear_lug_bearing(width: float, depth: float, fc: float, demand: float, method: Method,
                       psi_brg: float = 1.0, combo: str = "") -> CheckResult:
     """Vbrg,sl = 1.7 f'c Aef,sl ψbrg,sl (§17.11.2), φ = 0.65.
 
-    Only the embedded depth (up to 2 × lug thickness below the grout is ignored
-    by the caller when it applies) bears.
+    ``depth`` is the depth that bears, from :func:`shear_lug_bearing_depth`, not the
+    whole embedment of the lug.
     """
     clause = f"{ACI} §17.11.2"
     _require_lrfd(method)
     c = Calc(method, combo)
-    aef = c.step("A_{ef,sl}", "b_{sl} h_{ef,sl}", width * embedment, Kind.AREA, clause)
+    aef = c.step("A_{ef,sl}", "b_{sl} h_{ef,sl}", width * depth, Kind.AREA, clause)
     rn = c.step("V_{brg,sl}", r"1.7 f'_c A_{ef,sl} \psi_{brg,sl}", 1.7 * _fc(fc) * aef * psi_brg,
                 Kind.FORCE, f"{ACI} Eq. 17.11.2.1")
     cap = c.available(rn, SHEAR_LUG, Kind.FORCE, clause, "V_{brg,sl}")
