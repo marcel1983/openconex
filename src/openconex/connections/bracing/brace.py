@@ -26,7 +26,7 @@ Checks:
   the average of Thornton's three lengths), block shear (§J4.3), shear yielding and
   rupture along the welds of the brace (§J4.2);
 * plates that reinforce the net section of the brace (AISC 341-22 §F2.5b(c));
-* detailing: fillet sizes (§J2.2b), bolt spacing and edge distances (§J3.3, §J3.4), the
+* detailing: fillet sizes (§J2.2b), bolt spacing and edge distances (§J3.4, §J3.5), the
   joint inside the gusset and the brace clear of the parts next to it.
 
 :func:`fillet_line` and :func:`interface_yield` check a gusset edge under N, V and M.

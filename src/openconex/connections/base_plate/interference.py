@@ -120,10 +120,10 @@ def _check_plate_edge(bp: BasePlate, positions: list[tuple[float, float]], half:
     c.step("l_{e,min}", "Tabla J3.4", table_edge, Kind.LENGTH, f"{SPEC} Tabla J3.4")
     c.step(r"a_{ws}/2", "", half, Kind.LENGTH, "AISC Manual Tabla 14-2")
     c.step("l_{e,req}", r"\max(l_{e,min},\ a_{ws}/2)", required, Kind.LENGTH,
-           f"{SPEC} §J3.4")
+           f"{SPEC} §J3.5")
     c.step("l_{e,prov}", "mínima distancia del eje a un borde de la placa", actual,
            Kind.LENGTH, DG1)
-    return c.result("base_plate.anchor_plate_edge", f"{SPEC} §J3.4", required,
+    return c.result("base_plate.anchor_plate_edge", f"{SPEC} §J3.5", required,
                     actual, Kind.LENGTH)
 
 
@@ -149,13 +149,13 @@ def _check_rebars(bp: BasePlate, positions: list[tuple[float, float]], method: M
             pairs.append((ratio, required, actual, x, y, bar))
     _, required, actual, x, y, bar = max(pairs, key=lambda item: item[0])
     c = Calc(method, combo)
-    c.step("d_a/2 + d_b/2", "", required, Kind.LENGTH, f"{SPEC} §J3.3")
+    c.step("d_a/2 + d_b/2", "", required, Kind.LENGTH, f"{SPEC} §J3.4")
     c.step("c_{bar}", "distancia libre entre ejes", actual, Kind.LENGTH,
-           f"{SPEC} §J3.3; ACI 318-19 §25.2")
+           f"{SPEC} §J3.4; ACI 318-19 §25.2")
     c.step("x_a", "", x, Kind.LENGTH, DG1, y_a=(y, Kind.LENGTH),
            x_b=(bar.x, Kind.LENGTH), y_b=(bar.y, Kind.LENGTH),
            d_b=(bar.diameter, Kind.LENGTH))
-    return c.result("base_plate.anchor_rebar_clearance", f"{SPEC} §J3.3", required,
+    return c.result("base_plate.anchor_rebar_clearance", f"{SPEC} §J3.4", required,
                     actual, Kind.LENGTH)
 
 

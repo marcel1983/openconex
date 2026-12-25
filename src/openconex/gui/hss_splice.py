@@ -106,8 +106,8 @@ BLIND_FIELDS = (
     ("hole", "Diámetro del agujero", "L"),
     ("phi", "φ", "float:0.1:1"),
     ("omega", "Ω", "float:1:5"),
-    ("min_spacing", "Separación mínima (vacío: §J3.3)", "L"),
-    ("min_edge", "Distancia mínima al borde (vacío: §J3.4)", "L"))
+    ("min_spacing", "Separación mínima (vacío: §J3.4)", "L"),
+    ("min_edge", "Distancia mínima al borde (vacío: §J3.5)", "L"))
 QUANTITY_KINDS = {"L": L, "T": T, "F": F, "A": Kind.AREA, "M": Kind.MOMENT}
 CASE_COLUMNS = (("P", "P", F), ("V", "V", F), ("M", "M", Kind.MOMENT),
                 ("V_weak", "V débil", F), ("M_weak", "M débil", Kind.MOMENT),

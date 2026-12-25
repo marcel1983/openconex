@@ -102,7 +102,7 @@ Hacer un fork de Osdag y "agregar AISC" en realidad es reescribir el cálculo de
 |---|---|
 | `cad/items/` (perno, tuerca, arandela, placa, perfil I, tubos, ángulo, soldaduras de filete y ranura, rigidizadores, mortero, concreto, anclaje) | Portar a OCP/build123d (misma API de OpenCASCADE) para el visor 3D y la exportación STEP |
 | `cad/*Cad/` (ensamblado 3D de cada conexión) | Referencia para la geometría y el posicionamiento de las piezas |
-| Catálogo de tipologías y reglas de detallado (distancias a bordes, separación de pernos, tamaños de soldadura) | Referencia de casos que el programa debe cubrir; las reglas se reescriben con AISC J3.3–J3.5 y J2 |
+| Catálogo de tipologías y reglas de detallado (distancias a bordes, separación de pernos, tamaños de soldadura) | Referencia de casos que el programa debe cubrir; las reglas se reescriben con AISC J3.4–J3.6 y J2 |
 | Flujo de la interfaz (entrada → preferencias de diseño → salida → 3D) | Inspiración de experiencia de usuario |
 | Casos de uso y validación de su equipo | Referencia; no son válidos para AISC |
 

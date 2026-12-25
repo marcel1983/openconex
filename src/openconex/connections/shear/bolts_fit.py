@@ -45,7 +45,7 @@ def check_edge(label: str, value: float, bolt: BoltSpec) -> None:
 
 
 def check_spacing(label: str, value: float, bolt: BoltSpec) -> None:
-    """Require a centre-to-centre spacing no smaller than §J3.3."""
+    """Require a centre-to-centre spacing no smaller than §J3.4."""
     required = min_spacing(bolt.diameter)
     if value + TOL < required:
         fail(f"{label} = {fmt_length(value)} es menor que la separación mínima "

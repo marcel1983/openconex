@@ -20,9 +20,9 @@ Columna **Placa base**: ✔ la usa `check_base_plate`; — solo existe en la bib
 | `base_plate.weak_base_area` | Sección reducida de la barra dúctil | DG1 §6.4.2 | ✔ |
 | `base_plate.weak_base_stretch` | Longitud de estiramiento de la barra dúctil | DG1 §6.4.2 | ✔ |
 | `base_plate.anchor_column_clearance` | Separación de los anclajes a la columna | DG1 §4.2 | ✔ con placa expuesta |
-| `base_plate.anchor_plate_edge` | Distancia de los anclajes al borde de la placa | AISC 360-22 §J3.4 | ✔ con placa expuesta |
+| `base_plate.anchor_plate_edge` | Distancia de los anclajes al borde de la placa | AISC 360-22 §J3.5 | ✔ con placa expuesta |
 | `base_plate.anchor_lug_clearance` | Separación de los anclajes a la llave de corte | DG1 §4.5 | ✔ con `shear_lug` |
-| `base_plate.anchor_rebar_clearance` | Separación de los anclajes a las barras del pedestal | AISC 360-22 §J3.3 | ✔ con `pedestal_rebars` |
+| `base_plate.anchor_rebar_clearance` | Separación de los anclajes a las barras del pedestal | AISC 360-22 §J3.4 | ✔ con `pedestal_rebars` |
 | `base_plate.friction` | Corte por fricción | DG1 §4.3.5, Ec. 4-30 | ✔ |
 | `base_plate.friction_mu_note` | Aviso: μ mayor que el 0,4 de la DG1 (no verificado) | DG1 §4.3.5 | — |
 | `base_plate.rod_combined` | Barra con tracción, corte y flexión (arandelas soldadas) | AISC 360-22 §J3.8; DG1 Ej. 4.7-6 | ✔ |
@@ -121,7 +121,7 @@ Manual AISC Parte 10, configuración convencional, con pernos en una fila. Integ
 | `single_plate.max_a` | a ≤ 3½ in; si no, use la placa extendida | Manual Parte 10 |
 | `single_plate.max_thickness` | mín(t_p, t_w) ≤ d/2 + 1/16 in | Manual Parte 10 |
 | `single_plate.leh` | l_eh ≥ 2d | Manual Parte 10 |
-| `single_plate.lev` | l_ev según la Tabla J3.4 | §J3.4 |
+| `single_plate.lev` | l_ev según la Tabla J3.4 | §J3.5 |
 | `single_plate.weld_size` | w ≥ 5t_p/8 | Manual Parte 10 |
 | `single_plate.support_thickness` | t_min = 3,09 D/F_u del apoyo | Manual Ec. 9-6 |
 
@@ -471,10 +471,10 @@ Empalmes apernados de viga y de columna con cubreplacas (F7, AISC 360-22 Capítu
 | `splice.upper_flange_block_shear` | Bloque de corte del ala de la columna superior | §J4.3 |
 | `splice.lower_flange_block_shear` | Bloque de corte del ala de la columna inferior | §J4.3 |
 | `splice.beam_flexural_rupture` | Rotura de la viga en los agujeros del ala, M_n = F_u A_fn S_x / A_fg; aplicable si F_u A_fn < Y_t F_y A_fg | §F13.1, Ec. F13-1 |
-| `splice.flange_min_spacing` | Separación mínima de los pernos de ala, 2⅔ d | §J3.3 |
-| `splice.flange_min_edge` | Distancia mínima al borde de los pernos de ala (la menor de las del perfil, la placa y los bordes laterales) | §J3.4, Tabla J3.4 |
-| `splice.flange_max_spacing` | Separación máxima de los pernos de ala | §J3.5 |
-| `splice.flange_max_edge` | Distancia máxima al borde de los pernos de ala | §J3.5 |
+| `splice.flange_min_spacing` | Separación mínima de los pernos de ala, 2⅔ d | §J3.4 |
+| `splice.flange_min_edge` | Distancia mínima al borde de los pernos de ala (la menor de las del perfil, la placa y los bordes laterales) | §J3.5, Tabla J3.4 |
+| `splice.flange_max_spacing` | Separación máxima de los pernos de ala | §J3.6 |
+| `splice.flange_max_edge` | Distancia máxima al borde de los pernos de ala | §J3.6 |
 | `splice.web_bolts` | Pernos del alma de un lado por centro instantáneo con la resultante de V y P_w; r_n = mín(doble corte, aplastamiento en el alma, aplastamiento y desgarro vertical en las dos placas) | Manual Parte 7; §J3.7, §J3.11 |
 | `splice.web_plate_shear_yielding` | Fluencia por corte de las dos cubreplacas del alma | §J4.2(a) |
 | `splice.web_plate_shear_rupture` | Rotura por corte de las dos cubreplacas del alma | §J4.2(b) |
@@ -484,10 +484,10 @@ Empalmes apernados de viga y de columna con cubreplacas (F7, AISC 360-22 Capítu
 | `splice.web_plate_tension_yielding` | Fluencia por tracción de las cubreplacas del alma con P_w de tracción | §J4.1(a) |
 | `splice.web_plate_tension_rupture` | Rotura por tracción de las cubreplacas del alma, A_e ≤ 0,85 A_g | §J4.1(b) |
 | `splice.web_plate_fit` | Altura de las cubreplacas del alma dentro de la distancia T = d − 2 k_des | Manual Parte 9 |
-| `splice.web_min_spacing` | Separación mínima de los pernos del alma | §J3.3 |
-| `splice.web_min_edge` | Distancia mínima al borde de los pernos del alma | §J3.4, Tabla J3.4 |
-| `splice.web_max_spacing` | Separación máxima de los pernos del alma | §J3.5 |
-| `splice.web_max_edge` | Distancia máxima al borde de los pernos del alma | §J3.5 |
+| `splice.web_min_spacing` | Separación mínima de los pernos del alma | §J3.4 |
+| `splice.web_min_edge` | Distancia mínima al borde de los pernos del alma | §J3.5, Tabla J3.4 |
+| `splice.web_max_spacing` | Separación máxima de los pernos del alma | §J3.6 |
+| `splice.web_max_edge` | Distancia máxima al borde de los pernos del alma | §J3.6 |
 | `splice.column_flange_bearing` | Aplastamiento del ala superior sobre la inferior, R_n = 1,8 F_y A_pb con A_pb = mín(b_f) × espesor de contacto; capacidad nula si las alas no se tocan (hace falta una placa de apoyo, no implementada) | §J7(a), Ec. J7-1 |
 | `splice.column_web_bearing` | Aplastamiento del alma con P_w | §J7(a), Ec. J7-1 |
 | `splice.filler_thickness` | Rellenos no desarrollados de más de 1/4 in: espesor ≤ 3/4 in | §J5.2(b) |
@@ -568,8 +568,8 @@ Reparto de fuerzas (`leg_forces`, elástico sobre la sección del miembro en la 
 | `angle_splice.gap_fit` | 2L-1: 2 t_p ≤ separación; 2L-2: t_p ≤ separación | geometría |
 | `angle_splice.filler_thickness` | Rellenos no desarrollados de más de 1/4 in: espesor ≤ 3/4 in | §J5.2(b) |
 | `angle_splice.v_gage_fillet`, `angle_splice.h_gage_fillet` | Primera línea de pernos fuera del filete: gramil ≥ k_des + d_h/2 (si se da k_des) | Manual Parte 1 (gramiles) |
-| `angle_splice.v_min_spacing`, `angle_splice.h_min_spacing`, `angle_splice.v_max_spacing`, `angle_splice.h_max_spacing` | Separación mínima y máxima de los pernos (paso, entre líneas y a través de la junta) | §J3.3, §J3.5 |
-| `angle_splice.v_min_edge`, `angle_splice.h_min_edge`, `angle_splice.v_max_edge`, `angle_splice.h_max_edge` | Distancia mínima y máxima al borde: extremo del tramo, extremo de la cubreplaca, punta del ala y bordes de la cubreplaca | §J3.4, §J3.5 |
+| `angle_splice.v_min_spacing`, `angle_splice.h_min_spacing`, `angle_splice.v_max_spacing`, `angle_splice.h_max_spacing` | Separación mínima y máxima de los pernos (paso, entre líneas y a través de la junta) | §J3.4, §J3.6 |
+| `angle_splice.v_min_edge`, `angle_splice.h_min_edge`, `angle_splice.v_max_edge`, `angle_splice.h_max_edge` | Distancia mínima y máxima al borde: extremo del tramo, extremo de la cubreplaca, punta del ala y bordes de la cubreplaca | §J3.5, §J3.6 |
 
 No se verifican: el miembro a compresión ni a flexión (diseño del miembro), la torsión, el corte perpendicular al ala en L-1 (se toma nulo), la holgura de llave dentro de la separación del 2L ni el tresbolillo (las líneas se suponen alineadas).
 
@@ -607,7 +607,7 @@ La sección de ambos tubos en la junta se verifica con resistencias de sección 
 | `hss_splice.weld_a`, `hss_splice.weld_b` | Soldadura de cada tubo a su placa (bridas y placa intermedia): tensión elástica de línea | §J2.4; Manual Parte 8 |
 | `hss_splice.weld_a_develops_wall`, `hss_splice.weld_b_develops_wall` | R-1: la soldadura desarrolla φF_y A_g de la pared (k_ds = 1,5) | DG24 §7.3.1 |
 | `hss_splice.weld_a_min_size`, `hss_splice.weld_b_min_size` | Tamaño mínimo del filete | §J2.2b, Tabla J2.4 |
-| `hss_splice.bolts_min_spacing`, `hss_splice.bolts_max_spacing`, `hss_splice.bolts_min_edge` | Separación mínima y máxima de los pernos y distancia mínima al borde de la brida | §J3.3, §J3.4, §J3.5 |
+| `hss_splice.bolts_min_spacing`, `hss_splice.bolts_max_spacing`, `hss_splice.bolts_min_edge` | Separación mínima y máxima de los pernos y distancia mínima al borde de la brida | §J3.4, §J3.5, §J3.6 |
 | `hss_splice.nut_clearance_a`, `hss_splice.nut_clearance_b` | b ≥ w + mitad de la tuerca entre vértices (tuerca hexagonal pesada) | Manual Tabla 7-15; ASME B18.2.6 |
 | `hss_splice.bolts_within_corners` | C-1 y C-2: ningún perno más allá de las esquinas del tubo menor | DG24 §7.3.2, §7.3.3 |
 | `hss_splice.pjp_weld` | W-1 PJP: σ_max t y el corte frente a 0,60 F_EXX E (φ = 0,80 sin corte, 0,75 con corte) | §J2.4, Tabla J2.5 |
@@ -641,7 +641,7 @@ La sección de ambos tubos en la junta se verifica con resistencias de sección 
 | `hss_splice.side_wall_z_a_block_shear`, `hss_splice.side_wall_z_b_block_shear`, `hss_splice.side_wall_y_a_block_shear`, `hss_splice.side_wall_y_b_block_shear` | S-1: bloque de corte en la pared del tubo entre las líneas exteriores de pernos | §J4.3 |
 | `hss_splice.side_tube_a_net_rupture`, `hss_splice.side_tube_b_net_rupture` | S-1: rotura del tubo en la fila de agujeros, σ_max A_g frente a φF_u U A_n; U = 1 con las cuatro caras, U = 1 − x̄/l con un par | §D2(b), §D3, Tabla D3.1 caso 2 |
 | `hss_splice.side_shear_path` | S-1: V_y sin cubreplacas en ±z o V_z sin cubreplacas en ±y no tiene camino (falla) | camino de cargas |
-| `hss_splice.side_bolts_z_min_spacing`, `hss_splice.side_bolts_z_max_spacing`, `hss_splice.side_bolts_z_min_edge`, `hss_splice.side_bolts_z_max_edge`, `hss_splice.side_bolts_y_min_spacing`, `hss_splice.side_bolts_y_max_spacing`, `hss_splice.side_bolts_y_min_edge`, `hss_splice.side_bolts_y_max_edge` | S-1: separación y distancia al borde (pernos ciegos: mínimos del fabricante si se dan) | §J3.3, §J3.4, §J3.5 |
+| `hss_splice.side_bolts_z_min_spacing`, `hss_splice.side_bolts_z_max_spacing`, `hss_splice.side_bolts_z_min_edge`, `hss_splice.side_bolts_z_max_edge`, `hss_splice.side_bolts_y_min_spacing`, `hss_splice.side_bolts_y_max_spacing`, `hss_splice.side_bolts_y_min_edge`, `hss_splice.side_bolts_y_max_edge` | S-1: separación y distancia al borde (pernos ciegos: mínimos del fabricante si se dan) | §J3.4, §J3.5, §J3.6 |
 | `hss_splice.side_bolts_z_on_flat`, `hss_splice.side_bolts_y_on_flat` | S-1: las líneas de pernos caben en la parte plana de la cara, (n_l − 1) g + d_h ≤ B − 3t | §B4.1b(d) |
 | `hss_splice.side_filler_z_a`, `hss_splice.side_filler_z_b`, `hss_splice.side_filler_y_a`, `hss_splice.side_filler_y_b` | S-1: relleno no desarrollado ≤ 3/4 in | §J5.2 |
 | `hss_splice.side_plate_z_width`, `hss_splice.side_plate_y_width` | S-1 con cuatro caras: las cubreplacas no se cruzan en las esquinas (b_z ≤ B, b_y ≤ H) | geometría |
@@ -663,18 +663,18 @@ Apoyo apernado de una armadura en una columna HSS o W (Manual 16.ª ed., Parte 1
 | `truss.column_plate_prying` | Placa de columna: tracción con efecto palanca, T-stub de ancho equivalente p = 2 R_n b'/(F_y t²) | Manual Parte 9 |
 | `truss.column_plate_bearing` | Aplastamiento en el agujero | §J3.11(a) |
 | `truss.column_plate_tearout` | Desgarro en el agujero | §J3.11(b) |
-| `truss.column_plate_min_spacing` | Separación mínima | §J3.3 |
-| `truss.column_plate_max_spacing` | Separación máxima | §J3.5 |
-| `truss.column_plate_min_edge` | Distancia mínima al borde | §J3.4, Tabla J3.4 |
-| `truss.column_plate_max_edge` | Distancia máxima al borde | §J3.5 |
+| `truss.column_plate_min_spacing` | Separación mínima | §J3.4 |
+| `truss.column_plate_max_spacing` | Separación máxima | §J3.6 |
+| `truss.column_plate_min_edge` | Distancia mínima al borde | §J3.5, Tabla J3.4 |
+| `truss.column_plate_max_edge` | Distancia máxima al borde | §J3.6 |
 | `truss.truss_plate_panel` | Igual que `truss.column_plate_panel`, en la placa de armadura | análisis racional |
 | `truss.truss_plate_prying` | Igual que `truss.column_plate_prying`, en la placa de armadura | Manual Parte 9 |
 | `truss.truss_plate_bearing` | Aplastamiento en el agujero de la placa de armadura | §J3.11(a) |
 | `truss.truss_plate_tearout` | Desgarro en el agujero de la placa de armadura | §J3.11(b) |
-| `truss.truss_plate_min_spacing` | Separación mínima | §J3.3 |
-| `truss.truss_plate_max_spacing` | Separación máxima | §J3.5 |
-| `truss.truss_plate_min_edge` | Distancia mínima al borde | §J3.4, Tabla J3.4 |
-| `truss.truss_plate_max_edge` | Distancia máxima al borde | §J3.5 |
+| `truss.truss_plate_min_spacing` | Separación mínima | §J3.4 |
+| `truss.truss_plate_max_spacing` | Separación máxima | §J3.6 |
+| `truss.truss_plate_min_edge` | Distancia mínima al borde | §J3.5, Tabla J3.4 |
+| `truss.truss_plate_max_edge` | Distancia máxima al borde | §J3.6 |
 | `truss.column_sidewall_compression` | Paredes laterales de la HSS bajo la compresión de la placa (`hss.sidewall_yielding`) | §K2.3, §J10.2 |
 | `truss.column_sidewall_crippling` | Aplastamiento de las paredes laterales (`hss.sidewall_crippling`) | §K2.3, §J10.3; §K1.3 |
 | `truss.column_sidewall_tension` | Paredes laterales bajo la tracción de los pernos, l_b = tramo de filas en tracción + 5 t_p | §K2.3, §J10.2 |
@@ -685,7 +685,7 @@ Apoyo apernado de una armadura en una columna HSS o W (Manual 16.ª ed., Parte 1
 | `truss.stiffener_yielding` | Atiezador como placa transversal sobre la HSS (`hss.transverse_yielding`) | §K1.2a, Ec. K1-1 |
 | `truss.column_flange_prying` | Columna W (`WColumnSide`): la placa de armadura se aperna al ala, que toma el lugar de la placa de columna; T-stub de la Parte 9 con b hasta la cara del alma (`Panel(c = g/2 − t_w/2)`) y ancho igual al paso | Manual Parte 9 |
 | `truss.column_flange_bearing`, `truss.column_flange_tearout` | Aplastamiento y desgarro de los pernos en el ala | §J3.11 |
-| `truss.column_flange_min_spacing`, `truss.column_flange_max_spacing`, `truss.column_flange_min_edge`, `truss.column_flange_max_edge` | Detallado de los pernos en el ala (el ala es continua: solo el borde lateral) | §J3.3 a §J3.5 |
+| `truss.column_flange_min_spacing`, `truss.column_flange_max_spacing`, `truss.column_flange_min_edge`, `truss.column_flange_max_edge` | Detallado de los pernos en el ala (el ala es continua: solo el borde lateral) | §J3.4 a §J3.6 |
 | `truss.column_flange_panel` | Solo si se dan atiezadores entre filas en el ala (`Panel.stiffener_spacing`) | análisis racional |
 | `truss.column_web_compression` | Columna W: fluencia local del alma bajo la zona comprimida, l_b = largo de contacto (`local.web_local_yielding`; Ec. J10-3 si la columna termina en la unión) | §J10.2 |
 | `truss.column_web_crippling` | Columna W: aplastamiento del alma bajo la zona comprimida (`local.web_local_crippling`) | §J10.3 |
@@ -792,12 +792,12 @@ Viga W o armada, continua sobre una columna W o HSS (rectangular, cuadrada o red
 | `beam_on_column.beam_flexure` | Sección de la viga sobre la columna, sin pandeo lateral (es del miembro) | §F2, §F3 |
 | `beam_on_column.beam_shear` | Corte mayor de los dos lados | §G2.1 |
 | `beam_on_column.beam_flange_rupture` | Ala inferior en tracción (momento positivo, por ejemplo con succión) con dos agujeros | §F13.1 |
-| `beam_on_column.plate_min_spacing` | Separación mínima en la placa | §J3.3 |
-| `beam_on_column.plate_min_edge` | Borde mínimo en la placa | §J3.4 |
-| `beam_on_column.plate_max_edge` | Borde máximo en la placa | §J3.5 |
-| `beam_on_column.flange_min_spacing` | Separación mínima en el ala | §J3.3 |
-| `beam_on_column.flange_min_edge` | Borde mínimo en el ala y en el extremo de la viga | §J3.4 |
-| `beam_on_column.flange_max_edge` | Borde máximo en el ala | §J3.5 |
+| `beam_on_column.plate_min_spacing` | Separación mínima en la placa | §J3.4 |
+| `beam_on_column.plate_min_edge` | Borde mínimo en la placa | §J3.5 |
+| `beam_on_column.plate_max_edge` | Borde máximo en la placa | §J3.6 |
+| `beam_on_column.flange_min_spacing` | Separación mínima en el ala | §J3.4 |
+| `beam_on_column.flange_min_edge` | Borde mínimo en el ala y en el extremo de la viga | §J3.5 |
+| `beam_on_column.flange_max_edge` | Borde máximo en el ala | §J3.6 |
 | `beam_on_column.beam_flange_gage` | Gramil mínimo t_w + 2(k_des − t_f) + d_h | Manual Parte 1; geometría |
 
 **Sujeción lateral.** La cabeza de la columna y el ala inferior de la viga necesitan una sujeción lateral en el apoyo. Si la riostra declarada cumple, la unión no recibe el momento de la sujeción. Si no cumple y hay rigidizadores de altura completa, estos toman toda la fuerza: el momento P_br d pasa por rigidizadores, soldaduras, pernos y columna. §J10.4 no se verifica porque un apoyo sin sujeción ya no cumple.
@@ -861,7 +861,7 @@ Los resultados llevan el id `gusset_joint.<barra>.<clave>` en cada barra (`gusse
 | `gusset_joint.angle_block_shear`, `gusset_joint.lap_block_shear`, `gusset_joint.gusset_block_shear` | Bloque de corte de los ángulos, de la placa del HSS y de la cartela | §J4.3 |
 | `gusset_joint.lap_shear_yield`, `gusset_joint.lap_shear_rupture`, `gusset_joint.lap_yield`, `gusset_joint.lap_rupture` | Placa del HSS: corte junto a la ranura y tracción | §J4.1, §J4.2 |
 | `gusset_joint.lap_eccentric`, `gusset_joint.gusset_eccentric` | HSS con placa, en compresión: flexión por la excentricidad del traslapo | §H1.1, §J4.4; ASI Tech Note TN003 |
-| `gusset_joint.bolt_min_spacing`, `gusset_joint.bolt_max_spacing`, `gusset_joint.bolt_min_edge`, `gusset_joint.bolt_max_edge`, `gusset_joint.bolt_gage_min_spacing`, `gusset_joint.bolt_gage_max_spacing`, `gusset_joint.gusset_bolt_min_edge` | Pernos de la barra: separación y distancias al borde | §J3.3 a §J3.5 |
+| `gusset_joint.bolt_min_spacing`, `gusset_joint.bolt_max_spacing`, `gusset_joint.bolt_min_edge`, `gusset_joint.bolt_max_edge`, `gusset_joint.bolt_gage_min_spacing`, `gusset_joint.bolt_gage_max_spacing`, `gusset_joint.gusset_bolt_min_edge` | Pernos de la barra: separación y distancias al borde | §J3.4 a §J3.6 |
 | `gusset_joint.whitmore_yield`, `gusset_joint.whitmore_rupture` | Cartela en la sección de Whitmore; en los ángulos soldados, 30° desde el inicio de cada filete | §J4.1; Manual Parte 9 |
 | `gusset_joint.whitmore_buckling` | Pandeo de la cartela bajo una barra comprimida, K = 0,65 (editable) y la mayor entre la longitud sobre el eje y el promedio de Thornton | §J4.4; Manual Parte 9; DG29 Apéndice C |
 | `gusset_joint.partial_shear` | Plano parcial de corte junto a una diagonal comprimida | NCHRP 12-84; §J4.2(a) |
@@ -873,7 +873,7 @@ Los resultados llevan el id `gusset_joint.<barra>.<clave>` en cada barra (`gusse
 | `gusset_joint.chord_base_metal` | Cordón 2L soldado: rotura del ala del ángulo o de media cartela junto al filete más cargado | §J4.2(b) |
 | `gusset_joint.chord_bolts` | Cordón 2L empernado: perno más cargado (método elástico) contra el menor entre corte doble, aplastamiento y desgarre con la menor distancia libre | §J3.7, §J3.11; Manual Parte 7 |
 | `gusset_joint.chord_weld_min_size`, `gusset_joint.chord_weld_max_size`, `gusset_joint.chord_weld_min_length`, `gusset_joint.chord_weld_fit` | Soldadura al cordón: tamaño y longitud; cabe en la cartela (PJP: garganta hasta el espesor más delgado) | §J2.1a, §J2.2b |
-| `gusset_joint.chord_bolt_min_spacing`, `gusset_joint.chord_bolt_max_spacing`, `gusset_joint.chord_bolt_min_edge`, `gusset_joint.chord_bolt_max_edge`, `gusset_joint.chord_bolt_gage_min_spacing`, `gusset_joint.chord_bolt_gage_max_spacing` | Pernos del cordón: separación y distancias al borde | §J3.3 a §J3.5 |
+| `gusset_joint.chord_bolt_min_spacing`, `gusset_joint.chord_bolt_max_spacing`, `gusset_joint.chord_bolt_min_edge`, `gusset_joint.chord_bolt_max_edge`, `gusset_joint.chord_bolt_gage_min_spacing`, `gusset_joint.chord_bolt_gage_max_spacing` | Pernos del cordón: separación y distancias al borde | §J3.4 a §J3.6 |
 | `gusset_joint.chord_stem_edge` | Cordón T: el alma junto a la cartela con N, V y M | Manual Ec. 9-1 |
 | `gusset_joint.chord_wall_shear` | Cordón HSS: corte de la pared a los dos lados de la cartela con la mayor fuerza por longitud | §J4.2 |
 | `gusset_joint.chord_plastification` | Cordón HSS: plastificación de la cara por N, F_y t² [2(l_b/B)/(1 − β) + 4/√(1 − β)] Q_f, con β = t_p/B; el doble con cartela pasante | DG24 Tabla 8-2 (estados 7 y 10), Ec. K1-3 |
@@ -917,7 +917,7 @@ Las barras conservan los ids `gusset_joint.<barra>.<clave>`. Lo de cada tramo ll
 | `chord_splice.chord_section`, `chord_splice.chord_shear`, `chord_splice.chord_rupture` | Cada tramo fuera de la cartela: N con M, corte y rotura con el rezago de corte | §H1.1, §G3, §D2(b), Tabla D3.1 |
 | `chord_splice.clearance`, `chord_splice.gusset_recess`, `chord_splice.web_weld_fit`, `chord_splice.plate_weld_fit`, `chord_splice.plate_bolt_clearance` | La barra se separa del cordón, la cartela no sobresale de los ángulos bajo la placa, y caben las soldaduras y los pernos | geometría |
 | `chord_splice.web_weld_min_size`, `chord_splice.web_weld_max_size`, `chord_splice.web_weld_min_length`, `chord_splice.plate_weld_min_size`, `chord_splice.plate_weld_max_size`, `chord_splice.plate_weld_min_length` | Filetes de los tramos y de la placa: tamaño y longitud | §J2.2b |
-| `chord_splice.web_bolt_min_spacing`, `chord_splice.web_bolt_max_spacing`, `chord_splice.web_bolt_min_edge`, `chord_splice.web_bolt_max_edge`, `chord_splice.web_bolt_gage_min_spacing`, `chord_splice.web_bolt_gage_max_spacing`, `chord_splice.plate_bolt_min_spacing`, `chord_splice.plate_bolt_max_spacing`, `chord_splice.plate_bolt_min_edge`, `chord_splice.plate_bolt_max_edge`, `chord_splice.plate_bolt_gage_min_spacing`, `chord_splice.plate_bolt_gage_max_spacing` | Pernos de los tramos y de la placa: separación y distancias al borde | §J3.3 a §J3.5 |
+| `chord_splice.web_bolt_min_spacing`, `chord_splice.web_bolt_max_spacing`, `chord_splice.web_bolt_min_edge`, `chord_splice.web_bolt_max_edge`, `chord_splice.web_bolt_gage_min_spacing`, `chord_splice.web_bolt_gage_max_spacing`, `chord_splice.plate_bolt_min_spacing`, `chord_splice.plate_bolt_max_spacing`, `chord_splice.plate_bolt_min_edge`, `chord_splice.plate_bolt_max_edge`, `chord_splice.plate_bolt_gage_min_spacing`, `chord_splice.plate_bolt_gage_max_spacing` | Pernos de los tramos y de la placa: separación y distancias al borde | §J3.4 a §J3.6 |
 
 **Fuera del alcance.** Cordón HSS (se empalma fuera del nudo), T empernada por el alma, sismo, fatiga y pandeo del cordón como barra.
 
@@ -954,7 +954,7 @@ Las barras, la cartela y el cordón conservan los ids `gusset_joint.*`; lo propi
 | `truss_seat.anchor_spacing`, `truss_seat.anchor_edge`, `truss_seat.anchor_depth` | Anclajes: separación, distancia al borde y espesor del concreto | ACI 318-19 Tabla 17.9.2(a), §20.5.1.3 |
 | `truss_seat.bolt_clearance`, `truss_seat.support_bolt_clearance`, `truss_seat.seat_on_support`, `truss_seat.plate_weld_fit`, `truss_seat.stiffener_clearance` | Caben las tuercas, la soldadura, los rigidizadores y el asiento | geometría |
 | `truss_seat.plate_weld_min_size`, `truss_seat.plate_weld_max_size`, `truss_seat.plate_weld_min_length`, `truss_seat.stiffener_weld_min_size`, `truss_seat.stiffener_weld_max_size`, `truss_seat.stiffener_weld_min_length` | Filetes de la placa y de los rigidizadores: tamaño y longitud | §J2.2b |
-| `truss_seat.chord_bolt_min_spacing`, `truss_seat.chord_bolt_max_spacing`, `truss_seat.chord_bolt_min_edge`, `truss_seat.chord_bolt_max_edge`, `truss_seat.chord_bolt_gage_min_spacing`, `truss_seat.support_bolt_min_spacing`, `truss_seat.support_bolt_max_spacing`, `truss_seat.support_bolt_min_edge`, `truss_seat.support_bolt_max_edge`, `truss_seat.support_bolt_gage_min_spacing` | Pernos en el cordón o su placa y en el apoyo: separación y distancias al borde | §J3.3 a §J3.5 |
+| `truss_seat.chord_bolt_min_spacing`, `truss_seat.chord_bolt_max_spacing`, `truss_seat.chord_bolt_min_edge`, `truss_seat.chord_bolt_max_edge`, `truss_seat.chord_bolt_gage_min_spacing`, `truss_seat.support_bolt_min_spacing`, `truss_seat.support_bolt_max_spacing`, `truss_seat.support_bolt_min_edge`, `truss_seat.support_bolt_max_edge`, `truss_seat.support_bolt_gage_min_spacing` | Pernos en el cordón o su placa y en el apoyo: separación y distancias al borde | §J3.4 a §J3.6 |
 
 **Fuera del alcance.** Asiento que no es paralelo al cordón, fuerzas perpendiculares a la armadura, momento en el asiento, columna, viga o pedestal como elementos, llave de corte y sismo.
 
@@ -977,7 +977,7 @@ Las barras y la cartela conservan los ids `gusset_joint.*` (`left` diagonal infe
 | `truss_column.plate_shear_yield`, `truss_column.plate_shear_rupture`, `truss_column.plate_block_shear`, `truss_column.plate_prying` | Placa de extremo: corte, bloque de corte y palanca | §J4.2, §J4.3; Manual Parte 9 |
 | `truss_column.plate_bolt_clearance`, `truss_column.column_bolt_clearance`, `truss_column.plate_covers_edge`, `truss_column.connection_width`, `truss_column.connection_on_edge`, `truss_column.clearance_connection` | Caben los pernos, la placa y los ángulos, y las barras se separan de la unión | geometría |
 | `truss_column.column_weld_min_size`, `truss_column.column_weld_max_size`, `truss_column.column_weld_min_length` | Filetes de la cartela: tamaño y longitud | §J2.2b |
-| `truss_column.gusset_column_bolt_min_spacing`, `truss_column.gusset_column_bolt_max_spacing`, `truss_column.gusset_column_bolt_min_edge`, `truss_column.gusset_column_bolt_max_edge`, `truss_column.plate_bolt_min_spacing`, `truss_column.plate_bolt_max_spacing`, `truss_column.plate_bolt_min_edge`, `truss_column.plate_bolt_max_edge`, `truss_column.column_bolt_min_spacing`, `truss_column.column_bolt_max_spacing`, `truss_column.column_bolt_min_edge`, `truss_column.column_bolt_max_edge` | Pernos de la cartela, de la placa de extremo y de los ángulos: separación y distancias al borde | §J3.3 a §J3.5 |
+| `truss_column.gusset_column_bolt_min_spacing`, `truss_column.gusset_column_bolt_max_spacing`, `truss_column.gusset_column_bolt_min_edge`, `truss_column.gusset_column_bolt_max_edge`, `truss_column.plate_bolt_min_spacing`, `truss_column.plate_bolt_max_spacing`, `truss_column.plate_bolt_min_edge`, `truss_column.plate_bolt_max_edge`, `truss_column.column_bolt_min_spacing`, `truss_column.column_bolt_max_spacing`, `truss_column.column_bolt_min_edge`, `truss_column.column_bolt_max_edge` | Pernos de la cartela, de la placa de extremo y de los ángulos: separación y distancias al borde | §J3.4 a §J3.6 |
 
 **Fuera del alcance.** Columna HSS, unión que no quede centrada en el borde de la cartela, la columna como barra y sismo.
 
@@ -1012,8 +1012,8 @@ Recorrido de la carga: la columna pasa a la placa por un grupo de soldaduras sob
 | `column_on_beam.stiffener_width` | Ancho mínimo b/3 − t_w/2 (b = ancho de la placa o de la columna, hasta el ancho del ala) | §J10.8; DG13 Ec. 4.3-2 |
 | `column_on_beam.stiffener_thickness` | Espesor mínimo máx(t/2, b_s √F_y/95) con t = espesor de la placa o de la cara de la columna | §J10.8; DG13 Ec. 4.3-3 |
 | `column_on_beam.beam_torsion` | Informativa: torsión T_b = M_x + e N − (d/2) V_y en el centro de corte y flexión lateral de las alas entre restricciones a torsión (`BeamSide.torsion_span`, analogía de flexión de alas de la DG9), f = (T_b/h_o) k/S_f + V_y k/S_y (en valor absoluto) con k = a(L_t − a)/L_t, frente a φF_y. Con torsión o V_y y sin restricción declarada, capacidad nula (error) | §H1, §F6; DG9 |
-| `column_on_beam.plate_min_spacing`, `column_on_beam.plate_max_spacing`, `column_on_beam.plate_min_edge`, `column_on_beam.plate_max_edge` | Detallado de los pernos en la placa | §J3.3 a §J3.5 |
-| `column_on_beam.flange_min_spacing`, `column_on_beam.flange_max_spacing`, `column_on_beam.flange_min_edge`, `column_on_beam.flange_max_edge` | Detallado de los pernos en el ala (el ala es continua: solo el borde lateral) | §J3.3 a §J3.5 |
+| `column_on_beam.plate_min_spacing`, `column_on_beam.plate_max_spacing`, `column_on_beam.plate_min_edge`, `column_on_beam.plate_max_edge` | Detallado de los pernos en la placa | §J3.4 a §J3.6 |
+| `column_on_beam.flange_min_spacing`, `column_on_beam.flange_max_spacing`, `column_on_beam.flange_min_edge`, `column_on_beam.flange_max_edge` | Detallado de los pernos en el ala (el ala es continua: solo el borde lateral) | §J3.4 a §J3.6 |
 | `column_on_beam.beam_flange_gage` | Agujeros fuera del filete del alma: distancia del perno al plano del alma ≥ t_w/2 + (k_des − t_f) + d_h/2 | Manual Parte 1 (k_des); geometría |
 | `column_on_beam.footprint_on_flange` | A-3: la huella de la columna (con la excentricidad) cabe en el ancho del ala | geometría |
 
@@ -1072,7 +1072,7 @@ Los resultados llevan el id `bracing.upper.<clave>` o `bracing.lower.<clave>`, `
 | `bracing.lap_eccentric`, `bracing.gusset_eccentric` | HSS con placa, en compresión: la placa y la cartela como barra que se desplaza de lado, L_c = 1,2 (L_prom + del primer perno al tubo), con el momento C (t_p + t_g)/2 repartido por rigidez (b t³, mínimo 10 %) y amplificado por 1/(1 − αC/P_e) | §H1.1, §J4.4; ASI Tech Note TN003 |
 | `bracing.tube_clearance`, `bracing.lap_width` | HSS con placa: el tubo queda a 10 mm o más de la cartela y la placa sobresale para los filetes, b_p ≥ H + 2w | geometría |
 | `bracing.angle_block_shear` | Bloque de corte de los ángulos | §J4.3 |
-| `bracing.bolt_min_spacing`, `bracing.bolt_max_spacing`, `bracing.bolt_min_edge`, `bracing.bolt_max_edge`, `bracing.bolt_gage_min_spacing`, `bracing.bolt_gage_max_spacing`, `bracing.gusset_bolt_min_edge` | Separación y distancias al borde de los pernos del arriostre | §J3.3 a §J3.5 |
+| `bracing.bolt_min_spacing`, `bracing.bolt_max_spacing`, `bracing.bolt_min_edge`, `bracing.bolt_max_edge`, `bracing.bolt_gage_min_spacing`, `bracing.bolt_gage_max_spacing`, `bracing.gusset_bolt_min_edge` | Separación y distancias al borde de los pernos del arriostre | §J3.4 a §J3.6 |
 | `bracing.whitmore_yield`, `bracing.whitmore_rupture` | Fluencia y rotura de la cartela en la sección de Whitmore (30°, solo la parte dentro de la cartela) | §J4.1; Manual Parte 9 |
 | `bracing.whitmore_buckling` | Arriostre en compresión: pandeo de la sección de Whitmore con la longitud media de Thornton, K = 0,65 (editable) | §J4.4; Manual Parte 9 |
 | `bracing.gusset_block_shear` | Bloque de corte de la cartela en la unión del arriostre | §J4.3 |
@@ -1115,7 +1115,7 @@ No se verifican el pandeo del arriostre fuera de la unión ni la excentricidad d
 | `bracing.gusset_column_rupture`, `bracing.gusset_beam_rupture` | Rotura por corte de la cartela en la línea de pernos | §J4.2(b) |
 | `bracing.gusset_column_block_shear`, `bracing.gusset_column_block_shear_axial`, `bracing.gusset_column_block_shear_interaction`, `bracing.gusset_beam_block_shear`, `bracing.gusset_beam_block_shear_axial`, `bracing.gusset_beam_block_shear_interaction` | Bloque de corte de la cartela en los pernos por la fuerza a lo largo del borde, por la normal en tracción e interacción (V/R_v)² + (N/R_t)² ≤ 1 | §J4.3; como Manual Ec. 12-1 |
 | `bracing.beam_web_block_shear_axial` | Bloque de corte del alma de la viga por la fuerza axial en la placa simple | §J4.3 |
-| `bracing.gusset_column_bolt_min_spacing`, `bracing.gusset_column_bolt_max_spacing`, `bracing.gusset_column_bolt_min_edge`, `bracing.gusset_column_bolt_max_edge`, `bracing.beam_web_bolt_min_spacing`, `bracing.beam_web_bolt_max_spacing`, `bracing.beam_web_bolt_min_edge`, `bracing.beam_web_bolt_max_edge` | Pernos a la columna: separación y distancia al borde en la cartela y en el alma de la viga | §J3.3 a §J3.5 |
+| `bracing.gusset_column_bolt_min_spacing`, `bracing.gusset_column_bolt_max_spacing`, `bracing.gusset_column_bolt_min_edge`, `bracing.gusset_column_bolt_max_edge`, `bracing.beam_web_bolt_min_spacing`, `bracing.beam_web_bolt_max_spacing`, `bracing.beam_web_bolt_min_edge`, `bracing.beam_web_bolt_max_edge` | Pernos a la columna: separación y distancia al borde en la cartela y en el alma de la viga | §J3.4 a §J3.6 |
 | `bracing.column_bolts_inside`, `bracing.clearance_connection`, `bracing.fits_beam_web`, `bracing.beam_fits_column` | Los pernos caen dentro de la cartela, el arriostre no choca con la placa o los ángulos, estos caben en el alma de la viga y la viga cabe entre las alas de la columna | geometría; Manual Parte 1 |
 
 **Cartela empernada a la viga.** Los ángulos usan las verificaciones del ángulo doble, con la cartela en lugar del alma de la viga y el ala de la viga en lugar del apoyo. El momento del borde, M_b, va a los pernos en proporción a su distancia y al centro de la línea; la unión se verifica con N_e = N ± n |M_b| y_máx/Σy², exacto para el perno extremo y del lado de la seguridad para los ángulos. En compresión la fuerza pasa por los ángulos, sin contar el contacto de la cartela.
@@ -1123,7 +1123,7 @@ No se verifican el pandeo del arriostre fuera de la unión ni la excentricidad d
 | `id` | Verificación | Norma |
 |---|---|---|
 | `bracing.beam_flange_prying` | Ala de la viga como T con efecto palanca bajo los pernos en tracción | Manual Parte 9 |
-| `bracing.gusset_beam_bolt_min_spacing`, `bracing.gusset_beam_bolt_max_spacing`, `bracing.gusset_beam_bolt_min_edge`, `bracing.gusset_beam_bolt_max_edge`, `bracing.beam_flange_bolt_min_spacing`, `bracing.beam_flange_bolt_max_spacing`, `bracing.beam_flange_bolt_min_edge`, `bracing.beam_flange_bolt_max_edge` | Pernos de los ángulos: separación y distancia al borde en la cartela (al contorno real) y en el ala y el extremo de la viga | §J3.3 a §J3.5 |
+| `bracing.gusset_beam_bolt_min_spacing`, `bracing.gusset_beam_bolt_max_spacing`, `bracing.gusset_beam_bolt_min_edge`, `bracing.gusset_beam_bolt_max_edge`, `bracing.beam_flange_bolt_min_spacing`, `bracing.beam_flange_bolt_max_spacing`, `bracing.beam_flange_bolt_min_edge`, `bracing.beam_flange_bolt_max_edge` | Pernos de los ángulos: separación y distancia al borde en la cartela (al contorno real) y en el ala y el extremo de la viga | §J3.4 a §J3.6 |
 | `bracing.beam_bolts_inside`, `bracing.clearance_beam_connection`, `bracing.clearance_angles`, `bracing.beam_flange_gage` | Los pernos caen dentro de la cartela, los ángulos no chocan con el arriostre ni con la unión a la columna y el gramil deja lugar a la tuerca junto al alma, g ≥ t_w + 2(k_des − t_f + d) | geometría |
 
 ### Arriostres: columna (`connections/bracing/corner.py`)
@@ -1310,10 +1310,10 @@ Fuerzas concentradas sobre una pared de HSS rectangular. Q_f según §K1.3 (Ec. 
 | `bolt.slip` | Deslizamiento crítico | §J3.9, Ec. J3-4 | — |
 | `bolt.bearing` | Aplastamiento en el agujero | §J3.11(a) | — |
 | `bolt.tearout` | Desgarro en el agujero | §J3.11(b) | — |
-| `bolt.min_spacing` | Separación mínima | §J3.3 | — |
-| `bolt.max_spacing` | Separación máxima | §J3.5 | — |
-| `bolt.min_edge` | Distancia mínima al borde | §J3.4, Tabla J3.4 | — |
-| `bolt.max_edge` | Distancia máxima al borde | §J3.5 | — |
+| `bolt.min_spacing` | Separación mínima | §J3.4 | — |
+| `bolt.max_spacing` | Separación máxima | §J3.6 | — |
+| `bolt.min_edge` | Distancia mínima al borde | §J3.5, Tabla J3.4 | — |
+| `bolt.max_edge` | Distancia máxima al borde | §J3.6 | — |
 | `bolt_group.eccentric` | Grupo de pernos con carga excéntrica (elástico o centro instantáneo) | Manual AISC Parte 7 | — |
 | `prying.tension` | Tracción con efecto palanca | Manual AISC Parte 9 | — |
 | `prying.min_thickness` | Espesor mínimo para despreciar el efecto palanca | Manual AISC Parte 9 | — |

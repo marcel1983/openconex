@@ -43,7 +43,7 @@ splice (§D2, Table D3.1) and block shear of each spliced leg (§J4.3); splice
 elements in tension (§J4.1, Ae ≤ 0.85 Ag), block shear, compression across the
 joint (§J4.4, K = 0.65) and, with one leg spliced, tension or compression plus
 flexure (§H1); fit of the plates in the gap, filler thickness (§J5.2), bolt lines
-clear of the fillet (k_des) and detailing (§J3.3 to §J3.5).
+clear of the fillet (k_des) and detailing (§J3.4 to §J3.6).
 """
 
 from __future__ import annotations
@@ -718,8 +718,8 @@ def _interaction(s: AngleSplice, leg: str, sp: LegSplice, lf: LegForce, kl: floa
 
 # -- fit and detailing --------------------------------------------------------------------
 def detailing_checks(s: AngleSplice) -> list[CheckResult]:
-    """Load-independent checks: fit in the gap, fillers, fillet clearance and §J3.3 to
-    §J3.5."""
+    """Load-independent checks: fit in the gap, fillers, fillet clearance and §J3.4 to
+    §J3.6."""
     out: list[CheckResult] = []
     method = Method.LRFD
     if s.kind is AngleSpliceKind.DOUBLE_PLATES and s.v is not None:
