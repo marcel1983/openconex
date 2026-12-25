@@ -1079,7 +1079,7 @@ def _spacing(b: SeatBolts, pitch: float | None, edge: float, t: float,
              key: str) -> list[CheckResult]:
     out = [_own(r, f"{key}_{r.id.split('.')[-1]}")
            for r in kb.bolt_spacing_checks(b.bolt, pitch, max(edge, 0.0), t)]
-    # the distance between the two bolts of a row is not limited above (§J3.5)
+    # the distance between the two bolts of a row is not limited above (§J3.6)
     out += [_own(r, f"{key}_gage_min_spacing") for r in kb.bolt_spacing_checks(
         b.bolt, b.gage, None, t) if r.id.endswith("min_spacing")]
     return out

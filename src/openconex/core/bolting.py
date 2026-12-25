@@ -135,7 +135,7 @@ _C2_LARGE = (Fr(1, 8), Fr(3, 16))
 
 
 def edge_increment(d_in: float | Fr, hole: HoleType = HoleType.STANDARD) -> float:
-    """Edge distance increment C2 [mm] of AISC 360-22 Table J3.5 (§J3.4).
+    """Edge distance increment C2 [mm] of AISC 360-22 Table J3.5 (§J3.5).
 
     Slots are taken perpendicular to the edge (the larger increment), because the
     connections do not record the slot direction; this is conservative for a slot
@@ -156,7 +156,7 @@ def min_edge_distance_hole(d_in: float | Fr, hole: HoleType = HoleType.STANDARD)
 
 
 def min_spacing(d: float) -> float:
-    """Minimum center-to-center spacing 2⅔ d [mm] (AISC 360-22 §J3.3); 3d is preferred."""
+    """Minimum center-to-center spacing 2⅔ d [mm] (AISC 360-22 §J3.4); 3d is preferred."""
     return 8.0 * d / 3.0
 
 

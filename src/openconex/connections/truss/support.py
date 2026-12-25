@@ -25,7 +25,7 @@ Load path and checks (see ``docs/tecnico/14-apoyo-armadura.md``):
    7, Case II, :mod:`openconex.kernel.bolt_normal`), plus M_out shared by the
    bolt columns; shear V and H shared equally plus torsion (elastic). Tension,
    shear, interaction (§J3.7, §J3.8), slip (§J3.9) if slip-critical, bearing
-   and tearout on both plates (§J3.11) and detailing (§J3.3 to §J3.5).
+   and tearout on both plates (§J3.11) and detailing (§J3.4 to §J3.6).
 3. Plates: the panel of each bolt between its stiffeners works as a yield-line
    mechanism (:mod:`openconex.kernel.yield_line`); prying is checked with the
    Part 9 T-stub of the same strength. Without stiffeners, a Part 9 T-stub of

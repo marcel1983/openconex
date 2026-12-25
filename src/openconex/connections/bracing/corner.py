@@ -947,7 +947,7 @@ def _gusset_detailing(joint: BeamColumnBrace, role: str, side: GussetSide) -> li
 
 def detailing_checks(joint: BeamColumnBrace) -> list[CheckResult]:
     """Checks that do not depend on the loads: fillet sizes (§J2.2b), bolt spacing and
-    edges on the gusset and the beam web (§J3.3 to §J3.5) and geometry."""
+    edges on the gusset and the beam web (§J3.4 to §J3.6) and geometry."""
     out: list[CheckResult] = []
     for role, side in joint.sides():
         out += _gusset_detailing(joint, role, side)

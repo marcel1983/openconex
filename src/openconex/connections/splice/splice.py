@@ -32,7 +32,7 @@ T/(b t) + 3 M_weak/(t b^2). Bolts through fillers thicker than 1/4 in. are
 reduced by 1 - 0.4(t - 0.25) >= 0.85 (§J5.2) unless the fillers are developed;
 undeveloped fillers are limited to 3/4 in.
 
-Detailing limits (§J3.3 to §J3.5) are checked for every bolt group.
+Detailing limits (§J3.4 to §J3.6) are checked for every bolt group.
 """
 
 from __future__ import annotations

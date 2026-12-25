@@ -283,8 +283,8 @@ class SidePlates:
 class BlindBolt:
     """One-sided (blind) bolt with the manufacturer's data: nominal shear strength per
     bolt and shear plane ``shear`` with its φ and Ω, the hole diameter in the plate and
-    the tube wall, and the minimum spacing and edge distance (0: those of §J3.3 and
-    §J3.4 for the bolt diameter)."""
+    the tube wall, and the minimum spacing and edge distance (0: those of §J3.4 and
+    §J3.5 for the bolt diameter)."""
 
     shear: float
     hole: float
