@@ -131,5 +131,69 @@ def test_flange_local_buckling_and_noncompact_web():
     q = w_section(slender)
     assert flexure(slender, 1.0, 0.0, LRFD, "x").capacity == \
         pytest.approx(0.9 * 0.9 * 199948 * kc * q.Sx / q.flange**2, rel=2e-3)
-    with pytest.raises(ValueError, match="noncompact web"):
-        flexure(IShape(name="PL", d=1200, bf=400, tf=20, tw=8, k_des=25), 1.0, 0.0, LRFD, "x")
+
+
+# -- built-up I-shapes, against the equations written out in kips and inches ------------------
+def built_up(d, bf, tf, tw):
+    from openconex.core.shapes import aisc_shapes
+
+    return aisc_shapes().get(f"PL{d}X{bf}X{tf}X{tw}in").to_ishape("ASTM A572 Gr. 50")
+
+
+@pytest.mark.parametrize("Lb", [5.0, 15.0, 40.0])
+def test_flexure_of_a_slender_web(Lb):
+    """§F5: web 48 x 1/4 (h/t_w = 192), flanges 12 x 3/4; yielding, inelastic and elastic LTB."""
+    aw = 48 * 0.25 / (12 * 0.75)
+    rt = 12 / math.sqrt(12 * (1 + aw / 6))
+    rpg = 1 - aw / (1200 + 300 * aw) * (192 - 5.7 * math.sqrt(29000 / 50))
+    sx = (12 * 49.5**3 - 11.75 * 48**3) / 12 / 24.75
+    lp, lr = 1.1 * rt * math.sqrt(580), math.pi * rt * math.sqrt(580 / 0.7)
+    x = 12 * Lb
+    fcr = 50 if x <= lp else 50 - 15 * (x - lp) / (lr - lp) if x <= lr else \
+        math.pi**2 * 29000 / (x / rt) ** 2
+    assert (x <= lp, x > lr) == {5.0: (True, False), 15.0: (False, False), 40.0: (False, True)}[Lb]
+    r = flexure(built_up(49.5, 12, "3/4", "1/4"), 1.0, Lb * FT, LRFD, "x")
+    assert r.capacity / (KIP * IN) == pytest.approx(0.9 * rpg * fcr * sx, rel=1e-3)
+    assert "F5" in r.clause
+
+
+def test_flange_of_a_built_up_shape():
+    """Table B4.1b, case 11: the limit of a noncompact flange depends on k_c."""
+    s = built_up(24, 16, "1/2", "3/8")  # λ = 16, h/t_w = 61.3
+    kc = 4 / math.sqrt(23 / 0.375)
+    lp, lr = 0.38 * math.sqrt(580), 0.95 * math.sqrt(kc * 29000 / 35)
+    assert lp < 16 < lr
+    zx = 16 * 0.5 * 23.5 + 0.375 * 23**2 / 4
+    sx = (16 * 24**3 - 15.625 * 23**3) / 12 / 12
+    mn = 50 * zx - (50 * zx - 35 * sx) * (16 - lp) / (lr - lp)
+    assert flexure(s, 1.0, 0.0, LRFD, "x").capacity / (KIP * IN) == \
+        pytest.approx(0.9 * mn, rel=1e-3)
+
+
+@pytest.mark.parametrize("tw, slender", [("1/2", False), ("1/4", True)])
+def test_shear_of_a_built_up_web(tw, slender):
+    """§G2.1(b): φ = 0.90 whatever the web, and C_v1 over 1.10 √(k_v E/F_y)."""
+    t = 0.5 if tw == "1/2" else 0.25
+    lam = 24 / t
+    limit = 1.10 * math.sqrt(5.34 * 580)
+    assert (lam > limit) == slender
+    vn = 0.9 * 0.6 * 50 * 25 * t * (limit / lam if slender else 1.0)
+    assert web_shear(built_up(25, 10, "1/2", tw), 1.0, LRFD, "x").capacity / KIP == \
+        pytest.approx(vn, rel=1e-3)
+
+
+def test_compression_of_a_built_up_shape():
+    """Slender flanges by Table B4.1a, case 2: 14 x 3/8 (λ = 18.7), web 12 x 3/8."""
+    r = compression(built_up(12.75, 14, "3/8", "3/8"), 1.0, FT, FT, FT, LRFD, "x")
+    kc = 4 / math.sqrt(32)
+    lr, lam, area = 0.64 * math.sqrt(kc * 580), 7 / 0.375, 28 * 0.375 + 12 * 0.375
+    assert lam > lr
+    fel = (1.49 * lr / lam) ** 2 * 50
+    q = math.sqrt(fel / 50)  # a stub: F_n is F_y but for 0.1 %
+    ae = area - 4 * 7 * (1 - q * (1 - 0.22 * q)) * 0.375
+    assert r.capacity / KIP == pytest.approx(0.9 * 50 * ae, rel=3e-3)
+
+
+def test_web_too_slender_without_stiffeners():
+    with pytest.raises(ValueError, match="limit of AISC"):
+        flexure(built_up(61, 12, "1/2", "1/4"), 1.0, 0.0, LRFD, "x")

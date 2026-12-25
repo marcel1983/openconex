@@ -429,9 +429,9 @@ def _seismic(project: Project, mc: MomentConnectionInput, beam: IShape, column: 
     return Seismic(
         connection=s.connection, system=s.system, span=q(s.span), beam_Zx=bzx, beam_A=ba,
         beam_weight=bw, column_Zx=czx, column_A=ca,
-        Ry_beam=expected(beam_grade, s.Ry_beam), Rt_beam=expected(beam_grade, s.Rt_beam,
-                                                                 tensile=True),
-        Ry_column=expected(column_grade, s.Ry_column),
+        Ry_beam=expected(beam_grade, s.Ry_beam, beam.built_up),
+        Rt_beam=expected(beam_grade, s.Rt_beam, beam.built_up, tensile=True),
+        Ry_column=expected(column_grade, s.Ry_column, column.built_up),
         Ry_plate=expected(mc.grade, s.Ry_plate, plate=True) if plate else 1.0,
         gravity_load=q(s.gravity_load, Kind.FORCE_PER_LENGTH),
         gravity_shear=q(s.gravity_shear, Kind.FORCE),
@@ -440,7 +440,7 @@ def _seismic(project: Project, mc: MomentConnectionInput, beam: IShape, column: 
         rbs_b=q(s.rbs_b), rbs_c=q(s.rbs_c), bfp_s1=q(s.bfp_s1),
         stiffener_thickness=q(s.stiffener_thickness, Kind.THICKNESS),
         stiffener_Fy=library[mc.grade].Fy, slab=s.slab,
-        beam_rolled=isinstance(mc.beam, str),
+        beam_rolled=isinstance(mc.beam, str) and not beam.built_up,
         column_shear=q(s.column_shear, Kind.FORCE),
         column_height_above=q(s.column_height_above),
         column_height_below=q(s.column_height_below))

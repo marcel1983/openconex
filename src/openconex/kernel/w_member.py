@@ -5,11 +5,14 @@
 For members that a connection loads, such as the beam of a chevron bracing connection:
 
 * flexure: yielding, lateral-torsional buckling (§F2) and local buckling of the flange
-  (§F3); the web must be compact;
+  (§F3); with a noncompact or slender web, §F5;
 * compression: flexural buckling about both axes and torsional buckling (§E3, §E4), with
   the effective area of slender flanges and webs (§E7);
 * shear of the web without tension field action (§G2.1);
 * flexure and axial force (§H1.1) with the second-order moment of Appendix 8.
+
+The limits that hold only for rolled shapes (§G2.1(a) and the flanges of Tables B4.1a and
+B4.1b) are not used in a built-up one (:attr:`IShape.built_up`).
 
 The properties come from the AISC catalog when the shape is one of its W, M, S or HP
 shapes, and from its plates, without fillets, otherwise.
@@ -97,8 +100,7 @@ def flexure(shape: IShape, demand: float, Lb: float, method: Method, check_id: s
     s, Fy, E = w_section(shape), shape.material.Fy, E_STEEL
     root = math.sqrt(E / Fy)
     if s.web > 3.76 * root:
-        raise ValueError(f"{shape.name}: the flexural strength of a noncompact web is not "
-                         "available (AISC 360-22 §F4, §F5)")
+        return _slender_web_flexure(shape, s, demand, Lb, method, check_id, Cb, combo)
     clause = f"{SPEC} §F2, §F3"
     c = Calc(method, combo)
     mp = c.step("M_p", "F_y Z_x", Fy * s.Zx, Kind.MOMENT, f"{SPEC} Eq. F2-1",
@@ -126,18 +128,68 @@ def flexure(shape: IShape, demand: float, Lb: float, method: Method, check_id: s
         mn = min(mp, c.step("M_{n,LTB}", r"F_{cr} S_x", fcr * s.Sx, Kind.MOMENT,
                             f"{SPEC} Eq. F2-3, F2-4", C_b=(Cb, Kind.DIMENSIONLESS),
                             L_b=(Lb, Kind.LENGTH), F_cr=(fcr, Kind.STRESS)))
-    lpf, lrf = 0.38 * root, 1.0 * root
+    kc = min(max(4 / math.sqrt(s.web), 0.35), 0.76)
+    # Table B4.1b, case 10 (rolled) and case 11 (built-up)
+    lpf = 0.38 * root
+    lrf = 0.95 * math.sqrt(kc * E / (0.7 * Fy)) if shape.built_up else 1.0 * root
     if lpf < s.flange <= lrf:
         mn = min(mn, c.step("M_{n,FLB}", r"M_p - (M_p - 0.7 F_y S_x)"
                             r"\frac{\lambda - \lambda_{pf}}{\lambda_{rf} - \lambda_{pf}}",
                             mp - (mp - m07) * (s.flange - lpf) / (lrf - lpf), Kind.MOMENT,
                             f"{SPEC} Eq. F3-1"))
     elif s.flange > lrf:
-        kc = min(max(4 / math.sqrt(s.web), 0.35), 0.76)
         mn = min(mn, c.step("M_{n,FLB}", r"\frac{0.9 E k_c S_x}{\lambda^2}",
                             0.9 * E * kc * s.Sx / s.flange**2, Kind.MOMENT,
                             f"{SPEC} Eq. F3-2"))
     c.step("M_n", r"\min(M_p,\ M_{n,LTB},\ M_{n,FLB})", mn, Kind.MOMENT, clause)
+    return c.result(check_id, clause, abs(demand),
+                    c.available(mn, FLEXURE, Kind.MOMENT, clause, "M_n"), Kind.MOMENT)
+
+
+def _slender_web_flexure(shape: IShape, s: WSection, demand: float, Lb: float, method: Method,
+                         check_id: str, Cb: float, combo: str) -> CheckResult:
+    """M_n of an I-shape with a noncompact or slender web by §F5, which §F4 allows as a
+    conservative choice for the noncompact ones."""
+    Fy, E = shape.material.Fy, E_STEEL
+    root = math.sqrt(E / Fy)
+    most = min(260.0, 0.40 * E / Fy)
+    if s.web > most:
+        raise ValueError(f"{shape.name}: h/t_w = {s.web:.0f} is over {most:.0f}, the limit of "
+                         "AISC 360-22 §F13.2 for a web without stiffeners")
+    clause = f"{SPEC} §F5"
+    c = Calc(method, combo)
+    h = s.web * shape.tw
+    aw = min(h * shape.tw / (shape.bf * shape.tf), 10.0)
+    rt = c.step("r_t", r"\frac{b_f}{\sqrt{12 (1 + a_w/6)}}",
+                shape.bf / math.sqrt(12 * (1 + aw / 6)), Kind.LENGTH, f"{SPEC} Eq. F4-11",
+                a_w=(aw, Kind.DIMENSIONLESS))
+    rpg = 1 - aw / (1200 + 300 * aw) * (s.web - 5.7 * root)
+    rpg = c.step("R_{pg}", r"1 - \frac{a_w}{1200 + 300 a_w}\left(\frac{h_c}{t_w} - "
+                 r"5.7\sqrt{\frac{E}{F_y}}\right) \le 1", min(rpg, 1.0),
+                 clause=f"{SPEC} Eq. F5-6")
+    lp = c.step("L_p", r"1.1 r_t \sqrt{E/F_y}", 1.1 * rt * root, Kind.LENGTH,
+                f"{SPEC} Eq. F4-7")
+    lr = c.step("L_r", r"\pi r_t \sqrt{E/(0.7 F_y)}", math.pi * rt * root / math.sqrt(0.7),
+                Kind.LENGTH, f"{SPEC} Eq. F5-5")
+    fcr = Fy
+    if Lb > lp:
+        if Lb <= lr:
+            ltb, ref = Cb * (Fy - 0.3 * Fy * (Lb - lp) / (lr - lp)), "F5-3"
+        else:
+            ltb, ref = Cb * math.pi**2 * E / (Lb / rt) ** 2, "F5-4"
+        fcr = min(Fy, c.step("F_{cr,LTB}", "", ltb, Kind.STRESS, f"{SPEC} Eq. {ref}",
+                             L_b=(Lb, Kind.LENGTH), C_b=(Cb, Kind.DIMENSIONLESS)))
+    kc = min(max(4 / math.sqrt(s.web), 0.35), 0.76)
+    lpf, lrf = 0.38 * root, 0.95 * math.sqrt(kc * E / (0.7 * Fy))
+    if s.flange > lpf:
+        if s.flange <= lrf:
+            flb, ref = Fy - 0.3 * Fy * (s.flange - lpf) / (lrf - lpf), "F5-8"
+        else:
+            flb, ref = 0.9 * E * kc / s.flange**2, "F5-9"
+        fcr = min(fcr, c.step("F_{cr,FLB}", "", flb, Kind.STRESS, f"{SPEC} Eq. {ref}",
+                              k_c=(kc, Kind.DIMENSIONLESS)))
+    mn = c.step("M_n", r"R_{pg} F_{cr} S_x", rpg * fcr * s.Sx, Kind.MOMENT,
+                f"{SPEC} Eq. F5-1, F5-2, F5-7", F_cr=(fcr, Kind.STRESS))
     return c.result(check_id, clause, abs(demand),
                     c.available(mn, FLEXURE, Kind.MOMENT, clause, "M_n"), Kind.MOMENT)
 
@@ -171,7 +223,7 @@ def compression(shape: IShape, demand: float, Lcx: float, Lcy: float, Lcz: float
         return width * (1 - (1 - c1 * q) * q) * t
 
     kc = min(max(4 / math.sqrt(s.web), 0.35), 0.76)
-    rolled = shape.name.upper().startswith(("W", "M", "S", "HP"))
+    rolled = not shape.built_up and shape.name.upper().startswith(("W", "M", "S", "HP"))
     lrf = 0.56 * math.sqrt(E / Fy) if rolled else 0.64 * math.sqrt(kc * E / Fy)
     ae = c.step("A_e", r"A_g - \Sigma (b - b_e) t",
                 s.A - lost(s.web, s.web * shape.tw, shape.tw, 1.49 * math.sqrt(E / Fy), 0.18, 1.31)
@@ -188,7 +240,7 @@ def web_shear(shape: IShape, demand: float, method: Method, check_id: str,
     s, Fy, E = w_section(shape), shape.material.Fy, E_STEEL
     clause = f"{SPEC} §G2.1, Eq. G2-1"
     c = Calc(method, combo)
-    if s.web <= 2.24 * math.sqrt(E / Fy):
+    if not shape.built_up and s.web <= 2.24 * math.sqrt(E / Fy):
         cv, factor = 1.0, SHEAR_YIELD
     else:
         limit = 1.10 * math.sqrt(5.34 * E / Fy)

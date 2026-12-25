@@ -4,6 +4,7 @@
 
 The SQL file keeps the values as published by AISC (U.S. customary units);
 :class:`Section` exposes them in internal units (mm, mm², mm³, mm⁴, mm⁶, kg/m).
+A label with its own sizes (:mod:`openconex.core.own_shapes`) gives a computed section.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from pathlib import Path
 
 from openconex.core.materials import SteelGrade
 from openconex.core.model import HSSKind, HSSShape, IShape
+from openconex.core.own_shapes import OWN, own_label, own_properties, own_sizes
 from openconex.units import ureg
 
 __all__ = ["DEFAULT_SQL", "Section", "ShapeDatabase", "ShapeDatabaseError", "aisc_shapes"]
@@ -70,6 +72,8 @@ class Section:
     """Numeric properties in internal units, keyed by spreadsheet header (``"bf/2tf"``)."""
     raw: dict[str, object]
     """Row as published by AISC (U.S. customary units), keyed by spreadsheet header."""
+    own: bool = False
+    """Given by its own sizes, not by the catalog."""
 
     def __getitem__(self, key: str) -> float:
         value = self.properties.get(key)
@@ -84,6 +88,7 @@ class Section:
         p = self.properties
         return IShape(name=self.label, d=self["d"], bf=self["bf"], tf=self["tf"],
                       tw=self["tw"], k_des=p.get("kdes") or 0.0, grade=grade,
+                      built_up=self.own,
                       materials=materials or {})
 
     def to_column(self, grade: str = "ASTM A992",
@@ -113,6 +118,25 @@ class Section:
             return HSSShape(name=self.label, kind=kind, d=d, width=width,
                             t=self["tdes"], grade=grade, materials=materials or {})
         raise ShapeDatabaseError(f"{self.label} ({self.type}) is not a column section")
+
+
+def _own(label: str) -> Section | None:
+    """The section of a label with its own sizes, or None."""
+    try:
+        found = own_sizes(label)
+    except ValueError as exc:
+        raise ShapeDatabaseError(str(exc)) from exc
+    if found is None:
+        return None
+    key, sizes = found
+    if not OWN[key].type:
+        raise ShapeDatabaseError(f"{label}: an I-shape with different flanges or a box of plates "
+                                 "is not available in this connection")
+    if key == "L":  # the long leg first, as in the catalog
+        sizes = (max(sizes[:2]), min(sizes[:2]), sizes[2])
+    inches = label.strip().upper().endswith("IN")
+    return Section(own_label(key, sizes, inches), OWN[key].type,
+                   dict(own_properties(key, sizes)), {}, own=True)
 
 
 class ShapeDatabase:
@@ -167,7 +191,11 @@ class ShapeDatabase:
         return [r[0] for r in rows]
 
     def __contains__(self, label: str) -> bool:
-        return self._row(label) is not None
+        try:
+            self.get(label)
+        except ShapeDatabaseError:
+            return False
+        return True
 
     def __len__(self) -> int:
         rows = self._fetchall("SELECT count(*) FROM shapes")
@@ -182,7 +210,10 @@ class ShapeDatabase:
     def get(self, label: str) -> Section:
         row = self._row(label)
         if row is None:
-            raise ShapeDatabaseError(f"shape not found: {label}")
+            own = _own(label)
+            if own is None:
+                raise ShapeDatabaseError(f"shape not found: {label}")
+            return own
         raw = {self._headers.get(k, k): v for k, v in dict(row).items()}
         props: dict[str, float | None] = {}
         for key, value in raw.items():
