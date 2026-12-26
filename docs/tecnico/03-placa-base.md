@@ -105,7 +105,7 @@ Con el corte que no tomó la llave:
 ## 5. Llave de corte
 
 Para cada componente que toma la llave (ver paso 0), con V y M_sl = V e:
-- **Aplastamiento del concreto:** V_brg,sl = 1,7 f'c A_ef,sl ψ_brg,sl, con φ = 0,65 (ACI §17.11.2). A_ef,sl = b_sl h_sl. ψ_brg,sl = 1 + 4P/(A_bp f'c) ≤ 2 con compresión, o 1 + P/(n N_sa) ≤ 1 con tracción (§17.11.2.2).
+- **Aplastamiento del concreto:** V_brg,sl = 1,7 f'c A_ef,sl ψ_brg,sl, con φ = 0,65 (ACI §17.11.2). A_ef,sl = b_sl h_ef,sl, con h_ef,sl = mín(h_sl, 2 t_sl) medido desde la superficie del concreto, bajo el mortero (§17.11.2.1.1): lo que la llave baja de dos espesores no apoya. En la llave en cruz cada placa rigidiza a la otra: bajo esa profundidad apoya además una franja de 5 t_sl (el rigidizador y 2 t_sl a cada lado), si la otra placa sobresale al menos 0,5 h_sl (§17.11.2.3). Antes se tomaba h_sl completo y la resistencia salía h_sl/(2 t_sl) veces mayor en las llaves más profundas que dos espesores. ψ_brg,sl = 1 + 4P/(A_bp f'c) ≤ 2 con compresión, o 1 + P/(n N_sa) ≤ 1 con tracción (§17.11.2.2).
 - **Arrancamiento del concreto hacia el borde,** si se da `ca1` (§17.11.3).
 - **Acero de la llave** (AISC 360-22 §J4.2 y §J4.5):
   - fluencia y rotura por corte con A = b_sl t_sl;
