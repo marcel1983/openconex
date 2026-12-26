@@ -135,6 +135,31 @@ def test_psi_brg_from_axial_load():
     assert uplift["anchor.shear_lug_bearing"].capacity < plain["anchor.shear_lug_bearing"].capacity
 
 
+def _bearing(embedment, thickness=1.0, **changes):
+    lug = dataclasses.replace(LUG, embedment=inch(embedment), thickness=inch(thickness), **changes)
+    bp = dataclasses.replace(PLATE, shear_lug=lug)
+    return by_id(check_base_plate(bp, Forces(V2=kip(25)), Method.LRFD))["anchor.shear_lug_bearing"]
+
+
+def test_the_lug_bears_down_to_two_thicknesses():
+    """ACI 318-19 §17.11.2.1.1: a deeper lug does not bear more, a thicker one does."""
+    assert _bearing(2).capacity == pytest.approx(kip(70.9), rel=0.005)  # DG1: h_sl = 2 t_sl
+    assert _bearing(4).capacity == pytest.approx(_bearing(2).capacity)
+    assert _bearing(4, thickness=2).capacity == pytest.approx(2 * _bearing(2).capacity)
+    assert _bearing(1.5).capacity == pytest.approx(0.75 * _bearing(2).capacity)
+    step = next(s for s in _bearing(4).steps if s.symbol == "h_{ef,sl}")
+    assert step.value == pytest.approx(inch(2))
+
+
+def test_a_cruciform_lug_is_stiffened():
+    """Below 2 t_sl, a strip of 5 t_sl at the other plate bears too, if that plate projects
+    at least 0.5 h_sl (§17.11.2.3)."""
+    psi = 0.65 * 1.7 * to_internal(4, "ksi", Kind.STRESS)
+    cross = _bearing(4, direction="both")
+    assert cross.capacity == pytest.approx(psi * (inch(8) * inch(2) + inch(5) * inch(2)))
+    assert _bearing(8, direction="both").capacity == pytest.approx(_bearing(2).capacity)
+
+
 def test_direction_of_the_lug():
     forces = Forces(P=kip(50), V2=kip(10), V3=kip(5))
     strong = by_id(check_base_plate(PLATE, forces, Method.LRFD))

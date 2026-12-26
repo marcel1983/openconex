@@ -1891,7 +1891,7 @@ label = "Empotramiento de llave"
 group = "Llave de corte"
 what = "Profundidad embebida de la llave."
 how = "Escriba la profundidad; debe ser positiva."
-effect = "Afecta el aplastamiento del concreto."
+effect = "Afecta el arrancamiento, el brazo de la llave y el aplastamiento del concreto, que cuenta solo hasta dos espesores de profundidad (ACI 318-19 §17.11.2.1.1)."
 types = "PB"
 
 [[base.fields]]
@@ -1900,7 +1900,7 @@ label = "Espesor de llave"
 group = "Llave de corte"
 what = "Espesor de la placa de la llave."
 how = "Escriba el espesor; debe ser positivo."
-effect = "Afecta flexión y soldadura."
+effect = "Afecta flexión, soldadura y aplastamiento del concreto: apoyan dos espesores de profundidad."
 types = "PB"
 
 [[base.fields]]

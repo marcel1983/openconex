@@ -406,7 +406,7 @@ Una placa soldada bajo la placa base que transmite el corte al concreto por apla
 | Campo | Por defecto | Significado |
 |---|---|---|
 | `width` | (obligatorio) | Ancho b_sl, perpendicular al corte. |
-| `embedment` | (obligatorio) | Profundidad h_sl que apoya en el concreto, bajo el mortero. |
+| `embedment` | (obligatorio) | Profundidad h_sl dentro del concreto, bajo el mortero. Al aplastamiento apoya solo hasta 2 t_sl (ACI 318-19 §17.11.2.1.1). |
 | `thickness` | (obligatorio) | Espesor de la llave. |
 | `weld` | (obligatorio) | Tamaño de las soldaduras de filete, una en cada cara. |
 | `direction` | `"strong"` | `strong`: resiste el corte en la dirección de N (V). `weak`: en la dirección de B (V_weak). `both`: llave en cruz, resiste ambos. |
