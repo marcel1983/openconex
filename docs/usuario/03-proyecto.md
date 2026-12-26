@@ -111,6 +111,21 @@ La librería integrada contiene los grados de perno y anclaje de AISC 360-22 Tab
 
 Después se referencian desde `rod_grade`, `base_plate.electrode` y `shear_lug.electrode`. Los nombres no pueden coincidir con los de la librería integrada.
 
+## Perfiles por sus medidas
+
+Donde un campo pide la designación de un perfil AISC se puede escribir también una con las medidas de la sección, en mm o, si termina en `in`, en pulgadas:
+
+| Designación | Sección | Medidas, en su orden |
+|---|---|---|
+| `PL600X200X20X12` | I armada de tres placas, alas iguales | altura, ancho de ala, espesor de ala, espesor de alma |
+| `RHS200X100X8`, `SHS150X8` | tubo rectangular y cuadrado | altura y ancho (o lado), espesor de diseño |
+| `CHS168.3X8` | tubo redondo | diámetro exterior, espesor de diseño |
+| `L100X75X8mm`, `2L100X75X8mm` | ángulo y ángulo doble (la unidad es obligatoria) | alas, espesor |
+| `U200X75X11X8` | canal de alas paralelas | altura, ancho de ala, espesor de ala, espesor de alma |
+| `T200X200X16X10` | T | altura, ancho de ala, espesor de ala, espesor de alma |
+
+Las propiedades se calculan sin filetes (en los tubos, con esquinas de radio exterior 2t). En un tubo A500 el espesor de diseño es 0,93 veces el nominal. La I armada no usa las reglas que AISC reserva a los perfiles laminados: φ_v = 1,00 en el corte del alma (§G2.1(a)) y los límites de esbeltez de las alas de las Tablas B4.1a y B4.1b; en la opción sísmica toma R_y y R_t de placas. Las soldaduras entre las alas y el alma no se verifican. La I de alas distintas (`PI…`) y el cajón de placas (`BOX…`) se reconocen, pero estas conexiones no los admiten.
+
 ## Secciones propias (`sections`)
 
 El bloque opcional `sections` guarda las secciones genéricas creadas desde la interfaz para que sigan disponibles al reabrir el proyecto. Cada elemento usa el mismo formato que una columna genérica (`type`, `name`, `d`, `bf`, `tf`, `tw`, `k_des`, `grade` para W; `type`, `shape`, `d`, `bf`, `t`, `grade` para HSS):

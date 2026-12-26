@@ -177,6 +177,8 @@ class IShape(_Part):
     tw: float = Field(gt=0)
     k_des: float = Field(default=0.0, ge=0)
     """Design distance from outer face of flange to web toe of fillet [mm]."""
+    built_up: bool = False
+    """Made of three welded plates: the limits of rolled shapes do not apply to it."""
     grade: str = "ASTM A992"
     materials: Mapping[str, SteelGrade] = Field(default_factory=dict, exclude=True, repr=False)
     """Project material library; built-in ``STEELS`` are used as fallback."""

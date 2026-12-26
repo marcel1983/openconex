@@ -155,6 +155,16 @@ def _validate_bfp(mc: MomentConnectionInput) -> None:
 _NUMBER = re.compile(r"^\s*([-+]?\d[\d\s/.,-]*)")
 
 
+def _built_up(section: str | BaseModel) -> bool:
+    """A label with the sizes of its plates, not a shape of the catalog."""
+    if not isinstance(section, str):
+        return False
+    try:
+        return aisc_shapes().get(section).own
+    except LookupError:
+        return False
+
+
 def _leading_number(value: Quantity) -> float | None:
     """The number typed before the unit (units have positive factors, so it gives the sign)."""
     if isinstance(value, (int, float)):
@@ -1269,9 +1279,9 @@ class Project(_Input):
                              f"{', '.join(lay.value for lay in layouts)}")
         from openconex.connections.moment.seismic import expected_ratios
         grades = [(mc.beam_grade if isinstance(mc.beam, str) else mc.beam.grade,
-                   s.Ry_beam is not None and s.Rt_beam is not None, False),
+                   s.Ry_beam is not None and s.Rt_beam is not None, _built_up(mc.beam)),
                   (mc.column_grade if isinstance(mc.column, str) else mc.column.grade,
-                   s.Ry_column is not None, False)]
+                   s.Ry_column is not None, _built_up(mc.column))]
         from openconex.io.moment_project import needs_plate_ratio
         tcp = mc.continuity_plate
         if needs_plate_ratio(mc, 0.0 if tcp is None else self.quantity(tcp, Kind.THICKNESS)):
