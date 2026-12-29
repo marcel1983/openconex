@@ -152,7 +152,7 @@ Diferencias documentadas: la base de perfiles de la 16ª ed. da d = 13,9 in para
 
 - WUF-W: C_pr = 1,4 (§8.6), que el programa tomaba de la Ec. 2.4-2.
 - RBS: viga hasta W44, 408 lb/ft y t_bf de 2-1/8 in; columna hasta W40 (§5.3).
-- BFP: la verificación del diámetro máximo era una fórmula sin respaldo en la norma. La reemplazan la rotura de la sección neta del ala, R_t F_u Z_b,net ≥ R_y F_y Z_b (Ec. 7.5-1), y el límite de 1-1/8 in (§7.4.4). Se agregaron la columna W14 sin losa estructural (§7.3.2) y las reglas de material de placas y pernos (§7.4).
+- BFP: la verificación del diámetro máximo era una fórmula sin respaldo en la norma. La reemplazan la rotura de la sección neta del ala, R_t F_u Z_b,net ≥ R_y F_y Z_b (Ec. 7.5-1), y el límite de 1-1/8 in (§7.4.4). Se agregaron la columna W14 sin losa estructural (§7.3.2) y las reglas de material de placas y pernos (§7.4). Después se agregó la soldadura de las placas de ala a la columna, que debe ser de penetración completa (§7.4.2): el programa aceptaba filetes.
 - Placas de extremo (Tabla 6.1): d máximo de la 4E de 24 in (no 55) y d mínimo de la 8ES de 18 in (no 18,5). b_p ≤ b_bf + 1 in en la fluencia por corte de la extensión (Ec. 6.7-7). Aplastamiento y desgarro en todos los pernos de compresión (Ec. 6.7-12).
 - V_gravedad con 0,15S, y V_u = V_h + w_u S_h para el corte de la viga (§2.4.4, §2.5).
 - Tabla A3.2: valores separados para perfiles y para placas. Se quitaron los aceros que la tabla no lista (A572 Gr. 42 en perfiles; A529, A913 y A992 en placas) y se agregó A709 Gr. 50W.

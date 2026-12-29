@@ -76,7 +76,9 @@ class WebPlateInput(_Input):
 class FlangePlateInput(_Input):
     width: Quantity
     thickness: Quantity
-    weld_to_column: Quantity
+    weld_to_column: Quantity | None = None
+    """Fillet weld on each side of the plate at the column. Omitted (bolted plates to the
+    column flange): CJP groove weld, as AISC 358 bfp needs."""
     unbraced_length: Quantity = 0.0
     """Length for the compression check (bolt spacing, or free length to the welds)."""
     weld_to_beam: Quantity | None = None
@@ -289,6 +291,11 @@ class MomentConnectionInput(_Input):
                     missing.append(name)
                 elif plate.weld_to_beam is None or plate.weld_length is None:
                     missing.append(f"{name}.weld_to_beam/weld_length")
+        if self.type is not FlangeDetail.BOLTED_FLANGE_PLATE or \
+                self.support is ColumnFace.WEB:  # only these plates may have a CJP weld
+            missing += [f"{name}.weld_to_column" for name in ("top", "bottom")
+                        if (plate := getattr(self, name)) is not None
+                        and plate.weld_to_column is None]
         return missing
 
 

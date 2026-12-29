@@ -24,7 +24,8 @@ match):
   single plate at least as thick as the beam web and welded to the column for
   0.6 R_y F_yp h_p t_p (§8.5);
 * ``bfp`` — bolted flange plate (Chapter 7) on a ``bolted_flange_plate``
-  connection: beam flange net-section rupture (Eq. 7.5-1), maximum bolt
+  connection: CJP groove welds of the flange plates to the column (§7.4.2; fillet welds
+  are outside the prequalification), beam flange net-section rupture (Eq. 7.5-1), maximum bolt
   diameter (§7.4.4), bolts, plate yielding and rupture, block shear and plate
   buckling for F_pr = M_f/(d + t_p) (Eq. 7.5-3 to 7.5-11);
 * ``bueep`` / ``bseep`` — bolted unstiffened (4E) and stiffened (4ES, 8ES)
@@ -569,12 +570,25 @@ def _wuf_w(mc: MomentConnection, s: Seismic) -> list[CheckResult]:
     return out
 
 
+def _bfp_plate_weld(mc: MomentConnection) -> CheckResult:
+    """The flange plates need CJP groove welds to the column flange, whatever the strength
+    of a fillet weld: the penetration must be the thickness of the plate."""
+    plates = [p for p in (required(mc.top, "top"), mc.bottom) if p is not None]
+    plate = min(plates, key=lambda p: p.weld_to_column <= 0)  # a filleted one, if any
+    c = Calc(Method.LRFD, COMBO)
+    clause = f"{A358} §7.4.2"
+    need = c.step("t_{CJP}", "t_p", plate.thickness, T, clause)
+    have = c.step("t_{w}", r"t_p\ (\mathrm{CJP}),\ 0\ (\mathrm{fillet})",
+                  plate.thickness if plate.weld_to_column <= 0 else 0.0, T, clause)
+    return c.result("seismic.bfp_flange_plate_weld", clause, need, have, T)
+
+
 def _bfp(mc: MomentConnection, s: Seismic, mf: float) -> list[CheckResult]:
     beam, b, plate = mc.beam, required(mc.bolt, "bolt"), required(mc.top, "top")
     tp, bp = plate.thickness, plate.width
     Fy, Fu = beam.material.Fy, beam.material.Fu
     hole = b.hole_dimensions[0] + _in(1 / 16)
-    out = []
+    out = [_bfp_plate_weld(mc)]
     c = Calc(Method.LRFD, COMBO)
     clause = f"{A358} §7.5, Eq. 7.5-1"
     znet = c.step("Z_{b,net}", r"Z_b - 2(d_{hole} + 1/16\,in)t_f(d - t_f)",

@@ -222,3 +222,19 @@ def test_fillet_weld_size_limits_ii_b_2():
     assert r["web_weld_min_size"].demand == pytest.approx(inch(3 / 16))
     assert all(x.status.value == "ok" for x in r.values())
     assert "flange_plate_weld_min_size" in by_id(detailing_checks(B1))
+
+
+def test_cjp_flange_plate_welds_ii_b_1():
+    """CJP groove welds of the bolted flange plates: they develop the plates and are not
+    checked, nor have fillet size limits; with one filleted plate, that one is checked."""
+    top = dataclasses.replace(B1.top, weld_to_column=0.0)
+    cjp = dataclasses.replace(B1, top=top)
+    results = by_id(check_moment_connection(cjp, kip(42), kip_ft(252), Method.LRFD))
+    assert "flange_plate_weld" not in results
+    others = {k for k in by_id(check_moment_connection(B1, kip(42), kip_ft(252), Method.LRFD))
+              if k != "flange_plate_weld"}
+    assert set(results) == others
+    assert "flange_plate_weld_min_size" not in by_id(detailing_checks(cjp))
+    mixed = dataclasses.replace(cjp, bottom=B1.top)
+    r = by_id(check_moment_connection(mixed, kip(42), kip_ft(252), Method.LRFD))
+    assert r["flange_plate_weld"].capacity == pytest.approx(kip(161 * 6 / 5.51), rel=0.01)

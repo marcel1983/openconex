@@ -52,7 +52,7 @@ WEB_FIELDS = (("spacing", "Separación s"), ("length", "Largo"), ("thickness", "
 ACCESS_HOLE_FIELDS = (("length", "Largo desde el pie de la preparación"), ("height", "Alto"),
                       ("radius", "Radio mínimo"))
 PLATE_FIELDS = (("width", "Ancho"), ("thickness", "Espesor"),
-                ("weld_to_column", "Soldadura a la columna"),
+                ("weld_to_column", "Filete a la columna (vacío: CJP, solo apernadas)"),
                 ("unbraced_length", "Longitud libre (compresión)"),
                 ("weld_to_beam", "Soldadura a la viga"),
                 ("weld_length", "Largo de cada soldadura longitudinal"))

@@ -296,7 +296,7 @@ Conexiones de momento totalmente restringidas al ala de una columna (F6, Manual 
 | `moment.flange_plate_tension_rupture` | Rotura por tracción de la placa de ala apernada, A_n = (b − 2 d_h') t_p | §J4.1(b) |
 | `moment.flange_plate_block_shear` | Bloque de corte de la placa de ala: mínimo de los casos 1, 2 y 3 del ejemplo II.B-1 | §J4.3 |
 | `moment.beam_flange_block_shear` | Bloque de corte del ala de la viga (l_ev menos la tolerancia de longitud) | §J4.3 |
-| `moment.flange_plate_weld` | Soldadura de la placa de ala apernada a la columna, k_ds = 1,5 | §J2.4, Ec. J2-5; Manual Ec. 8-2 |
+| `moment.flange_plate_weld` | Soldadura de filete de la placa de ala apernada a la columna (la más débil de las dos placas), k_ds = 1,5; con CJP no se verifica | §J2.4, Ec. J2-5; Manual Ec. 8-2 |
 | `moment.flange_plate_compression` | Compresión de la placa de ala, K = 0,65 y L entre pernos o hasta la soldadura | §J4.4; Comentario Tabla C-A-7.1 |
 | `moment.top_plate_weld_to_beam` | Soldaduras longitudinales y transversal de la placa superior al ala, P_f = M/d | §J2.4(b), Ec. J2-6 |
 | `moment.weld_base_metal` | Espesor mínimo de ala y placa para la soldadura, 3,09 D/F_u | Manual Ec. 9-6 |
@@ -423,6 +423,7 @@ Los límites y las ecuaciones se cotejaron con el texto de AISC 358-22 y AISC 34
 | `seismic.rbs_moment_at_face` | M_f ≤ φ_d M_pe, M_pe = R_y F_y Z_b | Ec. 5.7-6, 5.7-7 |
 | `seismic.wuf_w_plate_thickness` | WUF-W con `web`: espesor de la placa simple ≥ t_bw | §8.5(1) |
 | `seismic.wuf_w_plate_weld` | WUF-W con soldadura de filete de la placa simple a la columna: 2φr_w h_p ≥ 0,6 R_y F_yp h_p t_p (h_p = `length`, R_y de placas) | §8.5(2); AISC 360 §J2.4 |
+| `seismic.bfp_flange_plate_weld` | Placas de ala con soldadura de penetración completa (CJP) a la columna: penetración ≥ t_p. Un filete no cumple, sea cual sea su resistencia | §7.4.2 |
 | `seismic.bfp_beam_flange_rupture` | R_t F_ub Z_b,net ≥ R_y F_yb Z_b, Z_b,net = Z_b − 2(d_hole + 1/16 in) t_f (d − t_f) con los agujeros de las dos alas | §7.5, Ec. 7.5-1 |
 | `seismic.bfp_bolt_diameter` | d_b ≤ 1-1/8 in | §7.4.4 |
 | `seismic.bfp_bolts` | F_pr = M_f/(d + t_p) ≤ n φ_n r_n, r_n = mín(1,0F_nv A_b, 2,4F_ub d_b t_bf, 2,4F_up d_b t_p), n = 2 × `rows` | Ec. 7.5-3, 7.5-6, 7.5-7 |

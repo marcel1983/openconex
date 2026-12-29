@@ -571,7 +571,7 @@ Conexión de momento totalmente restringida de una viga al ala de una columna (M
 
 Placa del alma (`web`): `bolt`, `rows`, `spacing`, `length`, `thickness`, `lev` (del borde de la placa al perno inferior), `leh` (de la línea de pernos al borde) y `weld` (filete a cada lado, en la columna).
 
-Placa de ala (`top`, `bottom`): `width`, `thickness`, `weld_to_column` (filete a cada lado, en la columna), `unbraced_length` (longitud para la compresión: la separación entre pernos o la longitud libre hasta las soldaduras), y en las placas soldadas `weld_to_beam`, `weld_length` (largo de cada soldadura longitudinal) y `transverse_weld` (soldadura también en el extremo de la placa).
+Placa de ala (`top`, `bottom`): `width`, `thickness`, `weld_to_column` (filete a cada lado, en la columna; en las placas apernadas al ala de la columna puede omitirse: penetración completa, CJP), `unbraced_length` (longitud para la compresión: la separación entre pernos o la longitud libre hasta las soldaduras), y en las placas soldadas `weld_to_beam`, `weld_length` (largo de cada soldadura longitudinal) y `transverse_weld` (soldadura también en el extremo de la placa).
 
 ### Placa de extremo de momento (`end_plate`)
 
@@ -610,7 +610,7 @@ Bloque opcional de `moment_connection` para pórticos especiales (SMF) e interme
 |---|---|---|
 | `rbs` | `welded_flange` | Sección reducida de viga (Cap. 5); necesita `rbs_a`, `rbs_b` y `rbs_c`. |
 | `wuf_w` | `welded_flange` | Ala soldada sin refuerzo y alma soldada (Cap. 8); C_pr = 1,4 y rótula en la cara de la columna. Con `web`, la placa simple debe tener al menos el espesor del alma de la viga y su soldadura a la columna debe resistir 0,6 R_y F_yp h_p t_p. |
-| `bfp` | `bolted_flange_plate` | Placas de ala apernadas (Cap. 7); necesita `bfp_s1`. Usa las placas, los pernos y las distancias de la conexión. Las placas deben ser `ASTM A36` o `ASTM A572 Gr. 50` y los pernos A490 o F2280 con `threads: X`; si no, el proyecto da error. |
+| `bfp` | `bolted_flange_plate` | Placas de ala apernadas (Cap. 7); necesita `bfp_s1`. Usa las placas, los pernos y las distancias de la conexión. Las placas deben ser `ASTM A36` o `ASTM A572 Gr. 50` y los pernos A490 o F2280 con `threads: X`; si no, el proyecto da error. Las placas de ala van a la columna con penetración completa (§7.4.2): omita `weld_to_column`; con un filete la verificación `seismic.bfp_flange_plate_weld` no cumple. |
 | `bueep` | `end_plate` con `layout: extended_4` | Placa de extremo extendida sin rigidizar 4E (Cap. 6). |
 | `bseep` | `end_plate` con `extended_4_stiffened` o `extended_8_stiffened` | Placa de extremo extendida rigidizada 4ES u 8ES (Cap. 6); necesita `stiffener_thickness`. La altura del rigidizador es `pext`. |
 
