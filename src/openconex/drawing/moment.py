@@ -226,7 +226,9 @@ def _draw(s: _Sheet, mc: MomentConnection, lay: MomentLayout, opt: MomentDrawing
              f"{tr('input.column', lang)}: {mc.column.name}"]
     q = s.label
     if mc.top is not None:
-        lines.append(f"PL {q(mc.top.thickness)} × {q(mc.top.width)}")
+        cjp = mc.detail is FlangeDetail.BOLTED_FLANGE_PLATE and mc.top.weld_to_column <= 0
+        lines.append(f"PL {q(mc.top.thickness)} × {q(mc.top.width)}"
+                     + (f", CJP → {tr('input.column', lang)}" if cjp else ""))
     if mc.bolt is not None:
         lines.append(f"{tr('input.bolts', lang)}: {4 * mc.rows} × Ø {q(mc.bolt.diameter)} "
                      f"{mc.bolt.grade}")

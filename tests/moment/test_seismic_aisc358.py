@@ -172,6 +172,41 @@ def test_bfp_hand_calculation():
     assert r["seismic.column_depth"].ratio == pytest.approx(1.0, rel=1e-6)
 
 
+def test_bfp_needs_cjp_flange_plate_welds():
+    """AISC 358-22 §7.4.2: CJP groove welds of the flange plates to the column; a fillet
+    weld fails whatever its strength, in SMF and IMF."""
+    ok = seismic(load_project(EXAMPLES / "moment_seismic_bfp.ocnx"))
+    weld = ok["seismic.bfp_flange_plate_weld"]
+    assert weld.status.value == "ok" and inch(weld.demand) == pytest.approx(1.25)
+    assert "moment.flange_plate_weld" not in ok
+    for system in ("smf", "imf"):
+        d = data("moment_seismic_bfp")
+        d["moment_connection"]["seismic"]["system"] = system
+        d["moment_connection"]["top"]["weld_to_column"] = "1.5 in"
+        bad = seismic(Project.model_validate(d))["seismic.bfp_flange_plate_weld"]
+        assert bad.status.value == "ng", system
+    # one filleted plate is enough to fail
+    d = data("moment_seismic_bfp")
+    d["moment_connection"]["bottom"] = {**d["moment_connection"]["top"],
+                                        "weld_to_column": "1/2 in"}
+    assert seismic(Project.model_validate(d))["seismic.bfp_flange_plate_weld"].status.value \
+        == "ng"
+
+
+def test_only_bolted_plates_to_the_flange_take_cjp_welds():
+    d = data("moment_bolted_flange_plate")
+    del d["moment_connection"]["top"]["weld_to_column"]
+    mc = Project.model_validate(d).moment_model()
+    assert mc.top.weld_to_column == 0
+    d["moment_connection"].update(support="web", column="W14X90")
+    with pytest.raises(ValidationError, match=r"top\.weld_to_column"):
+        Project.model_validate(d)
+    d = data("moment_welded_flange_plate")
+    del d["moment_connection"]["bottom"]["weld_to_column"]
+    with pytest.raises(ValidationError, match=r"bottom\.weld_to_column"):
+        Project.model_validate(d)
+
+
 def test_bueep_hand_calculation():
     """4E: W24X62, PL 1-1/2 x 10, g 5.5, p_f,i = p_f,o = 2, 1-1/4 in. A490, 26 ft."""
     r = seismic(load_project(EXAMPLES / "moment_seismic_bueep.ocnx"))

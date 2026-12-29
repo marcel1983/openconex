@@ -28,7 +28,6 @@
     "top": {
       "width": "11 in",
       "thickness": "1.25 in",
-      "weld_to_column": "1/2 in",
       "unbraced_length": "3 in"
     },
     "bolt": {

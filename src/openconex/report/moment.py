@@ -30,6 +30,13 @@ SEISMIC_CODES = [
 ]
 
 
+def _plate_weld(project: Project, plate, units: UnitSystem) -> str:
+    """Size of the fillets of a flange plate at the column, or CJP without them."""
+    size = plate.weld_to_column
+    size = 0.0 if size is None else project.quantity(size, Kind.THICKNESS)
+    return fmt(size, Kind.THICKNESS, units) if size > 0 else "CJP"
+
+
 def _inputs(project: Project, lang: str, units: UnitSystem) -> list[Row]:
     mc = project.require_moment_connection()
     model = project.moment_model()
@@ -86,7 +93,7 @@ def _inputs(project: Project, lang: str, units: UnitSystem) -> list[Row]:
         if plate is None:
             continue
         text = (f"PL {q(plate.thickness, Kind.THICKNESS)} × {q(plate.width)}; "
-                f"{q(plate.weld_to_column, Kind.THICKNESS)} → {tr('input.column', lang)}")
+                f"{_plate_weld(project, plate, units)} → {tr('input.column', lang)}")
         if plate.weld_to_beam is not None:
             text += (f"; {q(plate.weld_to_beam, Kind.THICKNESS)} × "
                      f"{q(plate.weld_length)} → {tr('input.beam', lang)}")

@@ -7,7 +7,7 @@ resolved into a flange force P_f = M / d_m (Manual Eq. 11-1) and the shear
 ``V`` is carried by a single plate on the web. Three flange details:
 
 * ``bolted_flange_plate`` (II.B-1): plates bolted to the beam flanges and
-  fillet-welded to the column. d_m = d for the bolts and the beam flange,
+  welded to the column with fillets or CJP groove welds. d_m = d for the bolts and the beam flange,
   d + t_p for the plates. Checks: beam flexural rupture at the holes (§F13.1),
   bolts, plate tensile yielding and rupture, plate and beam flange block
   shear, plate compression (§J4.4, K = 0.65 between bolts) and the plate weld
@@ -98,7 +98,8 @@ class FlangePlate:
     width: float
     thickness: float
     weld_to_column: float
-    """Fillet weld size on each side of the plate at the column flange."""
+    """Fillet weld size on each side of the plate at the column flange. 0 (bolted plates
+    to the column flange): CJP groove weld, which develops the plate and is not checked."""
     unbraced_length: float
     """Length for the compression check: bolt spacing, or the free length to the welds."""
     weld_to_beam: float = 0.0
@@ -269,6 +270,13 @@ def _plate_to_column_weld(key: str, plate: FlangePlate, P: float, mc: MomentConn
     return c.result(f"moment.{key}", clause, P, rn, Kind.FORCE)
 
 
+def _weaker_fillet(mc: MomentConnection) -> FlangePlate | None:
+    """The bolted flange plate with the weaker fillet weld to the column; None when both
+    plates have CJP groove welds."""
+    plates = [p for p in (mc.top, mc.bottom) if p is not None and p.weld_to_column > 0]
+    return min(plates, key=lambda p: p.weld_to_column * p.width, default=None)
+
+
 def _plate_compression(key: str, plate: FlangePlate, P: float, mc: MomentConnection,
                        method: Method, combo: str) -> CheckResult:
     c = Calc(method, combo)
@@ -357,7 +365,9 @@ def _bolted(mc: MomentConnection, M: float, method: Method,
         agv, agv - 2 * (n - 0.5) * hole * beam.tf, 2 * (beam_leh - 0.5 * hole) * beam.tf,
         beam.material.Fy, beam.material.Fu, P_bolt, method, Ubs=1.0, combo=combo),
         "beam_flange_block_shear"))
-    out.append(_plate_to_column_weld("flange_plate_weld", plate, P, mc, method, combo))
+    fillet = _weaker_fillet(mc)
+    if fillet is not None:
+        out.append(_plate_to_column_weld("flange_plate_weld", fillet, P, mc, method, combo))
     out.append(_plate_compression("flange_plate_compression", mc.bottom or plate, P, mc, method,
                                   combo))
     return out, P
@@ -604,9 +614,10 @@ def detailing_checks(mc: MomentConnection) -> list[CheckResult]:
             out += _fillet_limits(f"{name}_plate_weld_to_column", plate.weld_to_column,
                                   plate.width, min(plate.thickness, support_t), None)
     elif mc.detail is FlangeDetail.BOLTED_FLANGE_PLATE:
-        plate = required(mc.top, "top")
-        out += _fillet_limits("flange_plate_weld", plate.weld_to_column, plate.width,
-                              min(plate.thickness, support_t), None)
+        fillet = _weaker_fillet(mc)
+        if fillet is not None:
+            out += _fillet_limits("flange_plate_weld", fillet.weld_to_column, fillet.width,
+                                  min(fillet.thickness, support_t), None)
     return out
 
 
