@@ -450,6 +450,49 @@ En la misma combinación `AISC 358` se repiten las verificaciones de la columna 
 
 No se verifican: el arriostramiento lateral de la viga, la zona protegida, los agujeros de acceso de la soldadura, las soldaduras de demanda crítica ni el resto de los detalles de la placa simple de WUF-W (Fig. 8.3) y de RBS (§5.5), que son requisitos de detalle de AISC 358 y AISC 341. En BFP la validación del proyecto exige placas A36 o A572 Gr. 50 (§7.4.1) y pernos A490 o F2280 con la rosca excluida (§7.4.4).
 
+## Momento a columnas HSS (`connections/moment/hss_column.py`)
+
+Viga W a la cara de una columna HSS cuadrada o rectangular. Solo en el motor (`HSSMomentConnection`, `HSSMomentForces`, `ColumnForces`, `check_hss_moment`, `check_hss_moment_envelope`, `hss_moment_detailing`); no hay bloque en el proyecto `.ocnx`. Cuatro detalles (`HSSDetail`): soldada directa, diafragma externo, placa pasante y WT. AISC 360-22 no trae ecuaciones propias para estas uniones: §K2.3 envía al Capítulo J con los anchos efectivos de §K1, y la Guía de Diseño 24 (2.ª ed., Capítulo 6) describe cada recorrido de la fuerza.
+
+- **Fuerza de ala:** M/d_m + |P|/2, con d_m = d − t_f (soldada directa y placa a tope), d (pernos y filetes al ala) y d + t_p (placas y WT).
+- **Vigas en las dos caras** (`two_sided`): la placa y la viga se revisan con el mayor momento. Al tubo entra la diferencia; con el mismo signo los momentos se equilibran.
+- **Cerca del extremo de la columna** (`end_distance` menor que B√(1 − β)): las resistencias de la pared bajan 50 % (§K1.4).
+- **Soldada directa:** suele ser parcialmente restringida. Su rigidez no sale de estas verificaciones, sino de la curva M-θ de OpenFEMConex.
+- **Diafragma externo:** AISC no tiene ecuación. Por defecto se revisan las franjas como placas del Capítulo J. La ecuación de CIDECT es opcional, para tubo hueco (el coeficiente 3,74 es de columnas rellenas de concreto) y con el menor lado del tubo si es rectangular.
+- **Criterios del programa**, sin regla en AISC ni en la DG24: el área de corte de la zona de panel, la soldadura del diafragma externo al tubo, el corte horizontal en la soldadura de la placa pasante y φ = 0,75 con la ecuación de CIDECT. La WT no incluye efecto palanca, como la DG24.
+
+Los resultados llevan el id `hss_moment.<clave>`. Solo cargas estáticas: ninguno de estos detalles está precalificado en AISC 358-22.
+
+| id | Verificación | Cláusula |
+|---|---|---|
+| `hss_moment.web_bolts`, `hss_moment.web_plate_shear_yielding`, `hss_moment.web_plate_shear_rupture`, `hss_moment.web_plate_block_shear`, `hss_moment.web_weld` | Placa simple del alma en corte directo, como en las conexiones a columnas W | §J3.7, §J3.11, §J4.2, §J4.3, §J2.4 |
+| `hss_moment.web_support_rupture` | Rotura por corte de la pared en los dos filetes de la placa del alma | §J4.2(b) |
+| `hss_moment.web_wall_punching` | Con `web_eccentricity`: V e ≤ φ F_u t l²/5 | Manual Ec. 10-10 |
+| `hss_moment.beam_flexural_rupture` | Rotura por flexión de la viga en los agujeros del ala | §F13.1 |
+| `hss_moment.flange_bolts`, `hss_moment.flange_plate_block_shear`, `hss_moment.beam_flange_block_shear` | Placa o alma de WT empernada al ala: pernos y bloques de corte de la placa y del ala | §J3.7, §J3.11, §J4.3 |
+| `hss_moment.flange_plate_tension_yielding`, `hss_moment.flange_plate_tension_rupture`, `hss_moment.flange_plate_compression` | Placa junto al ala, en el ancho de Whitmore si va empernada; K = 0,65 en compresión | §J4.1, §J4.4; Manual Parte 9 |
+| `hss_moment.top_plate_weld_to_beam`, `hss_moment.bottom_plate_weld_to_beam`, `hss_moment.weld_base_metal`, `hss_moment.beam_flange_rupture_at_welds` | Placa con filetes al ala de la viga | §J2.4, §J4.2(b); Manual Ec. 9-6 |
+| `hss_moment.flange_yielding` | Soldada directa: F_yb t_f B_e con φ = 0,90 de §J4.1 (la DG24 usa 0,95) | Ec. K1-1, §J4.1(a) |
+| `hss_moment.wall_plastification` | Soldada directa, β ≤ 0,85: F_y t² [2(t_f/B)/(1 − β) + 4/√(1 − β)] Q_f | DG24 Tabla 8-2 y ejemplo 6.3; §K1.3 |
+| `hss_moment.wall_punching` | Soldada directa: 0,6 F_y t (2t_f + 2B_ep), si el ala es más angosta que B − 2t | Ec. K1-2, §J4.2(a) |
+| `hss_moment.sidewall_yielding`, `hss_moment.sidewall_crippling`, `hss_moment.sidewall_buckling` | Soldada directa y WT: las dos paredes laterales. El pandeo, con vigas en las dos caras | §J10.2, §J10.3, §J10.5, §K1.3 |
+| `hss_moment.flange_weld` | Filetes del ala con l_e = 2B_e y sin aumento direccional; sin tamaño: CJP | Ec. K5-1 y K5-4 |
+| `hss_moment.diaphragm_yielding`, `hss_moment.diaphragm_rupture`, `hss_moment.diaphragm_compression` | Diafragma externo: dos franjas de ancho w_s; en compresión, la mitad de la fuerza en cada una | §J4.1, §J4.4; DG24 §6.2 |
+| `hss_moment.diaphragm_cidect` | Con `diaphragm_method = "cidect"`, en lugar de las tres anteriores: 3,17 (t/b)^(2/3) (t_d/b)^(2/3) ((t + h_d)/b)^(1/3) b² F_u de una columna hueca, con φ = 0,75 (Ω = 2,00) elegido por el programa | CIDECT DG9, Tabla 8.3 (no es AISC) |
+| `hss_moment.column_weld` | Diafragma: filetes en las dos paredes laterales con la diferencia de las fuerzas de ala. Placa pasante: P y M de la columna y esa diferencia, por el método elástico. WT: dos soldaduras acampanadas | §J2.4, Tablas J2.2 y J2.5; DG24 ejemplos 6.4 y 6.5 |
+| `hss_moment.column_wall_rupture` | Diafragma: corte de las paredes laterales en los filetes. WT: tracción de las dos paredes | §J4.1(b), §J4.2(b) |
+| `hss_moment.column_wall_thickness` | Placa pasante: 3,09 D/F_u por la parte usada de la soldadura | Manual Ec. 9-6 |
+| `hss_moment.stem_yielding`, `hss_moment.stem_rupture`, `hss_moment.stem_block_shear`, `hss_moment.stem_compression` | Alma de la WT, con el menor entre su largo, el ancho de Whitmore y el ala de la viga | §J4.1, §J4.3, §J4.4 |
+| `hss_moment.tee_flange_bending`, `hss_moment.tee_stem_yielding` | WT frente a las dos paredes del tubo, cerca de su extremo: flexión del ala en un largo de hasta 20 t_f y fluencia local del alma con l_b = 2t | §J10.1, Ec. J10-3; DG24 ejemplo 6.5 |
+| `hss_moment.panel_zone` | 0,60 F_y · 2t(H − 3t), con la reducción por carga axial, contra la diferencia de las fuerzas de ala menos V_c | §J10.6 con el área de §G4 (criterio del programa) |
+| `hss_moment.web_wall_slenderness`, `hss_moment.web_plate_fit`, `hss_moment.web_weld_min_size` | Placa del alma: (B − 3t)/t ≤ 1,40√(E/F_y), cabe en la parte plana y filete mínimo | Manual Parte 10; Tabla B4.1a; Tabla J2.4 |
+| `hss_moment.flange_width`, `hss_moment.flange_weld_min_size` | Soldada directa: b_f ≤ B y filete mínimo | DG24 §6.4 y Tabla 8-2A; Tabla J2.4 |
+| `hss_moment.tee_fit`, `hss_moment.through_plate_fit`, `hss_moment.column_weld_min_size` | WT con largo ≥ B; placa pasante con ancho ≥ B + 2w; filete mínimo a la columna | DG24 §6.3 y ejemplo 6.4; Tabla J2.4 |
+| `hss_moment.diaphragm_slenderness` | w_s/t_p ≤ 0,45√(E/F_y) | Tabla B4.1a, caso 3; DG24 §6.2 |
+| `hss_moment.cidect_wall`, `hss_moment.cidect_strip`, `hss_moment.cidect_thickness`, `hss_moment.cidect_angle`, `hss_moment.cidect_slenderness` | Rango de la ecuación: 17 ≤ b/t ≤ 67; 0,07 ≤ h_d/b ≤ 0,4; 0,75 ≤ t_d/t ≤ 2; θ ≤ 30°; (b/2 + h_d)/t_d ≤ 240/√F_y | CIDECT DG9, Tabla 8.3 (no es AISC) |
+| `hss_moment.limit_yield_stress`, `hss_moment.limit_ductility`, `hss_moment.limit_wall_slenderness` | F_y ≤ 52 ksi; F_y/F_u ≤ 0,8 (se acepta A500 Gr. C); B/t y H/t ≤ 35 en la soldada directa y la WT | §K1.3; DG24 Tabla 8-2A |
+| `hss_moment.bolt_min_spacing`, `hss_moment.bolt_max_spacing`, `hss_moment.bolt_min_edge`, `hss_moment.bolt_max_edge` | Pernos del ala: separación y distancias al borde | §J3.4 a §J3.6 |
+
 ## Empalmes (`connections/splice/splice.py`)
 
 Empalmes apernados de viga y de columna con cubreplacas (F7, AISC 360-22 Capítulos J y F13; Manual AISC Partes 7, 9 y 14). Integrados en el proyecto (`splice`), el comando `openconex splice`, la memoria, el plano, el 3D, la interfaz y el cálculo por lotes.

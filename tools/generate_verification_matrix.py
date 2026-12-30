@@ -49,6 +49,7 @@ FAMILY = {
     "Asiento rigidizado soldado": "asiento_rigidizado",
     "Conexión de corte: resultados comunes": "conexion_corte",
     "Conexiones de momento": "momento",
+    "Momento a columnas HSS": "momento_hss",
     "Placas de extremo de momento": "placa_extremo_momento",
     "Conexiones al alma de la columna": "alma_columna",
     "Rigidización de la columna": "rigidizacion_columna",
@@ -85,6 +86,7 @@ REFERENCE = {
     "asiento": "AISC DE v16.1, II.A-12A, II.A-13 y II.A-16",
     "asiento_rigidizado": "AISC DE v16.1, II.A-14 y II.A-15",
     "conexion_corte": "—",
+    "momento_hss": "AISC DG24 2.ª ed. (2024), ejemplos 6.2 a 6.5",
     "momento": "AISC DE v16.1, II.B-1, II.B-2 y II.B-3",
     "rigidizacion_columna": "AISC DG13 (1999, rev. 2003), ejemplos 6-1 y 6-3",
     "alma_columna": "AISC DG13, Apéndice D (reglas de detalle; sin ejemplo resuelto)",
@@ -126,6 +128,7 @@ TEST = {
     "asiento": "tests/connections/test_seated.py; tests/connections/test_shear_project.py",
     "asiento_rigidizado": "tests/connections/test_stiffened_seat.py",
     "conexion_corte": "tests/connections/test_shear_project.py",
+    "momento_hss": "tests/moment/test_hss_column.py",
     "momento": "tests/moment/test_fr_moment.py",
     "rigidizacion_columna": "tests/moment/test_column_stiffening_dg13.py",
     "alma_columna": "tests/moment/test_column_web.py",
@@ -472,6 +475,17 @@ GUSSET_JOINT_VALIDATED = {f"gusset_joint.{k}" for k in (
 _GUSSET_JOINT_PARTIAL = "sin ejemplo publicado del nudo completo: cálculo manual o fórmulas " \
     "de los arriostres ya validadas"
 
+# Moment connections to HSS columns: only these are compared with a published value.
+HSS_MOMENT_VALIDATED = {f"hss_moment.{k}" for k in (
+    "beam_flexural_rupture", "flange_bolts", "flange_plate_tension_yielding",
+    "flange_plate_tension_rupture", "flange_plate_block_shear", "beam_flange_block_shear",
+    "wall_plastification", "wall_punching", "sidewall_yielding", "sidewall_crippling",
+    "flange_yielding", "diaphragm_yielding", "diaphragm_rupture", "diaphragm_compression",
+    "column_weld", "column_wall_thickness", "stem_yielding", "stem_rupture",
+    "stem_block_shear", "tee_flange_bending", "tee_stem_yielding")}
+_HSS_MOMENT_PARTIAL = "sin valor publicado comparable: cálculo manual, criterio del programa o " \
+    "fórmula ya validada en otra conexión"
+
 # Spliced chords and truss supports: no published example, each with what it is compared to.
 TRUSS_END_PARTIAL = {
     "cordon_empalmado": "sin ejemplo publicado: fórmula de NCHRP 12-84, estática y cálculo manual",
@@ -553,6 +567,8 @@ def status_of(check_id: str, family: str) -> str:
         return "validado" if check_id in BEAM_ON_COLUMN_DG24 else "parcial"
     if family == "nudos_cartela":
         return "validado" if check_id in GUSSET_JOINT_VALIDATED else "parcial"
+    if family == "momento_hss":
+        return "validado" if check_id in HSS_MOMENT_VALIDATED else "parcial"
     if family in TRUSS_END_PARTIAL:
         return "parcial"
     if check_id in PARTIAL or family in {"empalmes", "apoyo_armadura",
@@ -608,6 +624,7 @@ def main() -> int:
             else _BRACING_PARTIAL if family == "arriostres"
             else _JOINT_PARTIAL if check_id in JOINT_PARTIAL
             else _GUSSET_JOINT_PARTIAL if family == "nudos_cartela"
+            else _HSS_MOMENT_PARTIAL if family == "momento_hss"
             else TRUSS_END_PARTIAL.get(family))
         if note:
             description = f"{description} ({note})"

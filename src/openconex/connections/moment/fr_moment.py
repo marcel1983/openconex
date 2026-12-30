@@ -201,7 +201,10 @@ def _bearing_tearout(bolt: BoltSpec, t: float, Fu: float, lc: float, method: Met
 
 
 # -- web connection --------------------------------------------------------------------
-def _web_checks(mc: MomentConnection, V: float, method: Method, combo: str) -> list[CheckResult]:
+def _web_checks(mc: MomentConnection, V: float, method: Method, combo: str,
+                support: tuple[float, float] | None = None) -> list[CheckResult]:
+    """Single plate on the web in direct shear; ``support`` is the thickness and F_u of the
+    base metal at its welds (by default, the column flange or web)."""
     w, beam = required(mc.web, "web"), mc.beam
     deform = mc.deformation_considered
     c = Calc(method, combo)
@@ -240,9 +243,10 @@ def _web_checks(mc: MomentConnection, V: float, method: Method, combo: str) -> l
                 w=(w.weld, Kind.THICKNESS), l=(w.length, Kind.LENGTH))
     out.append(c.result("moment.web_weld", clause, V, rn, Kind.FORCE))
     # base metal at the welds: the column flange, or the column web for weak-axis framing
-    t_support = mc.column.tw if mc.support is ColumnFace.WEB else mc.column.tf
-    out.append(_rename(elements.shear_rupture(2 * w.length * t_support,
-                                              mc.column.material.Fu, V, method, combo),
+    t_support, Fu_support = support or (
+        mc.column.tw if mc.support is ColumnFace.WEB else mc.column.tf, mc.column.material.Fu)
+    out.append(_rename(elements.shear_rupture(2 * w.length * t_support, Fu_support, V, method,
+                                              combo),
                        "web_support_rupture"))
     return out
 
