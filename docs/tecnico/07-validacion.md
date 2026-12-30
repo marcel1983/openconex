@@ -418,6 +418,8 @@ Sin valor publicado con el que comparar: las resistencias de AISC con el método
 
 Diferencias con la guía: la fluencia del ala usa φ = 0,90 de AISC 360-22 §J4.1 y no 0,95 (69,2 en lugar de 73,1 kip en el 6.3); el aplastamiento de las paredes usa la altura plana H − 3t (menos de 5 % más). En el 6.5 la guía cuenta dos veces las dos paredes en el aplastamiento (765 en lugar de 382 kip), y en el 6.2 toma M_n sin φ como demanda LRFD y descuenta el agujero completo en el desgarre del ala. Ninguna cambia el estado límite que gobierna.
 
+Diafragma interno y OMF: no tienen ejemplo resuelto publicado. Se comparan con un cálculo a mano (placas de 1/2 in en HSS12×12×1/2 y W18×35 con L_cf = 28 ft). El tercer ensayo de la UAM llevó placas por dentro y cubreplacas en las alas: llegó a 43,9 t·m, contra 14,6 de la soldada directa, y después se rompió la soldadura de la placa interior.
+
 Ensayos de W16×36 en HSS12×12×1/2 (UAM-A, SMIE 2010), con aceros nominales porque el artículo no los informa: soldada directa, 14,6 t·m contra 9,3 con el ancho efectivo y φ; diafragma externo, 53,2 t·m contra 51,9 de la ecuación de CIDECT sin φ. La ecuación de CIDECT no tiene ejemplo resuelto publicado: se compara con ese ensayo y con un cálculo a mano (188 t). Sin valor publicado: la zona de panel, la soldadura del diafragma al tubo, las placas a tope y la distancia al extremo.
 
 ## Hallazgos de la validación

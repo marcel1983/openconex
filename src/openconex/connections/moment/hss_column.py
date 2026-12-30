@@ -4,7 +4,7 @@
 
 AISC 360-22 §K2.3 sends concentrated forces on rectangular HSS to Chapter J with the
 effective widths of §K1; the Manual (16th ed., Part 11) and Design Guide 24 (2nd ed.,
-Chapter 6) describe the load paths. Four details:
+Chapter 6) describe the load paths. Five details:
 
 * ``welded_directly``: beam flanges welded to the face of the tube. Uneven yielding of the
   flange (Eq. K1-1), plastification and punching of the face, and the side walls. It is
@@ -18,6 +18,10 @@ Chapter 6) describe the load paths. Four details:
 * ``through_plate``: the tube is cut and a plate passes through it at each beam flange.
 * ``wt``: a WT at each flange, its flange welded to the corners of the tube and its stem
   bolted to the beam flange.
+* ``internal_diaphragm``: beam flanges welded to the face, with a plate inside the tube at
+  each of them, welded to the walls. The plate is a transverse stiffener of §J10.8. DG24
+  does not cover it: the tube has to be cut to weld it, and in the test of the UAM (2010)
+  that weld fractured without ductility.
 
 The web of the beam goes to a single plate on the face, in direct shear. With
 ``web_eccentricity`` the moment of the shear on the wall is checked too (Manual Eq. 10-10).
@@ -30,10 +34,18 @@ Criteria of this program, where neither AISC 360-22 nor DG24 gives a rule:
   the difference between the flange forces of both beams;
 * weld of a through plate: the axial force and moment of the column, as DG24 Example 6.4,
   plus that same difference spread over the perimeter;
-* CIDECT equation in a rectangular tube: with the smaller of B and H.
+* CIDECT equation in a rectangular tube: with the smaller of B and H;
+* internal diaphragm: it takes the whole flange force (§J10.8 would let the wall take its
+  own strength, but the face only reaches it with a deformation that the plate prevents),
+  on the flat width B − 3t, or b_f + 5t if it is less; its fillets have no directional
+  increase, and the side walls take the difference between the flange forces of both beams.
 
 ``B`` is the width of the face the beam frames to, ``H`` the depth of the tube along the
-beam and ``t`` its design wall thickness. Static loads only: no seismic checks here.
+beam and ``t`` its design wall thickness.
+
+Seismic loads: ``omf_checks`` has the requirements of an ordinary moment frame (AISC 341-22
+§E1.6). None of these details is prequalified in AISC 358-22 for intermediate or special
+moment frames.
 
 Units: N, mm, MPa.
 """
@@ -73,15 +85,17 @@ from .fr_moment import (
     _welded,
 )
 
-__all__ = ["BeamJoint", "ColumnForces", "DiaphragmMethod", "HSSDetail", "HSSMomentConnection",
-           "HSSMomentForces", "Tee", "check_hss_moment", "check_hss_moment_envelope",
-           "external_diaphragm_strength", "hss_moment_detailing"]
+__all__ = ["OMF", "BeamJoint", "ColumnForces", "DiaphragmMethod", "HSSDetail",
+           "HSSMomentConnection", "HSSMomentForces", "OMFRestraint", "Tee", "check_hss_moment",
+           "check_hss_moment_envelope", "external_diaphragm_strength", "hss_moment_detailing",
+           "omf_checks", "omf_forces", "omf_pr_strength"]
 
 PREFIX = "hss_moment"
 MANUAL = "AISC Manual 16th ed."
 DG24 = "AISC Design Guide 24, 2nd ed."
 CIDECT = "CIDECT Design Guide 9, Table 8.3 (not AISC)"
 PROGRAM = "OpenConex criterion"
+SEISMIC = "AISC 341-22"
 KSI = to_internal(1.0, "ksi", Kind.STRESS)
 SIXTEENTH = to_internal(1 / 16, "in", Kind.LENGTH)
 TAN30 = math.tan(math.radians(30))
@@ -100,6 +114,11 @@ class HSSDetail(StrEnum):
     EXTERNAL_DIAPHRAGM = "external_diaphragm"
     THROUGH_PLATE = "through_plate"
     WT = "wt"
+    INTERNAL_DIAPHRAGM = "internal_diaphragm"
+
+
+FLANGES_ON_THE_FACE = (HSSDetail.WELDED_DIRECTLY, HSSDetail.INTERNAL_DIAPHRAGM)
+"""Details with the beam flanges welded to the tube, without a plate or a WT on them."""
 
 
 class BeamJoint(StrEnum):
@@ -156,7 +175,8 @@ class HSSMomentConnection:
     """Diaphragm or through plate at the end over the beam flange: width, thickness, free
     length in compression and welds to the flange. ``weld_to_column`` is the fillet to the
     tube: on each of ``diaphragm_weld_sides`` faces of a diaphragm; on each face of a
-    through plate, around the tube."""
+    through plate, around the tube. An internal diaphragm only reads the thickness and that
+    weld, 0 for complete-joint-penetration welds."""
     bottom: FlangePlate | None = None
     """Omitted: like ``top``."""
     joint: BeamJoint = BeamJoint.BOLTED
@@ -178,7 +198,8 @@ class HSSMomentConnection:
     beam_lev: float = 0.0
     """End of the beam to the first bolt."""
     flange_weld: float = 0.0
-    """Welded directly: fillet on each face of the beam flange; 0: CJP groove weld."""
+    """Welded directly or with an internal diaphragm: fillet on each face of the beam
+    flange; 0: CJP groove weld."""
     weld_process: str = "SMAW"
     """WT: process of the flare-bevel welds (Table J2.2)."""
     FEXX: float = to_internal(70.0, "ksi", Kind.STRESS)
@@ -192,11 +213,13 @@ class HSSMomentConnection:
         if self.column.kind is HSSKind.ROUND:
             raise ValueError("the column must be a square or rectangular HSS")
         d = self.detail
-        if d in (HSSDetail.EXTERNAL_DIAPHRAGM, HSSDetail.THROUGH_PLATE):
+        if d in (HSSDetail.EXTERNAL_DIAPHRAGM, HSSDetail.THROUGH_PLATE,
+                 HSSDetail.INTERNAL_DIAPHRAGM):
             required(self.top, "top")
             if min(self.plate_Fy, self.plate_Fu) <= 0:
                 raise ValueError("plate_Fy and plate_Fu are required")
-            if min(p.weld_to_column for p in self.plates) <= 0:
+            if d is not HSSDetail.INTERNAL_DIAPHRAGM and min(
+                    p.weld_to_column for p in self.plates) <= 0:
                 raise ValueError("the plates need the fillet weld to the column")
         if d is HSSDetail.EXTERNAL_DIAPHRAGM and self.strip <= 0:
             raise ValueError("an external diaphragm needs the width of its strips")
@@ -206,7 +229,7 @@ class HSSMomentConnection:
             raise ValueError("a through plate is bolted or fillet-welded to the beam flange")
         if d is HSSDetail.WT:
             required(self.tee, "tee")
-        if d is HSSDetail.WT or (d is not HSSDetail.WELDED_DIRECTLY
+        if d is HSSDetail.WT or (d not in FLANGES_ON_THE_FACE
                                  and self.joint is BeamJoint.BOLTED):
             required(self.bolt, "bolt")
             if self.rows < 1:
@@ -236,6 +259,9 @@ class ColumnForces:
     """Moment in the plane of the beam."""
     V: float = 0.0
     """Shear, positive when it relieves the panel zone."""
+
+
+NO_COLUMN_FORCES = ColumnForces()
 
 
 @dataclass(frozen=True)
@@ -496,14 +522,13 @@ def _beam_plates(mc: HSSMomentConnection, M: float, N: float, method: Method,
         dm = beam.d - beam.tf
         c = Calc(method, combo)
         P = _flange_force(c, M, dm, "d - t_f", N)
-        clause = f"{SPEC} §J4.1(a)"
-        width = min(top.width, bottom.width, beam.bf)
-        rn = c.step("R_n", r"F_y b t", min(mc.plate_Fy * min(top.thickness, bottom.thickness),
-                                          beam.material.Fy * beam.tf) * width,
-                    Kind.FORCE, clause, b=(width, Kind.LENGTH))
-        return [_own(c.result("x", clause, P,
-                              c.available(rn, TENSION_YIELD, Kind.FORCE, clause), Kind.FORCE),
-                     "flange_plate_tension_yielding")], P, dm
+        plate = elements.tension_yielding(
+            min(top.thickness, bottom.thickness) * min(top.width, bottom.width, beam.bf),
+            mc.plate_Fy, P, method, combo)
+        flange = elements.tension_yielding(min(top.width, bottom.width, beam.bf) * beam.tf,
+                                           beam.material.Fy, P, method, combo)
+        return [_own(plate, "flange_plate_tension_yielding"),
+                _own(flange, "beam_flange_yielding")], P, dm
     if mc.joint is BeamJoint.BOLTED:
         gross = _beam_side(mc, top, bottom, mc.plate_Fy, mc.plate_Fu)
         checks, P = _bolted(gross, M, method, combo, N)
@@ -630,8 +655,70 @@ def _wt(mc: HSSMomentConnection, s: TubeSection, f: HSSMomentForces, M: float,
     return out, dm
 
 
+# -- internal diaphragm -------------------------------------------------------------------
+def _internal_width(mc: HSSMomentConnection) -> float:
+    """Width of the internal plate that the flange force reaches: 2.5 to 1 through the wall
+    of the tube, as in §J10.2, within the flat of the face."""
+    t = mc.column.t
+    return min(mc.B - 3 * t, mc.beam.bf + 5 * t)
+
+
+def _internal(mc: HSSMomentConnection, s: TubeSection, f: HSSMomentForces, M: float,
+              method: Method, combo: str) -> tuple[list[CheckResult], float]:
+    beam, t = mc.beam, s.t
+    top, bottom = mc.plates
+    tp, w = min(top.thickness, bottom.thickness), min(top.weld_to_column, bottom.weld_to_column)
+    dm = beam.d - beam.tf
+    c = Calc(method, combo)
+    P = _flange_force(c, M, dm, "d - t_f", f.P)
+    bf, width, flat = min(beam.bf, mc.B), _internal_width(mc), mc.H - 3 * t
+    n = mc.diaphragm_weld_sides
+    rw = fillet_weld_per_length(w, mc.FEXX, 0.0, method).capacity if w > 0 else 0.0
+    out = [_own(elements.tension_yielding(bf * beam.tf, beam.material.Fy, P, method, combo),
+                "beam_flange_yielding")]
+    if mc.flange_weld > 0:
+        clause = f"{SPEC} §J2.4"
+        c = Calc(method, combo)
+        r = fillet_weld_per_length(mc.flange_weld, mc.FEXX, 0.0, method).capacity
+        rn = c.step("R_c", "2 r_w b_f", 2 * r * bf, Kind.FORCE, clause,
+                    w=(mc.flange_weld, Kind.THICKNESS), b_f=(bf, Kind.LENGTH))
+        out.append(_own(c.result("x", clause, P, rn, Kind.FORCE), "flange_weld"))
+    slenderness = 0.65 * flat / (tp / math.sqrt(12))
+    out += [_own(r.model_copy(update={"clause": f"{r.clause}; {SPEC} §J10.8"}), key)
+            for key, r in (
+                ("internal_yielding", elements.tension_yielding(width * tp, mc.plate_Fy, P,
+                                                                method, combo)),
+                ("internal_rupture", elements.tension_rupture(width * tp, mc.plate_Fu, P,
+                                                              method, combo)),
+                ("internal_compression", elements.compression(width * tp, mc.plate_Fy,
+                                                              slenderness, P, method, combo)))]
+    clause = f"{SPEC} §J10.8 and §J2.4 ({PROGRAM})"
+    if w > 0:
+        c = Calc(method, combo)
+        rn = c.step("R_c", "n r_w b", n * rw * width, Kind.FORCE, clause,
+                    n=(n, Kind.DIMENSIONLESS), w=(w, Kind.THICKNESS), b=(width, Kind.LENGTH))
+        out.append(_own(c.result("x", clause, P, rn, Kind.FORCE), "internal_front_weld"))
+    # the side walls take what the other beam does not balance
+    demand = _unbalanced(mc, f, dm)
+    out += [_own(elements.shear_yielding(2 * flat * tp, mc.plate_Fy, demand, method, combo),
+                 "internal_shear_yielding"),
+            _own(elements.shear_rupture(2 * flat * tp, mc.plate_Fu, demand, method, combo),
+                 "internal_shear_rupture")]
+    if w > 0:
+        c = Calc(method, combo)
+        rn = c.step("R_c", "n r_w 2 (H - 3t)", n * rw * 2 * flat, Kind.FORCE, clause,
+                    n=(n, Kind.DIMENSIONLESS), w=(w, Kind.THICKNESS), H=(mc.H, Kind.LENGTH),
+                    t=(t, Kind.THICKNESS))
+        out.append(_own(c.result("x", clause, demand, rn, Kind.FORCE), "column_weld"))
+    planes = n if w > 0 else 2
+    out.append(_own(elements.shear_rupture(planes * t * 2 * flat, s.Fu, demand, method, combo),
+                    "column_wall_rupture"))
+    return out, dm
+
+
 _DETAILS = {HSSDetail.WELDED_DIRECTLY: _direct, HSSDetail.EXTERNAL_DIAPHRAGM: _diaphragm,
-            HSSDetail.THROUGH_PLATE: _through, HSSDetail.WT: _wt}
+            HSSDetail.THROUGH_PLATE: _through, HSSDetail.WT: _wt,
+            HSSDetail.INTERNAL_DIAPHRAGM: _internal}
 
 
 def check_hss_moment(mc: HSSMomentConnection, forces: HSSMomentForces, method: Method,
@@ -682,6 +769,20 @@ def _cidect_range(mc: HSSMomentConnection, plate: FlangePlate) -> list[CheckResu
     return out
 
 
+def _internal_limits(mc: HSSMomentConnection) -> list[CheckResult]:
+    """§J10.8, with each half of the plate as one of the two stiffeners of a W column."""
+    top, bottom = mc.plates
+    tp, t = min(top.thickness, bottom.thickness), mc.column.t
+    clause = f"{SPEC} §J10.8"
+    width = mc.B - 3 * t
+    return [_room("internal_width", f"{clause}(a)", 2 / 3 * mc.beam.bf, width),
+            _own(Calc(Method.LRFD).result("x", f"{clause}(b)",
+                                          max(mc.beam.tf / 2, width / 2 / 16), tp,
+                                          Kind.THICKNESS), "internal_thickness"),
+            *_weld_limits("column_weld", min(top.weld_to_column, bottom.weld_to_column),
+                          mc.H - 3 * t, min(tp, t))]
+
+
 def hss_moment_detailing(mc: HSSMomentConnection) -> list[CheckResult]:
     """Limits of applicability and of the detail; they do not depend on the loads."""
     col, B, H, t = mc.column, mc.B, mc.H, mc.column.t
@@ -699,10 +800,12 @@ def hss_moment_detailing(mc: HSSMomentConnection) -> list[CheckResult]:
         out.append(_room("web_plate_fit", f"{SPEC} §B4.1b", mc.web.thickness + 2 * mc.web.weld,
                          B - 3 * t))
         out += _weld_limits("web_weld", mc.web.weld, mc.web.length, min(mc.web.thickness, t))
-    if mc.detail is HSSDetail.WELDED_DIRECTLY:
+    if mc.detail in FLANGES_ON_THE_FACE:
         out.append(_room("flange_width", f"{DG24}, §6.4 and Table 8-2A (B_b/B ≤ 1)",
                          mc.beam.bf, B))
         out += _weld_limits("flange_weld", mc.flange_weld, mc.beam.bf, min(mc.beam.tf, t))
+        if mc.detail is HSSDetail.INTERNAL_DIAPHRAGM:
+            out += _internal_limits(mc)
     elif mc.detail is HSSDetail.WT:
         tee = required(mc.tee, "tee")
         out.append(_room("tee_fit", f"{DG24}, §6.3 (the welds reach the corners)", B,
@@ -725,7 +828,7 @@ def hss_moment_detailing(mc: HSSMomentConnection) -> list[CheckResult]:
                                   f"{SPEC} Table B4.1a, case 3; {DG24}, §6.2", "w_s/t_p",
                                   mc.strip / thin.thickness,
                                   0.45 * math.sqrt(E_STEEL / mc.plate_Fy)))
-    if mc.bolt is not None and mc.detail is not HSSDetail.WELDED_DIRECTLY and (
+    if mc.bolt is not None and mc.detail not in FLANGES_ON_THE_FACE and (
             mc.detail is HSSDetail.WT or mc.joint is BeamJoint.BOLTED):
         if mc.detail is HSSDetail.WT:
             tee = required(mc.tee, "tee")
@@ -752,3 +855,110 @@ def check_hss_moment_envelope(mc: HSSMomentConnection,
     for name, method, forces in cases:
         out += check_hss_moment(mc, forces, method, name)
     return out + hss_moment_detailing(mc)
+
+
+# -- ordinary moment frames ---------------------------------------------------------------
+class OMFRestraint(StrEnum):
+    FR = "fr"
+    PR = "pr"
+
+
+@dataclass(frozen=True)
+class OMF:
+    """The beam as part of an ordinary moment frame (AISC 341-22 §E1.6)."""
+
+    restraint: OMFRestraint
+    beam_Zx: float
+    Ry: float
+    Rt: float
+    """Expected strengths of the steel of the beam (AISC 341-22 Table A3.2)."""
+    clear_length: float
+    """L_cf, between the faces of the columns."""
+    V_gravity: float = 0.0
+    """Shear of the gravity loads in the seismic combination."""
+
+
+OMF_COMBO = "AISC 341 OMF"
+_OF_THE_BEAM = "beam_flange_yielding"
+"""The seismic demand comes from the yielding of the beam: it is not a limit of its joint."""
+
+
+def _alpha(method: Method) -> float:
+    return 1.0 if method is Method.LRFD else 1.5
+
+
+def _expected(mc: HSSMomentConnection, omf: OMF) -> HSSMomentConnection:
+    """The beam with its expected strengths: §A3.2 allows them for the limit states of the
+    member that gives the required strength."""
+    beam = mc.beam
+    steel = beam.material
+    expected = steel.model_copy(update={"Fy": omf.Ry * steel.Fy, "Fu": omf.Rt * steel.Fu})
+    return replace(mc, beam=beam.model_copy(
+        update={"materials": {**beam.materials, beam.grade: expected}}))
+
+
+def omf_forces(mc: HSSMomentConnection, omf: OMF, method: Method,
+               column: ColumnForces = NO_COLUMN_FORCES, Mn_PR: float = 0.0) -> HSSMomentForces:
+    """Required strengths of §E1.6b(a): 1.1 R_y M_p/α_s and the shear of Eq. E1-1. For a PR
+    connection only the shear, with M_n,PR in place of M_p (§E1.6c(d)). With beams on both
+    faces the earthquake bends them in opposite directions."""
+    a = _alpha(method)
+    Mp = mc.beam.material.Fy * omf.beam_Zx
+    fr = omf.restraint is OMFRestraint.FR
+    full = 1.1 * omf.Ry * (Mp if fr else Mn_PR)
+    V = abs(omf.V_gravity) + 2 * full / omf.clear_length / a
+    M = full / a if fr else 0.0
+    two = mc.two_sided
+    return HSSMomentForces(V=V, M=M, V_opposite=V if two else 0.0,
+                           M_opposite=-M if two else 0.0, column=column)
+
+
+def _nominal(r: CheckResult) -> float:
+    """Nominal strength of a check in LRFD, from the φ of its trace; without it, φR_n."""
+    values = {s.symbol: s for s in r.steps}
+    for symbol, step in values.items():
+        name = symbol.removeprefix(r"\phi ")
+        if name != symbol and name in values and step.value > 0:
+            return r.capacity * values[name].value / step.value
+    return r.capacity
+
+
+def omf_pr_strength(mc: HSSMomentConnection, omf: OMF,
+                    column: ColumnForces = NO_COLUMN_FORCES) -> float:
+    """M_n,PR: nominal strength of the joint by its weakest limit state, at 0.5 M_p."""
+    M = 0.5 * mc.beam.material.Fy * omf.beam_Zx
+    forces = HSSMomentForces(V=0.0, M=M, M_opposite=-M if mc.two_sided else 0.0, column=column)
+    ratios = [r.demand / _nominal(r) if _nominal(r) > 0 else math.inf
+              for r in check_hss_moment(mc, forces, Method.LRFD)
+              if r.applicable and r.demand > 0 and r.id != f"{PREFIX}.column_wall_thickness"]
+    return M / max(ratios)
+
+
+def omf_checks(mc: HSSMomentConnection, omf: OMF, method: Method,
+               column: ColumnForces = NO_COLUMN_FORCES, combo: str = OMF_COMBO,
+               ) -> list[CheckResult]:
+    """Requirements of the connection in an ordinary moment frame (AISC 341-22 §E1.6).
+
+    FR: every limit state with 1.1 R_y M_p. The panel zone stays with the forces of the
+    analysis, as the user note of §E1.6b says. PR: M_n,PR ≥ 0.5 M_p and the shear of
+    M_n,PR; its moments come from the load combinations.
+    """
+    if omf.clear_length <= 0:
+        raise ValueError("clear_length must be positive")
+    if omf.restraint is OMFRestraint.FR:
+        forces = omf_forces(mc, omf, method, column)
+        skip = {f"{PREFIX}.panel_zone", f"{PREFIX}.{_OF_THE_BEAM}"}
+        return [r.model_copy(update={"clause": f"{r.clause}; {SEISMIC} §E1.6b(a)"})
+                for r in check_hss_moment(_expected(mc, omf), forces, method, combo)
+                if r.id not in skip]
+    Mn = omf_pr_strength(mc, omf, column)
+    clause = f"{SEISMIC} §E1.6c(c)"
+    c = Calc(method, combo)
+    Mp = c.step("M_p", "F_y Z_x", mc.beam.material.Fy * omf.beam_Zx, Kind.MOMENT, clause)
+    need = c.step("0.5 M_p", "", 0.5 * Mp, Kind.MOMENT, clause)
+    c.step("M_{n,PR}", r"\min(M_n)", Mn, Kind.MOMENT, clause)
+    out = [_own(c.result("x", clause, need, Mn, Kind.MOMENT), "omf_pr_strength")]
+    forces = omf_forces(mc, omf, method, column, Mn)
+    out += [r.model_copy(update={"clause": f"{r.clause}; {SEISMIC} §E1.6c(d)"})
+            for r in _web(mc, forces.V, method, combo)]
+    return out

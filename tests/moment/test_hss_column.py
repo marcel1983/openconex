@@ -11,17 +11,22 @@ import pytest
 
 from openconex.connections.moment.fr_moment import FlangePlate, WebPlate
 from openconex.connections.moment.hss_column import (
+    OMF,
     BeamJoint,
     ColumnForces,
     DiaphragmMethod,
     HSSDetail,
     HSSMomentConnection,
     HSSMomentForces,
+    OMFRestraint,
     Tee,
     check_hss_moment,
     check_hss_moment_envelope,
     external_diaphragm_strength,
     hss_moment_detailing,
+    omf_checks,
+    omf_forces,
+    omf_pr_strength,
 )
 from openconex.core.loads import Method
 from openconex.core.model import BoltSpec, HSSShape
@@ -328,6 +333,118 @@ def test_wrong_data_is_rejected():
                                                  t=inch(0.465)))
 
 
+# The connection of the UAM with a plate inside the tube at each flange (ECS3)
+INTERNAL = HSSMomentConnection(
+    detail=HSSDetail.INTERNAL_DIAPHRAGM, **beam("W16X36"), column=tube(12, 12, 0.465),
+    plate_Fy=ksi(50), plate_Fu=ksi(65), web=WEB, flange_weld=inch(0.375),
+    top=FlangePlate(width=0, thickness=inch(0.5), weld_to_column=inch(0.375),
+                    unbraced_length=0))
+
+
+def test_internal_diaphragm_by_hand():
+    M = kip_ft(150)
+    P = 150 * 12 / (15.9 - 0.43)
+    r = by_id(check_hss_moment(INTERNAL, HSSMomentForces(V=kip(30), M=M), LRFD))
+    b = min(12 - 3 * 0.465, 6.99 + 5 * 0.465)  # flange plus 5t
+    L = 12 - 3 * 0.465
+    weld = 1.392 * 6  # kip/in of a 3/8 in. fillet
+    expect(r, [("internal_yielding", 0.9 * 50 * b * 0.5, 0),
+               ("internal_rupture", 0.75 * 65 * b * 0.5, 0),
+               ("internal_front_weld", 2 * weld * b, 0),
+               ("internal_shear_yielding", 0.6 * 50 * 2 * L * 0.5, 0),
+               ("internal_shear_rupture", 0.75 * 0.6 * 65 * 2 * L * 0.5, 0),
+               ("column_weld", 2 * weld * 2 * L, 0),
+               ("column_wall_rupture", 0.75 * 0.6 * 62 * 2 * 0.465 * 2 * L, 0),
+               ("beam_flange_yielding", 0.9 * 50 * 6.99 * 0.43, 0),
+               ("flange_weld", 2 * weld * 6.99, 0)], 0, rel=0.002)
+    # Lc/r = 0.65 · 10.6/(0.5/√12) = 47.8, F_e = 125 ksi
+    assert r["internal_compression"].capacity / r["internal_yielding"].capacity == pytest.approx(
+        0.658 ** (50 / 125.4), rel=0.002)
+    for key in ("internal_yielding", "internal_front_weld", "column_weld", "panel_zone"):
+        assert r[key].demand == pytest.approx(kip(P), rel=0.001), key
+    # the plate replaces the limit states of the wall
+    assert not {"wall_plastification", "wall_punching", "sidewall_yielding"} & set(r)
+
+
+def test_internal_diaphragm_with_balanced_beams_does_not_load_the_walls():
+    both = dataclasses.replace(INTERNAL, two_sided=True)
+    M = kip_ft(150)
+    r = by_id(check_hss_moment(both, HSSMomentForces(V=0, M=M, M_opposite=M), LRFD))
+    assert r["column_weld"].demand == r["internal_shear_yielding"].demand == 0
+    assert r["internal_yielding"].demand > 0
+
+
+def test_internal_diaphragm_with_groove_welds_and_its_limits():
+    cjp = dataclasses.replace(INTERNAL, top=dataclasses.replace(INTERNAL.top,
+                                                                weld_to_column=0.0))
+    r = by_id(check_hss_moment(cjp, HSSMomentForces(V=0, M=kip_ft(100)), LRFD))
+    assert not {"internal_front_weld", "column_weld"} & set(r)
+    limits = by_id(hss_moment_detailing(INTERNAL))
+    assert all(v.status.value == "ok" for v in limits.values())
+    # b/16 with half the flat width: 10.6/2/16 = 0.331 in. rules over t_f/2 = 0.215
+    assert limits["internal_thickness"].demand == pytest.approx(inch(10.605 / 32), rel=0.001)
+    thin = dataclasses.replace(INTERNAL, top=dataclasses.replace(INTERNAL.top,
+                                                                 thickness=inch(0.25)))
+    assert by_id(hss_moment_detailing(thin))["internal_thickness"].status.value == "ng"
+
+
+def test_the_internal_plate_beats_the_test_of_the_face_alone():
+    """UAM: 43.9 t·m with the plates inside against 14.6 without them; the beam has cover
+    plates there and its steels are not reported, so only the order is compared."""
+    M = 10 * 9.80665e6
+    f = HSSMomentForces(V=0, M=M)
+    r = by_id(check_hss_moment(dataclasses.replace(INTERNAL, web=None), f, LRFD))
+    joint = M / max(v.ratio for k, v in r.items() if k != "beam_flange_yielding") / 9.80665e6
+    assert 14.6 < joint < 43.9
+
+
+def omf(mc, restraint, **kwargs):
+    Zx = aisc_shapes().get(mc.beam.name)["Zx"]
+    return OMF(restraint=restraint, beam_Zx=Zx, Ry=1.1, Rt=1.1, clear_length=inch(336),
+               **kwargs)
+
+
+@pytest.mark.parametrize(("method", "a"), [(LRFD, 1.0), (ASD, 1.5)])
+def test_omf_required_strength(method, a):
+    """1.1 R_y M_p/α_s and 2(1.1 R_y M_p)/L_cf: W18x35, Z = 66.5 in.³, L_cf = 28 ft."""
+    s = omf(E62, OMFRestraint.FR, V_gravity=kip(10))
+    f = omf_forces(E62, s, method)
+    Mpr = 1.1 * 1.1 * 50 * 66.5
+    assert f.M == pytest.approx(kip_ft(Mpr / 12 / a), rel=0.001)
+    assert f.V == pytest.approx(kip(10 + 2 * Mpr / 336 / a), rel=0.001)
+    assert f.M_opposite == -f.M  # both beams add in the tube
+    r = by_id(omf_checks(E62, s, method))
+    assert "panel_zone" not in r
+    assert r["column_weld"].demand == pytest.approx(kip(2 * Mpr / 18.45 / a), rel=0.001)
+    # the holes of the beam with its expected F_u; its own yielding is not a limit
+    usual = by_id(check_hss_moment(E62, f, method))
+    assert r["beam_flexural_rupture"].capacity > usual["beam_flexural_rupture"].capacity
+    butt = dataclasses.replace(E62, joint=BeamJoint.BUTT, bolt=None, rows=0)
+    r = by_id(omf_checks(butt, s, method))
+    assert "beam_flange_yielding" not in r and "flange_plate_tension_yielding" in r
+    assert all("AISC 341-22" in v.clause for v in r.values())
+
+
+def test_omf_partially_restrained():
+    """The face of Example 6.3: M_n = 69.4 kip · (16.4 − 0.715) in., below 0.5 M_p."""
+    s = omf(E63, OMFRestraint.PR)
+    Mn = omf_pr_strength(E63, s)
+    # no load in the column: Q_f = 1, and the smallest of the nominal strengths
+    f = HSSMomentForces(V=0, M=kip_ft(50))
+    r = by_id(check_hss_moment(E63, f, LRFD))
+    assert Mn == pytest.approx(min(
+        kip_ft(50) / r["wall_plastification"].ratio,
+        kip_ft(50) / r["flange_yielding"].ratio / 0.9), rel=0.001)
+    mc = dataclasses.replace(E63, web=WEB)
+    r = by_id(omf_checks(mc, s, LRFD))
+    assert r["omf_pr_strength"].demand == pytest.approx(kip_ft(0.5 * 50 * 105 / 12), rel=0.001)
+    assert r["omf_pr_strength"].status.value == "ng"
+    assert r["web_bolts"].demand == pytest.approx(2 * 1.1 * 1.1 * Mn / inch(336), rel=0.001)
+    assert "wall_plastification" not in r  # its moments are those of the analysis
+    with pytest.raises(ValueError):
+        omf_checks(mc, dataclasses.replace(s, clear_length=0.0), LRFD)
+
+
 def test_every_check_has_a_title():
     f = HSSMomentForces(V=kip(40), M=kip_ft(50), M_opposite=kip_ft(40))
     details = [E62, dataclasses.replace(E62, diaphragm_method=DiaphragmMethod.CIDECT),
@@ -337,9 +454,11 @@ def test_every_check_has_a_title():
                    update={"grade": "ASTM A1085"})),
                dataclasses.replace(E62, joint=BeamJoint.FILLET, bolt=None, rows=0,
                                    top=dataclasses.replace(E62.top, weld_to_beam=inch(0.25),
-                                                           weld_length=inch(10)))]
+                                                           weld_length=inch(10))),
+               INTERNAL]
     ids = {r.text_id for mc in details
            for r in check_hss_moment_envelope(mc, [("U1", LRFD, f)])}
+    ids |= {r.text_id for r in omf_checks(E63, omf(E63, OMFRestraint.PR), LRFD)}
     for lang in ("es", "en"):
         titles = {k for k in catalog(lang) if k.startswith("check.hss_moment.")}
         assert titles == ids, lang
