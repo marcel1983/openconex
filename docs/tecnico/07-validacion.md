@@ -405,6 +405,21 @@ La fuerza del cordón va 1,1 in por encima de los talones y la cartela sola tien
 
 Sin valor publicado con el que comparar: las resistencias de AISC con el método del informe NCHRP, las alas verticales del cordón sobre el asiento por analogía con el alma de una viga, y el momento en la placa de extremo de la cartela. El modelo de elementos finitos de OpenFEMConex los contrastará.
 
+## Momento a columnas HSS (F15)
+
+`tests/moment/test_hss_column.py`, contra la AISC Design Guide 24, 2.ª ed. (solo datos numéricos, en kip e in, LRFD y ASD, tolerancia de 1 % salvo la placa pasante, 1,2 %):
+
+| Ejemplo | Qué se compara (LRFD) |
+|---|---|
+| 6.2 (diafragma externo, W18×35 en HSS10×10×1/2) | Franja en compresión 135, fluencia 270, rotura 293, pernos 179, bloques 506 y 322; viga 199 kip-ft |
+| 6.3 (soldada directa, W16×57 en HSS10×10×1/2) | Plastificación 69,4, punzonado 112, paredes 195; 90,8 kip-ft |
+| 6.4 (placa pasante, W18×71 en HSS20×12×1/2) | Placa 315 y 284, pernos 254, bloques 249 y 441; soldadura 10,6 kip/in; pared 0,399 in |
+| 6.5 (WT8×28,5, W16×36 en HSS12×8×1/2) | Ala de la WT 101, alma 160, paredes 410, soldadura 139, pernos 97,2, alma en tracción 136 y 105, bloques 141 |
+
+Diferencias con la guía: la fluencia del ala usa φ = 0,90 de AISC 360-22 §J4.1 y no 0,95 (69,2 en lugar de 73,1 kip en el 6.3); el aplastamiento de las paredes usa la altura plana H − 3t (menos de 5 % más). En el 6.5 la guía cuenta dos veces las dos paredes en el aplastamiento (765 en lugar de 382 kip), y en el 6.2 toma M_n sin φ como demanda LRFD y descuenta el agujero completo en el desgarre del ala. Ninguna cambia el estado límite que gobierna.
+
+Ensayos de W16×36 en HSS12×12×1/2 (UAM-A, SMIE 2010), con aceros nominales porque el artículo no los informa: soldada directa, 14,6 t·m contra 9,3 con el ancho efectivo y φ; diafragma externo, 53,2 t·m contra 51,9 de la ecuación de CIDECT sin φ. La ecuación de CIDECT no tiene ejemplo resuelto publicado: se compara con ese ensayo y con un cálculo a mano (188 t). Sin valor publicado: la zona de panel, la soldadura del diafragma al tubo, las placas a tope y la distancia al extremo.
+
 ## Hallazgos de la validación
 
 - **DG16, ejemplo 3.2.4, procedimiento 2:** φM_np = 1045 ≤ φ_b M_pl/1,11 = 1064 k-in, así que el diagrama del Apéndice B corregido por la errata de 2016 clasifica la placa como gruesa y da mín(φM_np, φ_b M_pl/γ_r) = 945 k-in (fluencia de la placa). La Guía publica 901 k-in (rotura de pernos con palanca), que corresponde a la rama de placa delgada. La prueba comprueba 945 y 1045 k-in.
