@@ -27,6 +27,13 @@ of the joint: the beam-to-column connection with V and T, the beam web between t
 gussets that push (§J10.5), the column web in shear and, when the joint is on the column
 web, its yield-line strength (Design Guide 29, Example 5.5).
 
+Rectangular HSS column (``support="hss"``). The gusset is fillet-welded to the face of the
+tube or goes through it, welded to its two faces, and the beam is joined with a single
+plate, on the face or through. ``ec`` is half the depth of the tube. The wall takes the
+place of the column web: see :mod:`.hss_corner`. A double angle welded to the tube has no
+published procedure for the axial force that this joint always gives the beam, so it is not
+available.
+
 The couples that an eccentric work point leaves in the beam and the column are in
 :class:`JointForces`: they belong to the design of the members and are not checked here.
 
@@ -53,11 +60,12 @@ from openconex.connections.shear.check import ShearConnection, ShearType, check_
 from openconex.connections.shear.double_angle import DoubleAngle
 from openconex.connections.shear.double_angle_axial import AxialBeam
 from openconex.connections.shear.extended_single_plate import ExtendedSinglePlate
+from openconex.connections.shear.hss_seat import HSSWall
 from openconex.connections.shear.single_plate import SinglePlate
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Forces, Method
 from openconex.core.materials import ELECTRODES, SteelGrade
-from openconex.core.model import BoltSpec, IShape
+from openconex.core.model import BoltSpec, HSSKind, HSSShape, IShape
 from openconex.kernel import bolts as kb
 from openconex.kernel import elements as ke
 from openconex.kernel import local as kl
@@ -82,6 +90,13 @@ from .brace import (
     interface_yield,
     steel_grade,
     welded_edges,
+)
+from .hss_corner import (
+    axial_group_check,
+    hss_detailing,
+    hss_gusset_checks,
+    hss_panel_shear,
+    hss_wall,
 )
 from .ufm import GussetForces, uniform_forces
 
@@ -114,6 +129,8 @@ STIFF_WEB = 10.0
 class Support(StrEnum):
     FLANGE = "flange"
     WEB = "web"
+    HSS = "hss"
+    """Face of a rectangular HSS column."""
 
 
 @dataclass(frozen=True)
@@ -134,6 +151,8 @@ class GussetWeld:
     """Gusset fillet-welded to the column on both faces."""
 
     size: float
+    through: bool = False
+    """HSS column: the gusset crosses the slotted tube and is welded to its two faces."""
 
 
 @dataclass(frozen=True)
@@ -182,16 +201,21 @@ class GussetSide:
 @dataclass(frozen=True)
 class BeamColumnBrace:
     beam: IShape
-    column: IShape
+    column: IShape | HSSShape
+    """``bf`` of an HSS is the face that takes the joint, ``d`` its depth along the beam
+    and ``t`` its design wall thickness."""
     beam_column: ShearConnection | MomentConnection
     upper: GussetSide | None = None
     lower: GussetSide | None = None
     support: str = "flange"
-    """``flange`` or ``web`` of the column."""
+    """``flange`` or ``web`` of the column, or ``hss``."""
     beam_setback: float = 0.0
     """From the column face to the end of the beam."""
     column_near_end: bool = False
     """The column ends at the joint (Eq. J10-3 and J10-5)."""
+    column_end: float | None = None
+    """HSS column: from the top flange of the beam to the end of the column (Eq. K1-7); None:
+    far away."""
     web_backed: bool = False
     """Column web: a matching connection on the other side carries the same force, so the
     web does not bend."""
@@ -206,6 +230,7 @@ class BeamColumnBrace:
         if self.upper is None and self.lower is None:
             raise ValueError("a bracing connection needs at least one brace")
         bc = self.beam_column
+        self._check_column()
         if isinstance(bc, MomentConnection):
             if bc.support is not ColumnFace(self.support):
                 raise ValueError("the moment connection is on the other face of the column")
@@ -225,6 +250,9 @@ class BeamColumnBrace:
                 if side.setback:
                     raise ValueError(f"{role} gusset: a gusset welded to the column has no "
                                      "setback")
+                if side.column.through and not self.on_hss:
+                    raise ValueError(f"{role} gusset: only a gusset at an HSS column goes "
+                                     "through it")
             elif self.support == "flange" and not isinstance(bc, MomentConnection):
                 raise ValueError(f"{role} gusset: a gusset welded only to the beam at a column "
                                  "flange needs a moment connection of the beam (AISC Manual "
@@ -247,6 +275,25 @@ class BeamColumnBrace:
             if not 0.0 <= side.transfer <= 1.0:
                 raise ValueError(f"{role} gusset: the transfer must be between 0 and 1")
 
+    def _check_column(self) -> None:
+        col, bc = self.column, self.beam_column
+        if isinstance(col, HSSShape) is not self.on_hss:
+            raise ValueError("an HSS column needs support='hss'")
+        if not isinstance(col, HSSShape):
+            if self.column_end is not None:
+                raise ValueError("column_end is for HSS columns; use column_near_end")
+            return
+        if col.kind is HSSKind.ROUND:
+            raise ValueError("the HSS column of a bracing connection is square or rectangular")
+        if self.column_near_end:
+            raise ValueError("the end of an HSS column is given by column_end")
+        if isinstance(bc, MomentConnection) or bc.type is not ShearType.SINGLE_PLATE:
+            raise ValueError("at an HSS column the beam is joined with a single plate, on the "
+                             "face or through it")
+        for role, side in self.sides():
+            if not isinstance(side.column, GussetWeld):
+                raise ValueError(f"{role} gusset: at an HSS column it is welded to the column")
+
     def sides(self) -> list[tuple[str, GussetSide]]:
         return [(role, s) for role, s in zip(ROLES, (self.upper, self.lower), strict=True)
                 if s is not None]
@@ -254,6 +301,16 @@ class BeamColumnBrace:
     @property
     def on_web(self) -> bool:
         return self.support == "web"
+
+    @property
+    def on_hss(self) -> bool:
+        return self.support == "hss"
+
+    @property
+    def w_column(self) -> IShape:
+        """The column, when it is not an HSS."""
+        assert isinstance(self.column, IShape)
+        return self.column
 
     @property
     def ec(self) -> float:
@@ -290,6 +347,9 @@ class BracingForces:
     """End moment of the beam (moment connections)."""
     column_shear: float = 0.0
     column_axial: float = 0.0
+    """Axial force of the column at the joint, compression positive."""
+    column_moment: float = 0.0
+    """HSS column: moment at the joint that compresses the loaded face."""
 
 
 @dataclass(frozen=True)
@@ -323,7 +383,9 @@ def _check_shear_type(conn: ShearConnection) -> None:
                          "and beam_bolt_line")
 
 
-def _plastic_modulus(s: IShape) -> float:
+def _plastic_modulus(s: IShape | HSSShape) -> float:
+    if isinstance(s, HSSShape):
+        return (s.bf * s.d**2 - (s.bf - 2 * s.t) * (s.d - 2 * s.t) ** 2) / 4
     return s.bf * s.tf * (s.d - s.tf) + s.tw * (s.d - 2 * s.tf) ** 2 / 4
 
 
@@ -420,7 +482,8 @@ def _bolt_line(conn: ShearConnection) -> tuple[float, int, float]:
 
 
 def _adapted(joint: BeamColumnBrace, conn: ShearConnection, t: float, Fu: float,
-             beam: IShape | None, setback: float) -> ShearConnection:
+             beam: IShape | None, setback: float, wall: HSSWall | None = None
+             ) -> ShearConnection:
     """``conn`` on this column, with a web of thickness ``t`` as the connected part."""
     col = joint.column
     ts = col.tf
@@ -431,11 +494,14 @@ def _adapted(joint: BeamColumnBrace, conn: ShearConnection, t: float, Fu: float,
                               "support_Fu": col.material.Fu}
     if not isinstance(conn.element, DoubleAngle):
         change["beam_leh"] = leh
+    if wall is not None:
+        change["hss"] = wall
     axial = None
     if beam is not None and isinstance(conn.element, DoubleAngle):
         axial = AxialBeam(beam.d, beam.tf, beam.area, beam.material.Fy)
     return replace(conn, element=replace(conn.element, **change), beam=beam, support=col,
-                   support_element=joint.support, axial_beam=axial, offset=0.0,
+                   support_element="web" if joint.on_web else "flange", axial_beam=axial,
+                   offset=0.0,
                    beam_leh=leh if isinstance(conn.element, DoubleAngle) else None)
 
 
@@ -526,6 +592,8 @@ def _support_checks(joint: BeamColumnBrace, conn: ShearConnection, V: float, T: 
                     method: Method, combo: str, prefix: str) -> list[CheckResult]:
     """Column under the normal force ``T`` (tension positive) of a shear connection."""
     col = joint.column
+    if isinstance(col, HSSShape):  # the checks of the wall go with those of the plate
+        return []
     el: Any = conn.element
     angles = isinstance(el, DoubleAngle)
     depth = (el.rows - 1) * el.spacing if angles else el.length
@@ -665,10 +733,18 @@ def _beam_flange_checks(joint: BeamColumnBrace, side: GussetSide, brace: Brace, 
 
 def _gusset_column_checks(joint: BeamColumnBrace, side: GussetSide, brace: Brace, lc: float,
                           u: Mapping[str, float], steel: SteelGrade, method: Method,
-                          combo: str) -> list[CheckResult]:
+                          combo: str, f: BracingForces | None = None) -> list[CheckResult]:
     """Connection of the gusset to the column, the gusset along it and the column."""
     g, col, prefix = brace.gusset, joint.column, brace.prefix
     V, N, M = u["Vc"], u["Hc"], u["Mc"]
+    if isinstance(col, HSSShape):
+        assert isinstance(side.column, GussetWeld)
+        f = f or BracingForces()
+        wall = hss_wall(col, f.column_axial, f.column_moment)
+        found = hss_gusset_checks(wall, col.material, N, V, M, lc - g.clip, g.thickness, steel,
+                                  side.column.size, side.column.through,
+                                  ELECTRODES[brace.electrode].FEXX, method, combo)
+        return [_named(r, prefix, key) for key, r in found.items()]
     if isinstance(side.column, GussetWeld):
         L = lc - g.clip
         FEXX = ELECTRODES[brace.electrode].FEXX
@@ -719,12 +795,14 @@ def _beam_column_checks(joint: BeamColumnBrace, f: BracingForces, jf: JointForce
     beam, bc = joint.beam, joint.beam_column
     prefix = "bracing.beam_column"
     if isinstance(bc, MomentConnection):
-        mc = replace(bc, beam=beam, column=joint.column, column_near_end=joint.column_near_end)
+        mc = replace(bc, beam=beam, column=joint.w_column, column_near_end=joint.column_near_end)
         return _prefixed(check_moment_connection(
             mc, jf.V, jf.M, method, combo,
             column_shear=f.column_shear if mc.panel_zone else None,
             column_axial=abs(f.column_axial), P=-jf.T), prefix)
-    conn = _adapted(joint, bc, beam.tw, beam.material.Fu, beam, joint.beam_setback)
+    wall = (hss_wall(joint.column, f.column_axial, f.column_moment)
+            if isinstance(joint.column, HSSShape) else None)
+    conn = _adapted(joint, bc, beam.tw, beam.material.Fu, beam, joint.beam_setback, wall)
     out = _prefixed(check_shear_connection(conn, Forces(P=-jf.T, V2=jf.V), method, combo),
                     prefix)
     if conn.type is not ShearType.DOUBLE_ANGLE:
@@ -754,10 +832,33 @@ def _joint_checks(joint: BeamColumnBrace, f: BracingForces, jf: JointForces,
         clause = f"{SPEC} §J10.6; {DG29} §4.2 (column shear H_c)"
         V = c.step("V_r", r"|V_{col}| + \max |H_c|", abs(f.column_shear) + hc, Kind.FORCE, clause,
                    V_col=(f.column_shear, Kind.FORCE), H_c=(hc, Kind.FORCE))
-        r = kl.panel_zone_shear(col, abs(f.column_axial), V, method, combo=combo)
+        if isinstance(col, HSSShape):
+            r = hss_panel_shear(col, abs(f.column_axial), V, method, combo)
+            out += _hss_group(joint, f, jf, method, combo)
+        else:
+            r = kl.panel_zone_shear(col, abs(f.column_axial), V, method, combo=combo)
         out.append(_named(r.model_copy(update={"steps": tuple(c.steps) + r.steps}), "bracing",
                           "column_web_shear"))
     return out
+
+
+def _hss_group(joint: BeamColumnBrace, f: BracingForces, jf: JointForces, method: Method,
+               combo: str) -> list[CheckResult]:
+    """Yield lines of the face around all the plates that push it or pull it together."""
+    col, bc = joint.column, joint.beam_column
+    assert isinstance(col, HSSShape) and isinstance(bc, ShearConnection)
+    el: Any = bc.element
+    parts = [(-el.length / 2, el.length / 2, el.thickness, jf.T / (2 if el.through else 1))]
+    for role, side in joint.sides():
+        brace, ec = placed_brace(joint, role)
+        assert isinstance(side.column, GussetWeld)
+        lc = welded_edges(gusset_polygon(brace, ec))[1]
+        ends = (joint.eb + side.gap + brace.gusset.clip, joint.eb + side.gap + lc)
+        low, high = ends if role == "upper" else (-ends[1], -ends[0])
+        parts.append((low, high, brace.gusset.thickness,
+                      jf.interfaces[role]["Hc"] / (2 if side.column.through else 1)))
+    r = axial_group_check(hss_wall(col, f.column_axial, f.column_moment), parts, method, combo)
+    return [] if r is None else [_named(r, "bracing", "column_wall_group")]
 
 
 def check_bracing(joint: BeamColumnBrace, f: BracingForces, method: Method = Method.LRFD,
@@ -783,7 +884,7 @@ def check_bracing(joint: BeamColumnBrace, f: BracingForces, method: Method = Met
                                joint.library, (steels or {}).get(role), on_axis)
         uf, u = interface_forces(joint, role), jf.interfaces[role]
         out += _beam_flange_checks(joint, side, brace, lb, uf, u, steel, method, combo)
-        out += _gusset_column_checks(joint, side, brace, lc, u, steel, method, combo)
+        out += _gusset_column_checks(joint, side, brace, lc, u, steel, method, combo, f)
     out += _beam_column_checks(joint, f, jf, method, combo)
     return out + _joint_checks(joint, f, jf, lengths, method, combo)
 
@@ -911,6 +1012,11 @@ def _gusset_detailing(joint: BeamColumnBrace, role: str, side: GussetSide) -> li
         out += [_named(r, prefix, f"column_weld_{r.id.split('.')[-1]}")
                 for r in kw.fillet_size_checks(side.column.size, lc - g.clip,
                                                min(g.thickness, part))]
+        if isinstance(joint.column, HSSShape):
+            end = None if joint.column_end is None else (
+                joint.column_end - (lc if role == "upper" else 0.0))
+            out += [_named(r, prefix, key) for key, r in hss_detailing(
+                joint.column, g.thickness, side.column.size, end).items()]
     elif side.column is not None:
         el: Any = side.column.connection.element
         a, lines, gage = _bolt_line(side.column.connection)
@@ -954,7 +1060,8 @@ def detailing_checks(joint: BeamColumnBrace) -> list[CheckResult]:
     bc, beam, col = joint.beam_column, joint.beam, joint.column
     prefix = "bracing.beam_column"
     if isinstance(bc, MomentConnection):
-        return out + _prefixed(moment_detailing(replace(bc, beam=beam, column=col)), prefix)
+        return out + _prefixed(moment_detailing(replace(
+            bc, beam=beam, column=joint.w_column)), prefix)
     el: Any = bc.element
     out += _shear_detailing(prefix, "beam_web", el.bolt, el.spacing,
                             _bolt_line(bc)[0] - joint.beam_setback, beam.tw)
@@ -964,6 +1071,7 @@ def detailing_checks(joint: BeamColumnBrace) -> list[CheckResult]:
     have = c.step("T", r"d_b - 2k_{des}", beam.d - 2 * beam.k_des, Kind.LENGTH, clause)
     out.append(_named(c.result("x", clause, need, have, Kind.LENGTH), prefix, "fits_beam_web"))
     if joint.on_web and joint.beam_setback < (col.bf - col.tw) / 2:
+        col = joint.w_column
         c = Calc(Method.LRFD)
         need = c.step("b_f", "", beam.bf, Kind.LENGTH, clause)
         have = c.step("h", r"d_c - 2k_{des}", col.d - 2 * col.k_des, Kind.LENGTH, clause)

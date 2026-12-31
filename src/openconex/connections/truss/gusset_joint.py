@@ -74,6 +74,7 @@ from openconex.connections.bracing.brace import (
 )
 from openconex.connections.bracing.chevron import MiddleForces, _middle, _middle_checks, _mirror
 from openconex.connections.bracing.corner import _outline, _polygon_gap
+from openconex.connections.bracing.hss_wall import WALL_KEYS, gusset_on_wall
 from openconex.core.checks import CheckResult
 from openconex.core.loads import Method
 from openconex.core.materials import E_STEEL, ELECTRODES, SteelGrade
@@ -81,13 +82,12 @@ from openconex.core.model import HSSKind, HSSShape
 from openconex.core.shapes import aisc_shapes
 from openconex.kernel import bolts as kb
 from openconex.kernel import elements as ke
-from openconex.kernel import hss, hss_truss
+from openconex.kernel import hss
 from openconex.kernel import welds as kw
 from openconex.kernel.design import (
     BOLT,
     FLEXURE,
     SHEAR_RUPTURE,
-    SHEAR_YIELD,
     SPEC,
     TENSION_RUPTURE,
     TENSION_YIELD,
@@ -773,65 +773,17 @@ def _hss_checks(joint: GussetJoint, chord: HSSChord, f: GussetJointForces, e: Ed
     B, t, Fy = s.bf, s.t, s.material.Fy
     out = [_own(fillet_line(e.N, e.V, e.M, L, chord.weld, ELECTRODES[joint.electrode].FEXX,
                             method, combo, "x"), "chord_weld")]
-    # the wall along the two sides of the gusset
-    clause = f"{SPEC} §J4.2"
-    c = Calc(method, combo)
-    peak = c.step("f", r"\sqrt{\left(\frac{|N|}{L} + \frac{4|M|}{L^2}\right)^2 + "
-                  r"\left(\frac{V}{L}\right)^2}",
-                  math.hypot(abs(e.N) / L + 4 * abs(e.M) / L**2, e.V / L),
-                  Kind.FORCE_PER_LENGTH, clause, N=(e.N, Kind.FORCE), V=(e.V, Kind.FORCE),
-                  M=(e.M, Kind.MOMENT), L=(L, Kind.LENGTH))
-    ry = c.available(c.step("r_{n,y}", r"2 \times 0.60 F_y t", 1.2 * Fy * t,
-                            Kind.FORCE_PER_LENGTH, f"{clause}(a)", t=(t, Kind.THICKNESS)),
-                     SHEAR_YIELD, Kind.FORCE_PER_LENGTH, clause, "r_{n,y}")
-    ru = c.available(c.step("r_{n,u}", r"2 \times 0.60 F_u t", 1.2 * s.material.Fu * t,
-                            Kind.FORCE_PER_LENGTH, f"{clause}(b)"),
-                     SHEAR_RUPTURE, Kind.FORCE_PER_LENGTH, clause, "r_{n,u}")
-    out.append(_own(c.result("x", clause, peak, min(ry, ru), Kind.FORCE_PER_LENGTH),
-                    "chord_wall_shear"))
-    # the face as a yield-line mechanism
+    # the face, with the more compressed side of the joint
     sec = tube_section(s)
     extra = abs(node_moment(joint, f)) / 2
     fc = Fy if method is Method.LRFD else 0.60 * Fy
     stress = max(-x.N / (fc * sec.A) + (x.M + extra) / (fc * sec.Sy)
                  for x in (f.chord, chord_right(joint, f)))
-
-    def face(clause: str) -> tuple[Calc, float]:
-        c = Calc(method, combo)
-        c.step(r"\beta", "t_p/B", tp / B, clause=T82, t_p=(tp, Kind.THICKNESS),
-               B=(B, Kind.LENGTH))
-        U = c.step("U", r"\left|\frac{P_{ro}}{F_c A_g} + \frac{M_{ro}}{F_c S}\right| \le 1.0",
-                   min(max(stress, 0.0), 1.0), clause=f"{SPEC} Eq. K1-6")
-        return c, c.step("Q_f", r"1.0 - 0.3 U (1 + U)\ (1.0\ \text{in tension})",
-                         hss.qf_longitudinal(U, stress > 0), clause=f"{SPEC} Eq. K1-3")
-
-    beta = tp / B
-    clause = f"{T82}, limit state {10 if chord.through else 7}"
-    c, Qf = face(clause)
-    k = 2 if chord.through else 1
-    rn = c.step("R_n", (r"2 " if chord.through else "")
-                + r"F_y t^2 \left[\frac{2 l_b/B}{1 - \beta} + "
-                r"\frac{4}{\sqrt{1 - \beta}}\right] Q_f",
-                k * Fy * t**2 * (2 * L / B / (1 - beta) + 4 / math.sqrt(1 - beta)) * Qf,
-                Kind.FORCE, clause, l_b=(L, Kind.LENGTH), t=(t, Kind.THICKNESS),
-                F_y=(Fy, Kind.STRESS))
-    normal = c.result("x", clause, abs(e.N), c.available(rn, PLASTIFICATION, Kind.FORCE, clause),
-                      Kind.FORCE)
-    clause = f"{T82}; {DG24}, Eq. 2-6"
-    c, Qf = face(clause)
-    mn = c.step("M_n", r"F_y t^2 l_b \left[\frac{B}{2 l_b} + \frac{2}{\sqrt{1 - \beta}} + "
-                r"\frac{l_b/B}{1 - \beta}\right] Q_f",
-                hss_truss.rect_moment_plastification_ip(Fy, t, beta, L / B, L, Qf), Kind.MOMENT,
-                clause, l_b=(L, Kind.LENGTH), t=(t, Kind.THICKNESS), F_y=(Fy, Kind.STRESS))
-    moment = c.result("x", clause, abs(e.M),
-                      c.available(mn, PLASTIFICATION, Kind.MOMENT, clause, "M_n"), Kind.MOMENT)
-    clause = f"{T82}; {DG24}, Eq. 2-6 (linear interaction)"
-    c = Calc(method, combo)
-    both = c.step(r"\eta", r"\frac{N}{R_c} + \frac{M}{M_c}", normal.ratio + moment.ratio,
-                  clause=clause)
-    out += [_own(normal, "chord_plastification"), _own(moment, "chord_plastification_ip"),
-            _own(c.result("x", clause, both, 1.0, Kind.DIMENSIONLESS), "chord_face")]
-    return out
+    keys = dict(zip(WALL_KEYS, ("chord_wall_shear", "chord_plastification",
+                                "chord_plastification_ip", "chord_face"), strict=True))
+    wall = gusset_on_wall(B, t, s.material, tp, L, e.N, e.V, e.M, stress, chord.through, method,
+                          combo)
+    return out + [_own(r, keys[key]) for key, r in wall.items()]
 
 
 # ---------------------------------------------------------------- chord section

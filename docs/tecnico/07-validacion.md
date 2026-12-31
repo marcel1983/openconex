@@ -253,6 +253,10 @@ La comparación cambió un punto del motor: el pandeo de la cartela de un SCBF u
 - En las barras de refuerzo de los HSS redondos el Manual toma la garganta 0,707 w y desprecia la separación con el tubo; el programa descuenta la separación mayor que 1/16 in y el ángulo que abre la pared curva. Los filetes salen 11 % más largos con las barras de 1 1/4 in y 60 % más largos con las de 1 1/2 in, cuya separación (0,076 in por geometría, 0,037 en el Manual) pasa de ese límite.
 - No se comparan el giro de 0,025 rad ni la placa de alma con alas CJP; el empalme articulado de la viga queda fuera del alcance.
 
+### Arriostres a columnas HSS
+
+`tests/bracing/test_hss_column.py`, contra la DG24, 2.ª ed., ejemplo 8.1 (HSS8×8×1/4 A1085, placa de 11,3 in de borde a 45°): plastificación de la cara 25,8/16,8 kip y 51,6/33,6 con la placa pasante, medida a lo largo del arriostre (1 %), y Q_f 0,837. La Guía no tiene un ejemplo de cartela en la esquina de viga y columna: el equilibrio, el corte de la pared, las paredes laterales y el mecanismo común se comprueban con cálculos a mano.
+
 ## Arriostres en chevron (F10)
 
 `tests/bracing/test_chevron.py`, solo datos numéricos, en kip e in:
