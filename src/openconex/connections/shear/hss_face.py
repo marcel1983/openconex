@@ -15,7 +15,8 @@ and adds those of the wall:
   single plate, and the wall in shear on both sides of the plate. A slender wall is allowed;
 * **double angle welded to the face**: fillets on the flat ("welds B") or, on a narrow tube,
   flare-bevel-groove welds of the angle toes to its corners. Those take the reaction with
-  the eccentricity of the bolts of the beam, and the wall the thickness of Eq. 9-6.
+  the eccentricity of the bolts of the beam, and count up to the shear rupture of the wall;
+  behind the fillets the wall needs the thickness of Eq. 9-6.
 
 An axial force of the beam pulls or pushes the face with a longitudinal plate: yield lines
 of the T-connection (AISC Design Guide 24, 2nd ed., Table 8-2) with Q_f of §K1.3, twice for
@@ -137,6 +138,11 @@ def through_plate_checks(wall: HSSWall, V: float, N: float, *, thickness: float,
     return out
 
 
-def flare_equivalent_fillet(t: float, process: str) -> float:
-    """Fillet leg with the throat of the flare-bevel-groove weld of Table J2.2."""
-    return flare_bevel_throat(t, process) * math.sqrt(2.0)
+def flare_equivalent_fillet(t: float, process: str, Fu: float, FEXX: float) -> float:
+    """Fillet leg as strong as the flare-bevel-groove weld of Table J2.2 on a wall ``t``.
+
+    A deep groove (5/8 R with GMAW or FCAW-G) is stronger than the wall behind it: the leg is
+    then the one of a fillet as strong as the shear rupture of the wall, 0.6 F_u t.
+    """
+    throat = min(flare_bevel_throat(t, process), t * Fu / FEXX)
+    return throat * math.sqrt(2.0)

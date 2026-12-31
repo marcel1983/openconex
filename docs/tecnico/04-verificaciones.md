@@ -75,7 +75,7 @@ Primera conexión de corte de la F5 (Manual AISC Parte 10). Integrada en el proy
 
 ### Ángulos soldados a una columna HSS
 
-Con `hss` los ángulos van soldados a la cara de una columna HSS rectangular o cuadrada (nunca empernados a la pared). Hay dos soldaduras: filetes sobre la cara plana (`support_weld`, con e = ancho del ala) o, en un tubo angosto, bisel acampanado entre la punta de los ángulos y las esquinas (`flare_process`). La segunda se calcula como un filete con la misma garganta efectiva de la Tabla J2.2 (R = 2t) y con la excentricidad de los pernos de la viga, como el ejemplo 5.2 de la DG24.
+Con `hss` los ángulos van soldados a la cara de una columna HSS rectangular o cuadrada (nunca empernados a la pared). Hay dos soldaduras: filetes sobre la cara plana (`support_weld`, con e = ancho del ala) o, en un tubo angosto, bisel acampanado entre la punta de los ángulos y las esquinas (`flare_process`). La segunda se calcula como un filete con la misma garganta efectiva de la Tabla J2.2 (R = 2t) y con la excentricidad de los pernos de la viga, como el ejemplo 5.2 de la DG24; si la garganta es más fuerte que la pared (GMAW o FCAW-G), cuenta hasta la rotura por cortante de la pared, 0.6 F<sub>u</sub> t.
 
 Con `single` la conexión tiene un solo ángulo, empernado al alma (corte simple) y soldado al apoyo en la punta y en el borde inferior (Manual, Tabla 10-12): e = b + t_w/2 en la soldadura. La excentricidad de los pernos solo cuenta si están a más de 3 in del apoyo (Manual, pág. 10-59), con el centro instantáneo. Los ángulos soldados no tienen procedimiento para carga axial: con ella el resultado no cumple.
 

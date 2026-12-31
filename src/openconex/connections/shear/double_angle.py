@@ -294,7 +294,7 @@ def _support_welds(da: DoubleAngle, R: float, method: Method, combo: str) -> lis
     w, length = da.support_weld, da.length
     if da.flare_process:
         assert da.hss is not None
-        w = flare_equivalent_fillet(da.hss.t, da.flare_process)
+        w = flare_equivalent_fillet(da.hss.t, da.flare_process, da.support_Fu, da.FEXX)
     lines = [WeldLine(0.0, 0.0, 0.0, length), WeldLine(0.0, 0.0, 0.0, length)]
     e = da.weld_e
     if da.single:  # toe and bottom, the load in the plane of the web (Manual Table 8-10)

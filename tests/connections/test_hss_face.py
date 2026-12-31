@@ -151,6 +151,14 @@ def test_axial_force_adds_the_plastification_of_the_face(compression):
     assert t["through_weld"].ratio > alone["through_weld"].ratio
 
 
+def test_a_deep_groove_counts_up_to_the_wall():
+    smaw = by_id(check_double_angle(ANGLES, kip(80), Method.LRFD))["weld_support"]
+    gmaw = by_id(check_double_angle(replace(ANGLES, flare_process="GMAW"), kip(80),
+                                    Method.LRFD))["weld_support"]
+    # throats: 5/16 (2t) with SMAW; with GMAW the wall, t F_u / F_EXX, under 5/8 (2t)
+    assert gmaw.capacity / smaw.capacity == pytest.approx(62 / 70 / 0.625, rel=0.01)
+
+
 def test_fillets_of_the_angles_go_on_the_flat():
     r = by_id(check_double_angle(replace(ANGLES, flare_process="", weld_e=inch(3.5)), kip(80),
                                  Method.LRFD))
