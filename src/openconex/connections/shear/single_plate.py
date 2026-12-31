@@ -17,6 +17,11 @@ Limit states for the beam end reaction R:
 * weld size w ≥ 5/8 t_p (Manual Part 10) and the support thickness that
   develops the weld, t_min = 3.09 D / F_u (Manual Eq. 9-6).
 
+On the face of a rectangular HSS column (``hss`` set) the wall adds the checks of
+:mod:`openconex.connections.shear.hss_face`. With ``through`` the plate crosses the slotted
+tube and is welded to its two faces: the strength of the front welds replaces the 5/8 t_p
+and the wall is checked in shear.
+
 The beam is taken uncoped; the bottom bolt is the edge bolt for plate tearout.
 """
 
@@ -35,6 +40,8 @@ from openconex.kernel.design import Calc
 from openconex.units import Kind, from_internal, to_internal
 
 from .double_angle import MANUAL, SPEC, _bearing_tearout, _hole_net
+from .hss_face import plate_on_face_checks, through_plate_checks
+from .hss_seat import HSSWall
 
 __all__ = ["MAX_A", "MAX_ROWS", "SinglePlate", "check_single_plate"]
 
@@ -69,6 +76,16 @@ class SinglePlate:
     beam_leh: float | None = None
     """Horizontal edge distance of the beam web (end of beam to bolt line); only for
     tearout of the web under axial load. Defaults to ``leh``."""
+    hss: HSSWall | None = None
+    """Face of the rectangular HSS column that carries the plate (:mod:`.hss_face`)."""
+    through: bool = False
+    """The plate goes through the HSS column and is welded to its two faces."""
+    FEXX: float = to_internal(70.0, "ksi", Kind.STRESS)
+    """Electrode of the welds of a through plate."""
+
+    def __post_init__(self) -> None:
+        if self.through and self.hss is None:
+            raise ValueError("a through plate needs an HSS column (hss)")
 
 
 def _result(sp: SinglePlate, key: str, check: CheckResult) -> CheckResult:
@@ -112,6 +129,28 @@ def _limit(method: Method, combo: str, key: str, clause: str, symbol: str, expre
     return c.result(f"single_plate.{key}", clause, demand, capacity, kind)
 
 
+def _support_checks(sp: SinglePlate, V: float, N: float, method: Method,
+                    combo: str) -> list[CheckResult]:
+    """Weld and support; ``N`` is the axial force of the beam, without its sign."""
+    if sp.through:
+        assert sp.hss is not None
+        return through_plate_checks(sp.hss, V, N, thickness=sp.thickness, length=sp.length,
+                                    weld=sp.weld, e=sp.a, FEXX=sp.FEXX, method=method,
+                                    combo=combo)
+    t = sp.thickness
+    sixteenths = from_internal(sp.weld, Kind.LENGTH, "in") * 16
+    t_min = to_internal(3.09 * sixteenths / from_internal(sp.support_Fu, Kind.STRESS, "ksi"),
+                        "in", Kind.LENGTH)
+    out = [_limit(method, combo, "weld_size", MANUAL, r"\frac{5}{8}t_p", "w \\ge 5t_p/8",
+                  5 * t / 8, sp.weld, Kind.THICKNESS),
+           _limit(method, combo, "support_thickness", "AISC Manual 16th ed., Eq. 9-6",
+                  "t_{min}", r"\frac{3.09 D}{F_u}", t_min, sp.support_t, Kind.THICKNESS)]
+    if sp.hss is not None:
+        out += plate_on_face_checks(sp.hss, V, N, thickness=t, length=sp.length, weld=sp.weld,
+                                    e=sp.a, method=method, combo=combo)
+    return out
+
+
 def check_single_plate(sp: SinglePlate, R: float, method: Method,
                        combo: str = "") -> list[CheckResult]:
     """All limit states of the connection for the beam end reaction ``R``."""
@@ -120,9 +159,6 @@ def check_single_plate(sp: SinglePlate, R: float, method: Method,
     block = elements.block_shear(agv, agv - (sp.rows - 0.5) * hole * t,
                                  (sp.leh - 0.5 * hole) * t, sp.plate_Fy, sp.plate_Fu, R,
                                  method, Ubs=1.0, combo=combo)
-    sixteenths = from_internal(sp.weld, Kind.LENGTH, "in") * 16
-    t_min = to_internal(3.09 * sixteenths / from_internal(sp.support_Fu, Kind.STRESS, "ksi"),
-                        "in", Kind.LENGTH)
     d_in = from_internal(d, Kind.LENGTH, "in")
     return [
         _transfer(sp, R, method, combo),
@@ -143,8 +179,5 @@ def check_single_plate(sp: SinglePlate, R: float, method: Method,
                2 * d, sp.leh, Kind.LENGTH),
         _limit(method, combo, "lev", f"{SPEC} Tables J3.4 and J3.5", r"l_{ev,min}", "",
                min_edge_distance_hole(d_in, sp.bolt.hole), sp.lev, Kind.LENGTH),
-        _limit(method, combo, "weld_size", MANUAL, r"\frac{5}{8}t_p", "w \\ge 5t_p/8",
-               5 * t / 8, sp.weld, Kind.THICKNESS),
-        _limit(method, combo, "support_thickness", "AISC Manual 16th ed., Eq. 9-6",
-               "t_{min}", r"\frac{3.09 D}{F_u}", t_min, sp.support_t, Kind.THICKNESS),
+        *_support_checks(sp, R, 0.0, method, combo),
     ]

@@ -39,6 +39,7 @@ FAMILY = {
     "Doble ángulo con carga axial": "doble_angulo_axial",
     "Conexión sesgada de doble placa doblada": "placa_doblada",
     "Placa simple convencional": "placa_simple",
+    "Placa sobre una columna HSS": "placa_hss",
     "Placa simple con carga axial": "placa_simple_axial",
     "Viga con destaje": "viga_destajada",
     "Refuerzo del destaje": "refuerzo_destaje",
@@ -76,6 +77,7 @@ REFERENCE = {
     "doble_angulo": "AISC DE v16.1, II.A-1A/1B, II.A-2A y II.A-3",
     "doble_angulo_axial": "AISC DE v16.1, II.A-1B",
     "placa_doblada": "AISC DE v16.1, II.A-10",
+    "placa_hss": "AISC DG24 2.ª ed., ejemplos 5.1, 5.3 y 8.1; Manual Ec. 10-10",
     "placa_simple": "AISC DE v16.1, II.A-17A",
     "placa_simple_axial": "AISC DE v16.1, II.A-17B",
     "viga_destajada": "AISC DE v16.1, II.A-4, II.A-6 A/B y II.A-7",
@@ -118,6 +120,7 @@ TEST = {
     "doble_angulo": "tests/connections/test_double_angle.py",
     "doble_angulo_axial": "tests/connections/test_double_angle_axial.py",
     "placa_doblada": "tests/connections/test_bent_plate.py",
+    "placa_hss": "tests/connections/test_hss_face.py",
     "placa_simple": "tests/connections/test_single_plate.py",
     "placa_simple_axial": "tests/connections/test_single_plate_axial.py",
     "viga_destajada": "tests/connections/test_coped_beam.py",
@@ -227,6 +230,13 @@ BRACING_CHEVRON_SEISMIC_EXAMPLES = {f"bracing.{k}" for k in (
     "beam_unbalanced_force", "beam_bracing_strength", "beam_bracing_stiffness")}
 _CHEVRON_SEISMIC_EXAMPLES = "AISC Seismic Design Manual 3.ª ed., ejemplos 5.3.2 a 5.3.4"
 
+HSS_FACE = (
+    *(f"single_plate.{k}" for k in (
+        "hss_wall_slenderness", "hss_flat_width", "hss_wall_punching",
+        "hss_wall_plastification", "hss_wall_interaction", "hss_wall_shear_yielding",
+        "hss_wall_shear_rupture", "through_weld", "through_weld_min_size")),
+    "double_angle.hss_flat_width", "double_angle.hss_corner_reach")
+"""Limit states of the wall of an HSS column (DG24 Examples 5.1 to 5.3)."""
 TEST_OVERRIDE = {
     **dict.fromkeys(BRACING_W, "tests/bracing/test_wbrace.py"),
     **dict.fromkeys(("bracing.angle_base_metal", "bracing.weld_max_size"),
@@ -237,6 +247,7 @@ TEST_OVERRIDE = {
     **dict.fromkeys(BRACING_SEISMIC, "tests/bracing/test_seismic.py"),
     "bracing.web_ductility": "tests/bracing/test_seismic_wbrace.py",
     **dict.fromkeys(BRACING_SEISMIC_EXAMPLES, "tests/bracing/test_seismic_examples.py"),
+    **dict.fromkeys(HSS_FACE, "tests/connections/test_hss_face.py"),
     **{k: "tests/connections/test_hss_seat.py" for k in (
         "seated.hss_flat_width", "seated.hss_wall_rupture", "stiffened_seat.hss_flat_width",
         "stiffened_seat.hss_wall")},
@@ -295,6 +306,8 @@ PARTIAL: dict[str, str] = {
     **{k: _HSS_SEAT_PARTIAL for k in (
         "seated.hss_flat_width", "seated.hss_wall_rupture", "stiffened_seat.hss_flat_width",
         "stiffened_seat.hss_wall")},
+    **dict.fromkeys(("single_plate.hss_wall_interaction", "double_angle.hss_corner_reach"),
+                    "criterio geométrico o del programa: cálculo manual en test_hss_face.py"),
     "double_angle.compression": ("sin ejemplo publicado: modelo de la placa simple en "
                                  "compresión (II.A-19B) con cálculo manual"),
     "local.web_sidesway_buckling": ("sin ejemplo publicado en el proyecto: Ec. J10-6 y "

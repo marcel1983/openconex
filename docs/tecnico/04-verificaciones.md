@@ -68,8 +68,16 @@ Primera conexión de corte de la F5 (Manual AISC Parte 10). Integrada en el proy
 | `double_angle.weld_support` | Con `support_weld` > 0 (ángulos soldados al apoyo, "soldaduras B"): dos líneas de soldadura excéntricas, e = ancho del ala soldada, por el centro instantáneo con el C1 de la Tabla 8-3. Reemplaza `bolts_support` y `block_shear_support` | §J2.4; Manual Tabla 10-2 |
 | `double_angle.weld_max_size` | w ≤ t − 1/16 in (t ≥ ¼ in) | §J2.2b |
 | `double_angle.support_thickness` | t_min = 3,09 D/F_u del apoyo | Manual Ec. 9-6 |
+| `double_angle.hss_flat_width` | Cara de una columna HSS: 2 b + t_w + 2 w ≤ B − 3t; con un solo ángulo, t_w/2 + b + w ≤ (B − 3t)/2 con el alma al centro de la cara | Manual págs. 10-95 a 10-99; 360-22 §B4.1b(d) |
+| `double_angle.hss_corner_reach` | Soldadura en bisel acampanado a las esquinas del tubo: 2 b + t_w ≥ B | Manual Parte 10 (ángulos dobles a HSS) |
 | `double_angle.weld_beam` | Con `beam_weld` > 0 (ángulos soldados al alma, "soldaduras A"): soldadura en C por ángulo (línea vertical en la punta y dos retornos de `beam_leg` − ½ in), cargada en el talón, por el centro instantáneo. Reemplaza `bolts_beam` y `block_shear_beam`; con los dos lados soldados los ángulos no tienen agujeros | §J2.4; Manual Tabla 10-3 |
 | `double_angle.beam_web_thickness` | t_w ≥ 6,19 D/F_u | Manual Ec. 9-3 |
+
+### Ángulos soldados a una columna HSS
+
+Con `hss` los ángulos van soldados a la cara de una columna HSS rectangular o cuadrada (nunca empernados a la pared). Hay dos soldaduras: filetes sobre la cara plana (`support_weld`, con e = ancho del ala) o, en un tubo angosto, bisel acampanado entre la punta de los ángulos y las esquinas (`flare_process`). La segunda se calcula como un filete con la misma garganta efectiva de la Tabla J2.2 (R = 2t) y con la excentricidad de los pernos de la viga, como el ejemplo 5.2 de la DG24; si la garganta es más fuerte que la pared (GMAW o FCAW-G), cuenta hasta la rotura por cortante de la pared, 0.6 F<sub>u</sub> t.
+
+Con `single` la conexión tiene un solo ángulo, empernado al alma (corte simple) y soldado al apoyo en la punta y en el borde inferior (Manual, Tabla 10-12): e = b + t_w/2 en la soldadura. La excentricidad de los pernos solo cuenta si están a más de 3 in del apoyo (Manual, pág. 10-59), con el centro instantáneo. Los ángulos soldados no tienen procedimiento para carga axial: con ella el resultado no cumple.
 
 ### Doble ángulo con carga axial (`connections/shear/double_angle_axial.py`)
 
@@ -124,6 +132,24 @@ Manual AISC Parte 10, configuración convencional, con pernos en una fila. Integ
 | `single_plate.lev` | l_ev según la Tabla J3.4 | §J3.5 |
 | `single_plate.weld_size` | w ≥ 5t_p/8 | Manual Parte 10 |
 | `single_plate.support_thickness` | t_min = 3,09 D/F_u del apoyo | Manual Ec. 9-6 |
+
+### Placa sobre una columna HSS y placa pasante (`connections/shear/hss_face.py`)
+
+Con `hss` la placa va soldada a la cara de una columna HSS rectangular o cuadrada. Se mantienen los estados límite de la placa simple y se agregan los de la pared. Con `through` la placa cruza el tubo por dos ranuras y se suelda a las dos caras: los filetes se verifican por resistencia, en lugar de `weld_size` y `support_thickness`, y la pared puede ser esbelta. H es la dimensión del tubo en la dirección de la placa y e la distancia de la pared a los pernos.
+
+| id | Estado límite | Referencia |
+|---|---|---|
+| `single_plate.hss_wall_slenderness` | Placa en la cara: (B − 3t)/t ≤ 1,40 √(E/F_y) | Manual pág. 10-96; 360-22 Tabla B4.1a |
+| `single_plate.hss_flat_width` | t_p + 2w ≤ B − 3t | 360-22 §B4.1b(d) |
+| `single_plate.hss_wall_punching` | Placa en la cara: R e ≤ φ F_u t l²/5, φ = 0,75 (Ω = 2,00) | Manual Ec. 10-10 |
+| `single_plate.hss_wall_plastification` | Con fuerza axial: líneas de fluencia de la cara con la placa longitudinal, φ = 1,00 (Ω = 1,50), y Q_f de la columna; la placa pasante reparte la fuerza entre las dos caras | DG24, 2.ª ed., Tabla 8-2; 360-22 §K1.3 |
+| `single_plate.hss_wall_interaction` | Con fuerza axial: suma de las razones de punzonamiento y plastificación ≤ 1 | criterio del programa |
+| `single_plate.through_weld` | Placa pasante: filetes de la cara del lado de la viga con V_f = R (H + e)/H, y la mitad de la fuerza axial | Manual Fig. 10-49; 360-22 §J2.4 |
+| `single_plate.through_weld_min_size` | Placa pasante: filete mínimo | 360-22 Tabla J2.4 |
+| `single_plate.hss_wall_shear_yielding` | Placa pasante: fluencia por corte de la pared en dos planos, 2 l t, con V_f | §J4.2(a); DG24, ejemplo 5.3 |
+| `single_plate.hss_wall_shear_rupture` | Placa pasante: rotura por corte de la pared en dos planos, con V_f | §J4.2(b); DG24, ejemplo 5.3 |
+
+La excentricidad de los pernos es a/2 también en la placa pasante, porque el Manual (pág. 10-98) admite para ella las tablas de la placa simple. El ejemplo 5.3 de la DG24 usa a completa, que da 8 % menos.
 
 ### Placa simple con carga axial (`connections/shear/single_plate_axial.py`)
 

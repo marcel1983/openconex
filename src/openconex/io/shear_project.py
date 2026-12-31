@@ -311,7 +311,7 @@ def shear_model(project: Project) -> ShearConnection:
                     hole=sc.bolt.hole, bolts=project.bolt_library())
     support_t = support.tf if sc.support_element == "flange" else support.tw
     bm, sp = beam.material, support.material
-    common = {"beam_tw": beam.tw, "beam_Fu": bm.Fu}
+    common: dict[str, Any] = {"beam_tw": beam.tw, "beam_Fu": bm.Fu}
     kind = sc.type
     el: (DoubleAngle | SinglePlate | ExtendedSinglePlate | EndPlate | SeatedAngle
          | StiffenedSeat | SkewedBentPlate)

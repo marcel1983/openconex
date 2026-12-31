@@ -2,6 +2,7 @@
 # Copyright (C) 2026 The OpenConex contributors
 """The whole connection: published examples and the behaviour of each check."""
 
+import dataclasses
 import math
 from dataclasses import replace
 
@@ -305,7 +306,8 @@ def test_bad_input():
         EmbeddedConnection(PLATE, WALL, da, tolerance_x=-1)
     with pytest.raises(ValueError, match="outside the concrete"):
         run(conn(replace(COLUMN, edges=Edges(inch(2), inch(2)))))
-    fields = {f: 1.0 for f in DoubleAngle.__dataclass_fields__}
+    fields = {f.name: 1.0 for f in dataclasses.fields(DoubleAngle)
+              if f.default is dataclasses.MISSING}
     with pytest.raises(ValueError, match="single plate"):
         EmbeddedConnection(PLATE, WALL,
                            ShearConnection(ShearType.DOUBLE_ANGLE, DoubleAngle(**fields)))

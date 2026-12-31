@@ -38,7 +38,7 @@ from openconex.units import Kind, to_internal
 
 from .double_angle import SPEC, _hole_net
 from .plate_compression import plate_compression
-from .single_plate import SinglePlate, check_single_plate
+from .single_plate import SinglePlate, _support_checks, check_single_plate
 
 __all__ = ["check_single_plate_axial"]
 
@@ -187,7 +187,8 @@ def check_single_plate_axial(sp: SinglePlate, V: float, N: float, method: Method
     flex_cap = min(flex_y.capacity, ltb.capacity)
     support = _rename("support_shear_rupture", elements.shear_rupture(
         2 * L * sp.support_t, sp.support_Fu, V, method, combo))
-    dims = {r.id: r for r in check_single_plate(sp, V, method, combo)}
+    ends = [] if sp.through else [support]
+    ends += _support_checks(sp, V, N, method, combo)
     if compression:
         comp = plate_compression("single_plate", L, t, sp.a, Fy, N, method, combo)
         return [
@@ -195,8 +196,7 @@ def check_single_plate_axial(sp: SinglePlate, V: float, N: float, method: Method
             shear_y, comp, flex_y, ltb,
             _interaction("interaction_yielding", N, comp.capacity, M, flex_cap, V,
                          shear_y.capacity, method, combo),
-            shear_r, flex_r, block_v, support,
-            dims["single_plate.weld_size"], dims["single_plate.support_thickness"],
+            shear_r, flex_r, block_v, *ends,
         ]
     return [
         _bolts(sp, V, N, method, combo, underrun, angle),
@@ -206,6 +206,5 @@ def check_single_plate_axial(sp: SinglePlate, V: float, N: float, method: Method
         shear_r, tens_r, flex_r,
         _interaction("interaction_rupture", N, tens_r.capacity, M, flex_r.capacity, V,
                      shear_r.capacity, method, combo),
-        block_v, block_n, block_i, support,
-        dims["single_plate.weld_size"], dims["single_plate.support_thickness"],
+        block_v, block_n, block_i, *ends,
     ]
