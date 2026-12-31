@@ -169,12 +169,13 @@ Coinciden con la norma: la fórmula de C_pr, φ_d y φ_n, los rangos de a, b y c
 
 **Pruebas.** `tests/moment/test_seismic_aisc358.py` compara las cinco conexiones (`examples/moment_seismic_*.ocnx`) con cálculos a mano independientes en kip e in, a partir de las dimensiones de la base de perfiles. Compara M_pr, V_h, V_u, M_f, Z_RBS, M_pe, φ_vV_n, la relación columna-viga, el espesor de la zona de panel, t_lim y el tamaño de las placas de continuidad. En WUF-W compara C_pr = 1,4, la placa simple, P_f = 0,85M_f/d* y φ_v = 1,00; en BFP, Z_b,net, el diámetro máximo, los pernos y la fluencia y rotura de las placas. En la 4E compara M_np, el Y_p de la DG16 Tabla 4-2, la extensión con b_p ≤ b_bf + 1 in y los pernos de compresión. También compara el rigidizador de la 8ES, los límites de esbeltez de la Tabla D1.1b y la Tabla A3.2.
 
-**Ejemplos publicados (noviembre de 2026).** `tests/moment/test_seismic_manual.py` calcula cuatro ejemplos resueltos transcritos como proyectos en `tests/reference/aisc358/` y compara los valores publicados (kip e in, con el redondeo de cada ejemplo) dentro del 0,5 % salvo donde se indica:
+**Ejemplos publicados (noviembre de 2026).** `tests/moment/test_seismic_manual.py` calcula cinco ejemplos resueltos transcritos como proyectos en `tests/reference/aisc358/` y compara los valores publicados (kip e in, con el redondeo de cada ejemplo) dentro del 0,5 % salvo donde se indica:
 
 | Ejemplo | Conexión | Valores comparados |
 |---|---|---|
 | Seismic Design Manual 3.ª ed., 4.3.6 | RBS, W24X76 en W14X176, dos vigas | M_f 9720, M_pe 11 000, V_u 73,7, φV_n 315; flexión local del ala 483, fluencia del alma 424, aplastamiento 668; placas de continuidad b ≥ 4,08 y t ≥ 0,510 in; zona de panel R_u 691 con V_c 125 y doble placa de 1/2 in; t_mín 0,390 in; ΣM*_pc 34 100 y ΣM*_be 19 800 (1 %) |
 | Seismic Design Manual 3.ª ed., 4.3.7 | BFP, W24X76 en W14X176, PL 1-1/2 × 9, 14 pernos de 7/8 in | F_pr 591 (1,5 %), pernos 636, fluencia 675, rotura 614 y pandeo 608 de la placa, V_u 102 (1,5 %); ala y alma de la columna 483, 458 y 719; placas de continuidad; ΣM*_pc 34 100 y ΣM*_be 30 600 (1 %) |
+| Design Guide 39, 6.3-1 | 4E (BUEEP), perfiles armados (viga 20 × 6, columna 20 × 8), un lado, en el tope de la columna | M_f 6250, V_u 40,9, φV_n 203; esbeltez del ala 6,89 y L_c/d 29,0; límites de la Tabla 6.1; φM_np, Y_p 138; corte de la extensión: fluencia 210 y rotura 167; pernos de compresión 192; t_cf,req 0,952 (Y_c 153); alma de la columna: fluencia 169 y aplastamiento 294 (con una sola w, ver abajo); zona de panel φR_n 336, t_mín 0,411 in; soldadura de las placas de continuidad al alma 276 |
 | Design Guide 39, 6.3-2 | 4ES, W24X62 en W14X159, un lado | M_f 10 400 (1 %), φM_np, Y_p 223 con b_p,ef = 8,04 in, rigidizador, φV_n 306, pernos de compresión 301; t_cf,req 1,08 (1 %), φ_dR_n 610; zona de panel φR_n 419; ΣM*_pc 27 500 y ΣM*_be 11 000; t_cw,req 0,390 |
 | Design Guide 39, 6.3-3 | 8ES, W36X150 en W18X258, un lado | M_f 39 600, φM_np, Y_p 528, rigidizador (h_st/t_s = 12), φV_n 673, pernos 725; límites de la Tabla 6.1 y L_c/d = 12,8; t_cf,req 1,54, φ_dR_n 2800, aplastamiento del alma 1960 (1,5 %); zona de panel φR_n 982; ΣM*_pc 57 100 y ΣM*_be 41 800; t_cw,req 0,566 |
 
@@ -184,17 +185,22 @@ La comparación corrigió:
 - φ_v = 1,00 solo en perfiles laminados (§G2.1(a)); las secciones armadas toman 0,90, como en el Ejemplo 6.3-1.
 - Zona de panel: se resta el corte de la columna `column_shear` (Comentario de AISC 341-22, Ec. C-E3-11) y, con dos vigas, se suma M_f de una viga con M_f,mín de la otra (la gravedad reduce su corte), como en el Ejemplo 4.3.6.
 - Relación columna-viga: con dos vigas, V_h + V_h,mín; con `column_height_above` y `column_height_below`, M*_pc proyectado al eje de la viga.
+- Alma de la columna cerca de su extremo (diciembre de 2026, con 6.3-1): en la opción sísmica, C_t reducía también el término 2t_p de la fluencia (151,6 kip; la Ec. 6.7-17 da 176,6), y la casilla `column_near_end` aplicaba a la vez los límites d_c y d_c/2, así que un ala a 19,5 in del tope con d_c = 20 in tomaba la mitad del aplastamiento (148,9 kip; ahora 297,8). El campo `column_end_distance` da a cada estado límite su propio límite. Los dos valores anteriores estaban del lado de la seguridad. Sin placa de extremo sísmica se mantiene la Ec. 3.24 de la DG4, que reduce también 2t_p.
 - Columna de las placas de extremo: φ_d = 1,00 en la resistencia del ala sin rigidizar (Ec. 6.7-15) y l_b con 2t_p en el aplastamiento del alma (Ec. 6.7-18).
 
 Diferencias que se mantienen (cada prueba las indica):
 
 - Los ejemplos del Manual siguen AISC 358-16 y 341-16: comparan los estados límite locales con P_f = M_f/d* (419 kip en 4.3.6) y no con 0,85M_f/d* (§E3.6f.1(a), 2022), y en la zona de panel de BFP proyectan R_yF_yZ_e (782 kip) en lugar de M_f (994 kip con la Ec. C-E3-11 y d + t_p de §7.5, paso 17). En BFP el Manual calcula V_h con w_u L_cf/2 (M_f 15 000 frente a 14 870).
 - El bloque de corte de BFP usa F_y y F_u (AISC 360 §J4.3); el Manual usa R_y F_y y R_t F_u del ala de la viga (909 kip).
-- La DG39 resta P_ub/2 en la zona de panel (Fig. 3.15(b)); el programa no lo resta (14 y 20 kip más de demanda).
-- La DG39 toma l_b = t_bf + w + 2t_p; la Ec. 6.7-17 dice t_bf + 2w + 2t_p, que es lo que usa el programa (529 frente a 517 kip en 6.3-2).
+- La DG39 resta P_ub/2 en la zona de panel (Fig. 3.15(b)); el programa no lo resta (17,5, 14 y 20 kip más de demanda en 6.3-1, 6.3-2 y 6.3-3).
+- La DG39 toma l_b = t_bf + w + 2t_p; la Ec. 6.7-17 dice t_bf + 2w + 2t_p, que es lo que usa el programa (529 frente a 517 kip en 6.3-2; en 6.3-1, 176,6 frente a 169 kip en fluencia y 297,8 frente a 294 en aplastamiento). Con un solo filete de refuerzo por ala, la lectura de la guía es más conservadora.
 - L_st = h_st/tan 30° (6,28 in en 6.3-2); la DG39 usa el largo detallado de 6,5 in (M_f 10 340 frente a 10 400).
-- El aplastamiento de los pernos de compresión incluye el desgarro hacia el borde de la extensión; la DG39 verifica solo el aplastamiento en la placa (543 frente a 788 kip en 6.3-2).
-- El Ejemplo 6.3-1 (4E en esquina, secciones armadas) no se transcribió como proyecto porque es una unión de esquina; WUF-W no tiene ejemplo en estas fuentes.
+- El aplastamiento de los pernos de compresión incluye el desgarro hacia el borde de la extensión; la DG39 verifica solo el aplastamiento en la placa (543 frente a 788 kip en 6.3-2; 377 frente a 562 en 6.3-1).
+- En 6.3-1 el diámetro del perno y el espesor de la placa requeridos son 1,00 in por redondeo; sin redondear, el programa da relaciones de 1,003 y 1,006, y marca los dos como «no cumple».
+- En 6.3-1 la guía compara la fuerza de las placas de continuidad (152 kip) con el área bruta (169 kip); el programa descuenta el recorte de esquina (DG13, 135 kip), y con sus 144 kip de demanda no cumple.
+- En 6.3-1 la guía incluye la axial de la viga en el límite de esbeltez del alma (C_a = 0,049; 51,2). El programa no recibe esa axial y toma C_a = 0 (57,4), **del lado inseguro** si la viga tiene axial importante.
+- En 6.3-1 la guía exime la relación columna-viga (un piso, P_uc/P_y < 0,3), así que no valida esa verificación, y acepta la placa de tope por inspección; el programa no la verifica. R_y = 1,1 se da en el proyecto porque la Tabla A3.2 no lista A529 en placas.
+- WUF-W no tiene ejemplo en estas fuentes.
 
 ## Conexiones al alma de la columna
 

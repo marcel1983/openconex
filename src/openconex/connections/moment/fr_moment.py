@@ -147,6 +147,8 @@ class MomentConnection:
     FEXX: float = to_internal(70.0, "ksi", Kind.STRESS)
     deformation_considered: bool = True
     column_near_end: bool = False
+    """The flange force is near the column end: every end reduction of §J10 applies.
+    Ignored when ``column_end_distance`` is given."""
     """Flange force applied near the column end (§J10: reduced strengths)."""
     two_sided: bool = False
     """Beams frame into both column flanges (§J10.5 web compression buckling)."""
@@ -183,6 +185,18 @@ class MomentConnection:
     """Prequalified seismic connection (AISC 358-22): capacity-design checks."""
     access_hole: AccessHole | None = None
     """Welded flanges: weld access hole geometry (checked when given)."""
+    column_end_distance: float | None = None
+    """Distance from the column end to the outer face of the beam flange checked (the
+    nearest one, or the other flange when a cap plate stiffens the column at the nearest).
+    Each limit state then compares it with its own limit (see :meth:`near_end`)."""
+
+    def near_end(self, limit: float, inclusive: bool = False) -> bool:
+        """Whether the flange force is closer than ``limit`` to the column end
+        (``inclusive``: or exactly at it)."""
+        x = self.column_end_distance
+        if x is None:
+            return self.column_near_end
+        return x < limit or (inclusive and x == limit)
 
 
 def _rename(check: CheckResult, key: str) -> CheckResult:
@@ -425,17 +439,18 @@ def _column_checks(mc: MomentConnection, P: float, lb: float, method: Method, co
     """Column limit states for the flange force ``P``; the panel zone takes
     ``panel_force`` when given (AISC 341 §E3.6f.1 reduces only the local force)."""
     col = mc.column
-    near = mc.column_near_end
+    # §J10.1: less than 10 t_f from the end; §J10.2: d or less; §J10.3, §J10.5: less than d/2
+    half = mc.near_end(col.d / 2)
     local_checks = [
-        _rename(local.flange_local_bending(col, P, method, near, combo),
+        _rename(local.flange_local_bending(col, P, method, mc.near_end(10 * col.tf), combo),
                 "column_flange_local_bending"),
-        _rename(local.web_local_yielding(col, lb, P, method, near, combo),
+        _rename(local.web_local_yielding(col, lb, P, method, mc.near_end(col.d, True), combo),
                 "column_web_local_yielding"),
-        _rename(local.web_local_crippling(col, lb, P, method, near, combo),
+        _rename(local.web_local_crippling(col, lb, P, method, half, combo),
                 "column_web_crippling"),
     ]
     if mc.two_sided:
-        local_checks.append(_rename(local.web_compression_buckling(col, P, method, near, combo),
+        local_checks.append(_rename(local.web_compression_buckling(col, P, method, half, combo),
                                     "column_web_compression_buckling"))
     plates = mc.continuity_plate > 0
     out = [r.model_copy(update={"applicable": not plates}) for r in local_checks]

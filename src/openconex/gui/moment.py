@@ -150,6 +150,8 @@ class MomentWindow(ConnectionWindow):
         self.electrode = self._line(form, "Electrodo")
         self.near_end = QCheckBox("Fuerza de ala cerca del extremo de la columna")
         form.addRow(self.near_end)
+        self.end_distance = self._line(
+            form, "Del extremo de la columna al ala (vacío: según la casilla)")
         self.two_sided = QCheckBox("Vigas a ambos lados de la columna")
         form.addRow(self.two_sided)
         self.deformation = QCheckBox("Deformación en el agujero considerada")
@@ -329,6 +331,8 @@ class MomentWindow(ConnectionWindow):
         self.electrode.setText(mc.electrode)
         self.deformation.setChecked(mc.deformation_considered)
         self.near_end.setChecked(mc.column_near_end)
+        self.end_distance.setText("" if mc.column_end_distance is None
+                                  else _text(mc.column_end_distance))
         self.two_sided.setChecked(mc.two_sided)
         self.support.setCurrentIndex(self.support.findData(mc.support.value))
         self.plate_extension.setText("" if mc.plate_extension == "3/4 in"
@@ -419,6 +423,8 @@ class MomentWindow(ConnectionWindow):
         }
         if self.plate_extension.text().strip():
             connection["plate_extension"] = self.plate_extension.text().strip()
+        if self.end_distance.text().strip():
+            connection["column_end_distance"] = self.end_distance.text().strip()
         connection.update({k: e.text().strip() for k, e in self._stiff.items()
                            if e.text().strip()})
         connection["continuity_plate_full_depth"] = self.full_depth.isChecked()

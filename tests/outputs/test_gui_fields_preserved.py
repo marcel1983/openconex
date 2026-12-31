@@ -76,6 +76,14 @@ def test_moment_grades_deformation_and_web_bolt(app):
     assert window.project_from_form().moment_connection == project.moment_connection
 
 
+def test_moment_column_end_distance(app):
+    project = _edited("moment_seismic_bueep.ocnx", "moment_connection",
+                      {"column_end_distance": "19.5 in"})
+    window = MomentWindow(project)
+    assert window.end_distance.text() == "19.5 in"
+    assert window.project_from_form().moment_connection == project.moment_connection
+
+
 def test_moment_end_plate_stiffener_welds(app):
     project = _edited("moment_end_plate_extended.ocnx", "moment_connection",
                       {"end_plate.stiffener_length": "6 in",

@@ -551,7 +551,8 @@ Conexión de momento totalmente restringida de una viga al ala de una columna (M
 | `beam_lev` | — | Apernadas: del extremo de la viga al primer perno (sin descontar la tolerancia). |
 | `underrun` | `0.25 in` | Tolerancia de longitud de la viga. |
 | `deformation_considered` | `true` | Aplastamiento con deformación en servicio considerada. |
-| `column_near_end` | `false` | Fuerza de ala cerca del extremo de la columna (§J10, resistencias reducidas). |
+| `column_near_end` | `false` | Fuerza de ala cerca del extremo de la columna: aplica todas las reducciones de extremo de §J10, sin mirar la distancia. |
+| `column_end_distance` | — | Distancia del extremo de la columna a la cara exterior del ala de la viga que se verifica. Con ella no se usa `column_near_end`, y cada estado límite se reduce solo dentro de su propio límite: flexión del ala, 10t_f; fluencia del alma, d_c; aplastamiento y pandeo del alma, d_c/2. Dé la distancia al ala más cercana al extremo; si una placa de tope rigidiza la columna a esa altura, dé la distancia a la otra ala (el programa no verifica la placa de tope). |
 | `two_sided` | `false` | Vigas a ambos lados de la columna (pandeo del alma, §J10.5). |
 | `support` | `flange` | Cara de la columna: `flange` (ala, eje fuerte) o `web` (alma, eje débil; solo `welded_flange`, con `top` y `bottom` como placas de conexión, o `bolted_flange_plate`; sin zona de panel ni rigidizadores). |
 | `plate_extension` | `3/4 in` | Alma de la columna: prolongación de las placas más allá de las puntas de las alas. |
