@@ -185,6 +185,7 @@ def test_limits_of_the_wall():
     assert r[pre + "end_distance"].demand == pytest.approx(10 * IN * math.sqrt(0.95))
     assert r[pre + "end_distance"].status.value == "ng"
     assert r[pre + "material"].status.value == "ok"
+    assert r[pre + "material"].ratio == 0.0  # a condition: it must not govern the joint
     thin = replace(joint(), column=COLUMN.model_copy(update={"t": 0.174 * IN}))
     assert by_id(detailing_checks(thin))[pre + "wall_slenderness"].status.value == "ng"
     assert pre + "end_distance" not in by_id(detailing_checks(joint()))

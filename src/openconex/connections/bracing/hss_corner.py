@@ -136,9 +136,13 @@ def hss_detailing(col: HSSShape, tp: float, weld: float, end: float | None
     ratio = wall.Fy / wall.Fu
     if ratio <= 0.8 or col.grade.startswith("ASTM A500"):  # note of the table: A500 is accepted
         ratio = min(ratio, 0.8)
-    add("column_material", (r"\max(F_y/52\ ksi,\ (F_y/F_u)/0.8)", "",
-                            max(wall.Fy / to_internal(52, "ksi", Kind.STRESS), ratio / 0.8)),
-        (r"\max", "", 1.0), clause, Kind.DIMENSIONLESS)
+    # a condition, not a demand: its ratio would govern every joint with A500 steel
+    c = Calc(Method.LRFD)
+    value = c.step(r"\max(F_y/52\ ksi,\ (F_y/F_u)/0.8)", "",
+                   max(wall.Fy / to_internal(52, "ksi", Kind.STRESS), ratio / 0.8), clause=clause)
+    outside = value > 1.0 + 1e-9
+    out["column_material"] = c.result("x", clause, float(outside), float(not outside),
+                                      Kind.DIMENSIONLESS)
     if end is not None:
         add("column_end_distance", (r"B\sqrt{1 - \beta}", "",
                                     hss.min_end_distance(wall.B, tp / wall.B)),
