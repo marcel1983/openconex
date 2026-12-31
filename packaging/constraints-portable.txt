@@ -18,7 +18,7 @@ Jinja2==3.1.6
 latex2mathml==3.81.1
 lxml==6.2.1
 MarkupSafe==3.0.4
-numpy==2.5.5
+numpy==2.6.0
 openpyxl==3.1.5
 packaging==26.4
 pillow==13.0.0
