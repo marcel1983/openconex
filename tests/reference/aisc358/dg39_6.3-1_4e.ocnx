@@ -1,0 +1,80 @@
+{
+  "format_version": 19,
+  "info": {
+    "name": "AISC Design Guide 39, Ejemplo 6.3-1: 4E, perfiles armados, tope de la columna",
+    "number": "DG39-6.3-1",
+    "client": "OpenConex",
+    "revision": "0",
+    "date": "2026-12-31",
+    "language": "es",
+    "units": "US"
+  },
+  "moment_connection": {
+    "type": "end_plate",
+    "beam": {
+      "type": "W",
+      "name": "PL viga",
+      "d": "20 in",
+      "bf": "6 in",
+      "tf": "1/2 in",
+      "tw": "3/8 in",
+      "grade": "ASTM A529 Gr. 50"
+    },
+    "column": {
+      "type": "W",
+      "name": "PL columna",
+      "d": "20 in",
+      "bf": "8 in",
+      "tf": "1 in",
+      "tw": "1/2 in",
+      "k_des": "1.3125 in",
+      "grade": "ASTM A529 Gr. 50"
+    },
+    "end_plate": {
+      "layout": "extended_4",
+      "bolt": {
+        "diameter": "1 in",
+        "grade": "ASTM F3125 Gr. A490",
+        "threads": "N"
+      },
+      "width": "8 in",
+      "thickness": "1 in",
+      "gage": "4 in",
+      "pf": "1.75 in",
+      "pf_o": "1.75 in",
+      "pext": "3 in",
+      "weld_reinforcement": "5/16 in"
+    },
+    "two_sided": false,
+    "panel_zone": true,
+    "panel_zone_inelastic": true,
+    "seismic": {
+      "connection": "bueep",
+      "system": "smf",
+      "Ry_beam": 1.1,
+      "Rt_beam": 1.2,
+      "Ry_column": 1.1,
+      "Ry_plate": 1.1,
+      "span": "580 in",
+      "gravity_shear": "20 kip",
+      "column_axial": "40.9 kip",
+      "column_above": false
+    },
+    "grade": "ASTM A529 Gr. 50",
+    "column_end_distance": "19.5 in"
+  },
+  "cases": [
+    {
+      "name": "D",
+      "type": "D",
+      "V": "10 kip",
+      "M": "50 kip*ft"
+    }
+  ],
+  "combinations": {
+    "methods": [
+      "LRFD"
+    ],
+    "include_code": true
+  }
+}

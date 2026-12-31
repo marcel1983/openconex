@@ -666,7 +666,11 @@ def end_plate_column_checks(mc: MomentConnection, Ffu: float, N: float, method: 
     """Column side of an end-plate connection (Design Guide 4, Steps 14 to 20).
 
     ``seismic``: AISC 358-22 §6.7.2, with φ_d = 1.00 for the flange strength (Eq. 6.7-15)
-    and l_b = t_bf + 2w + 2t_p for web crippling (Eq. 6.7-18).
+    l_b = t_bf + 2w + 2t_p for web yielding, outside C_t (Eq. 6.7-17), and for web
+    crippling (Eq. 6.7-19 to 6.7-21).
+
+    Near the column end, C_t = 0.5 within d_c of it and the crippling and buckling
+    strengths are halved within d_c/2 (``MomentConnection.near_end``).
 
     Flange bending (Eq. 3.20 to 3.22) for the 4E, 4ES and 8ES layouts; web local
     yielding (Eq. 3.24), web buckling at the compression flange (Eq. 3.26, 3.27) and web
@@ -674,7 +678,7 @@ def end_plate_column_checks(mc: MomentConnection, Ffu: float, N: float, method: 
     checks and the unstiffened flange strength set the plate force (Eq. 3.32).
     """
     ep, col, beam = required(mc.end_plate, "end_plate"), mc.column, mc.beam
-    near = mc.column_near_end
+    half = mc.near_end(col.d / 2)
     plates = mc.continuity_plate > 0
     out: list[CheckResult] = []
     T = Kind.THICKNESS
@@ -705,17 +709,26 @@ def end_plate_column_checks(mc: MomentConnection, Ffu: float, N: float, method: 
 
     c = Calc(method, combo)
     clause = f"{DG4}, Eq. 3.24"
-    ct = c.step("C_t", r"0.5\ (near\ end),\ 1.0", 0.5 if near else 1.0, clause=clause)
-    rn = c.step("R_n", r"[C_t(6k_c + 2t_p) + N] F_{yc} t_{wc}",
-                (ct * (6 * col.k_des + 2 * ep.thickness) + N) * col.material.Fy * col.tw,
-                Kind.FORCE, clause, N=(N, Kind.LENGTH), k_c=(col.k_des, Kind.LENGTH))
+    if seismic:
+        clause = f"{clause}; AISC 358-22 §6.7.2, Eq. 6.7-17"
+    ct = c.step("C_t", r"0.5\ (near\ end),\ 1.0", 0.5 if mc.near_end(col.d) else 1.0,
+                clause=clause)
+    if seismic:
+        lb = c.step("l_b", r"t_{bf} + 2w + 2t_p", N + 2 * ep.thickness, Kind.LENGTH, clause)
+        rn = c.step("R_n", r"(6 C_t k_c + l_b) F_{yc} t_{wc}",
+                    (6 * ct * col.k_des + lb) * col.material.Fy * col.tw,
+                    Kind.FORCE, clause, k_c=(col.k_des, Kind.LENGTH))
+    else:
+        rn = c.step("R_n", r"[C_t(6k_c + 2t_p) + N] F_{yc} t_{wc}",
+                    (ct * (6 * col.k_des + 2 * ep.thickness) + N) * col.material.Fy * col.tw,
+                    Kind.FORCE, clause, N=(N, Kind.LENGTH), k_c=(col.k_des, Kind.LENGTH))
     rn = c.available(rn, J10_YIELD, Kind.FORCE, clause)
     strengths.append(rn)
     out.append(c.result("moment.column_web_local_yielding", clause, Ffu, rn, Kind.FORCE,
                         applicable=not plates))
-    buckling = local.web_compression_buckling(col, Ffu, method, near, combo)
+    buckling = local.web_compression_buckling(col, Ffu, method, half, combo)
     crippling = local.web_local_crippling(col, N + 2 * ep.thickness if seismic else N, Ffu,
-                                          method, near, combo)
+                                          method, half, combo)
     for key, check, ref in (("column_web_compression_buckling", buckling, "Eq. 3.26, 3.27"),
                             ("column_web_crippling", crippling, "Eq. 3.29 to 3.31")):
         strengths.append(check.capacity)

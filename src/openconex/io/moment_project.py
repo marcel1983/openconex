@@ -238,6 +238,10 @@ class MomentConnectionInput(_Input):
     underrun: Quantity = "0.25 in"
     deformation_considered: bool = True
     column_near_end: bool = False
+    """Flange force near the column end: all the end reductions of §J10."""
+    column_end_distance: Quantity | None = None
+    """From the column end to the outer face of the beam flange checked; replaces
+    ``column_near_end`` and gives each limit state its own limit."""
     two_sided: bool = False
     support: ColumnFace = ColumnFace.FLANGE
     """``flange`` or ``web`` of the column (web: welded_flange or bolted_flange_plate)."""
@@ -376,6 +380,8 @@ def moment_model(project: Project) -> MomentConnection:
         beam_lev=q(mc.beam_lev), underrun=q(mc.underrun),
         FEXX=project.electrode_library()[mc.electrode].FEXX,
         deformation_considered=mc.deformation_considered, column_near_end=mc.column_near_end,
+        column_end_distance=None if mc.column_end_distance is None
+        else q(mc.column_end_distance),
         two_sided=mc.two_sided, end_plate=end_plate,
         continuity_plate=q(mc.continuity_plate, T),
         continuity_plate_width=q(mc.continuity_plate_width),

@@ -4,8 +4,9 @@
 
 * AISC Seismic Design Manual, 3rd ed. (2018), Examples 4.3.6 (RBS) and 4.3.7 (BFP),
   W24X76 beams on a W14X176 column; they follow AISC 358-16 and AISC 341-16.
-* AISC Design Guide 39, End-Plate Moment Connections (2023), Examples 6.3-2 (4ES,
-  W24X62 on W14X159) and 6.3-3 (8ES, W36X150 on W18X258), per AISC 358-22.
+* AISC Design Guide 39, End-Plate Moment Connections (2023), Examples 6.3-1 (4E,
+  built-up members at the top of the column), 6.3-2 (4ES, W24X62 on W14X159)
+  and 6.3-3 (8ES, W36X150 on W18X258), per AISC 358-22.
 
 The projects are in ``tests/reference/aisc358/``. The published values are quoted in
 kip and inch with the rounding of the examples. Where OpenConex follows the 2022
@@ -13,20 +14,27 @@ editions or a more conservative reading, the test states the difference and chec
 OpenConex value by hand (docs/tecnico/07-validacion.md, "AISC 358-22").
 """
 
+import json
 import math
 from pathlib import Path
 
 import pytest
 
 from openconex.connections.moment.fr_moment import check_moment_envelope
-from openconex.io.project import load_project
+from openconex.io.project import Project, load_project
 from openconex.units import Kind, from_internal
 
 REFERENCE = Path(__file__).parents[1] / "reference" / "aisc358"
 
 
-def results(name):
-    project = load_project(REFERENCE / f"{name}.ocnx")
+def results(name, **changes):
+    """AISC 358 results by id, with ``changes`` to the moment connection."""
+    if changes:
+        data = json.loads((REFERENCE / f"{name}.ocnx").read_text(encoding="utf-8"))
+        data["moment_connection"].update(changes)
+        project = Project.model_validate(data)
+    else:
+        project = load_project(REFERENCE / f"{name}.ocnx")
     rs = check_moment_envelope(project.moment_model(), project.load_combinations(),
                                project.case_forces(), project.column_forces())
     return {r.id: r for r in rs if r.combo == "AISC 358"}
@@ -52,6 +60,11 @@ def rbs():
 @pytest.fixture(scope="module")
 def bfp():
     return results("sdm_4.3.7_bfp")
+
+
+@pytest.fixture(scope="module")
+def e4():
+    return results("dg39_6.3-1_4e")
 
 
 @pytest.fixture(scope="module")
@@ -162,6 +175,123 @@ def test_sdm_bfp_panel_zone_uses_the_2022_demand(bfp):
     assert kip(pz.demand) > 782
 
 
+# -- DG39 Example 6.3-1, 4E ---------------------------------------------------------------
+WEB = ("moment.column_web_local_yielding", "moment.column_web_crippling",
+       "moment.column_web_compression_buckling")
+
+
+def test_dg39_4e_capacity_design_and_limits(e4):
+    """R_y = 1.1 (given: Table A3.2 has no A529 plates), M_f = 6,250, V_u = 40.9,
+    φV_n = 203 (φ_v = 0.90, built-up), L_c/d = 29.0, λ_f = 6.00 ≤ 6.89, h/t_w = 50.7;
+    t_bf, b_bf, d, t_p, b_p, g and p_f within Table 6.1. The example takes C_a = 0.0486
+    of the beam axial force (λ_hd = 51.2); OpenConex has no beam axial force: C_a = 0."""
+    assert kip_in(e4["seismic.end_plate_bolt_rupture"].demand) == pytest.approx(6250, rel=5e-3)
+    shear = e4["seismic.beam_shear"]
+    assert kip(shear.demand) == pytest.approx(40.9, rel=5e-3)
+    assert kip(shear.capacity) == pytest.approx(203, rel=5e-3)
+    assert e4["seismic.span_depth"].capacity == pytest.approx(29.0, rel=5e-3)
+    flange = e4["seismic.beam_flange_slenderness"]
+    assert (flange.demand, flange.capacity) == pytest.approx((6.0, 6.89), rel=5e-3)
+    web = e4["seismic.beam_web_slenderness"]
+    assert web.demand == pytest.approx(50.7, rel=5e-3)
+    assert web.capacity * (1 - 0.0486)**2.3 == pytest.approx(51.2, rel=5e-3)
+    for key in ("tbf", "bbf", "d", "tp", "bp", "g", "pf"):
+        assert e4[f"seismic.end_plate_{key}"].status.value == "ok", key
+
+
+def test_dg39_4e_end_plate(e4):
+    """h = 21.5 and 17.5, Y_p = 138, F_fu = 321, shear of the extension 210 and 167 kips,
+    compression bolts 192. d_b,req and t_p,req are 1.00 in. in the example; without its
+    rounding they are 1.002 and 1.003, so both checks exceed 1.0 by less than 1 %."""
+    ab = math.pi / 4
+    rupture = e4["seismic.end_plate_bolt_rupture"]
+    assert kip_in(rupture.capacity) == pytest.approx(0.9 * 2 * 113 * ab * (21.5 + 17.5),
+                                                     rel=5e-3)
+    yielding = e4["seismic.end_plate_yielding"]
+    assert kip_in(yielding.capacity) == pytest.approx(50 * 138 / 1.11, rel=5e-3)
+    for check in (rupture, yielding):
+        assert check.ratio == pytest.approx(1.0, abs=1e-2)
+    for key, value in (("yielding", 210), ("rupture", 167)):
+        check = e4[f"seismic.end_plate_shear_{key}"]
+        assert kip(check.demand) == pytest.approx(321 / 2, rel=5e-3)
+        assert kip(check.capacity) == pytest.approx(value, rel=5e-3)
+    assert kip(e4["seismic.end_plate_compression_bolts"].capacity) == pytest.approx(
+        192, rel=5e-3)
+
+
+def test_dg39_4e_bearing_includes_tearout(e4):
+    """The example takes bearing alone, 562 kips; OpenConex adds the tearout toward the
+    edge of the extension: l_c = 1.25 - 1.125/2 in the outer bolts."""
+    outer = 1.2 * (1.25 - 1.125 / 2) * 65
+    assert kip(e4["seismic.end_plate_bearing"].capacity) == pytest.approx(
+        0.9 * 2 * (outer + 2.4 * 65), rel=5e-3)
+
+
+def test_dg39_4e_column_flange(e4):
+    """Bottom flange, unstiffened: Y_cu = 153, t_cf,req = 0.952 in."""
+    assert inch(e4["seismic.end_plate_column_flange"].demand) == pytest.approx(0.952, rel=5e-3)
+    assert kip(e4["moment.column_flange_strength"].capacity) == pytest.approx(
+        50 * 153 / 19.5, rel=5e-3)
+
+
+def test_dg39_4e_column_web(e4):
+    """Bottom flange, 19.5 in. from the column end (d_c = 20 in.): C_t = 0.5 for yielding,
+    no reduction for crippling (Eq. 6.7-19). The example takes one reinforcing fillet,
+    l_b = t_bf + w + 2t_p = 2.81 in.: 169 and 294 kips; AISC 358-22 writes 2w, l_b = 3.125."""
+    lb = 0.5 + 2 * 0.3125 + 2
+    assert kip(e4[WEB[0]].capacity) == pytest.approx((3 * 1.3125 + lb) * 25, rel=1e-3)
+    assert kip(e4[WEB[0]].capacity) - 0.3125 * 25 == pytest.approx(169, rel=5e-3)
+    assert kip(e4[WEB[1]].capacity) == pytest.approx(294, rel=1.5e-2)
+    ratio = (1 + 3 * 2.8125 / 20 * 0.5**1.5) / (1 + 3 * lb / 20 * 0.5**1.5)
+    assert kip(e4[WEB[1]].capacity) * ratio == pytest.approx(294, rel=5e-3)
+    for key in WEB:
+        assert e4[key].status.value == "ng", key  # continuity plates are required
+
+
+def test_dg39_4e_panel_zone(e4):
+    """φR_n = 336 (Eq. J10-11); V_upz = 321 − 35/2 = 304, OpenConex without P_ub/2;
+    t_min = 0.411 in."""
+    pz = e4["moment.column_panel_zone"]
+    assert kip(pz.capacity) == pytest.approx(336, rel=5e-3)
+    assert kip(pz.demand) == pytest.approx(304 + 35 / 2, rel=5e-3)
+    assert inch(e4["seismic.panel_zone_thickness"].demand) == pytest.approx(0.411, rel=5e-3)
+
+
+def test_dg39_4e_continuity_plates():
+    """PL 1/2 × 3-3/4 with 3/4 in. clips: F_su = 321 − 169 = 152 kips (144 with 2w); weld to
+    the web 276. The example compares F_su with the gross area, φP_n = 169 kips; OpenConex
+    takes the area in contact with the flange (Design Guide 13), 0.9 × 150 = 135."""
+    rs = results("dg39_6.3-1_4e", continuity_plate="1/2 in",
+                 continuity_plate_width="3.75 in", continuity_plate_web_weld="3/16 in")
+    plates = rs["moment.continuity_plates"]
+    assert kip(plates.demand) + 0.3125 * 25 == pytest.approx(152, rel=5e-3)
+    assert kip(plates.capacity) == pytest.approx(0.9 * 150, rel=5e-3)
+    assert kip(rs["moment.continuity_plate_web_weld"].capacity) == pytest.approx(276, rel=5e-3)
+    for key in WEB:
+        assert rs[key].status.value == "n/a", key
+
+
+@pytest.mark.parametrize(("distance", "yielding", "half"), [
+    ("0 in", True, True), ("9.99 in", True, True), ("10 in", True, False),
+    ("19.99 in", True, False), ("20 in", False, False)])
+def test_each_web_limit_state_has_its_own_end_distance(distance, yielding, half):
+    """AISC 358-22 §6.7.2: C_t = 0.5 closer than d_c, crippling 0.40 closer than d_c/2;
+    AISC 360-22 §J10.5: buckling halved closer than d/2."""
+    full = results("dg39_6.3-1_4e", column_end_distance="100 in")
+    rs = results("dg39_6.3-1_4e", column_end_distance=distance)
+    drop = kip(full[WEB[0]].capacity - rs[WEB[0]].capacity)
+    assert drop == pytest.approx(3 * 1.3125 * 25 if yielding else 0, abs=0.1)
+    for key in WEB[1:]:
+        assert rs[key].capacity == pytest.approx(full[key].capacity * (0.5 if half else 1)), key
+
+
+def test_near_end_flag_alone_keeps_every_reduction():
+    flag = results("dg39_6.3-1_4e", column_end_distance=None, column_near_end=True)
+    zero = results("dg39_6.3-1_4e", column_end_distance="0 in")
+    for key in WEB:
+        assert flag[key].capacity == pytest.approx(zero[key].capacity), key
+
+
 # -- DG39 Example 6.3-2, 4ES --------------------------------------------------------------
 def test_dg39_4es_end_plate(es4):
     """M_f = 10,400 (S_h = 7.63 with the detailed L_st = 6.5 in.; OpenConex takes
@@ -259,9 +389,6 @@ def test_dg39_8es_panel_zone_and_ratio(es8):
 
 def test_built_up_beam_takes_phi_v_090():
     """DG39 Example 6.3-1 (built-up members): φ_v = 0.90, AISC 360 §G2.1(b)."""
-    import json
-
-    from openconex.io.project import Project
     d = json.loads((REFERENCE / "dg39_6.3-2_4es.ocnx").read_text(encoding="utf-8"))
     d["moment_connection"]["beam"] = {"type": "W", "name": "PL", "d": "23.7 in", "bf": "7.04 in",
                                       "tf": "0.59 in", "tw": "0.43 in",
