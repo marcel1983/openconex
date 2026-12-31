@@ -1214,6 +1214,24 @@ No se verifican el pandeo del arriostre fuera de la unión ni la excentricidad d
 | `bracing.column_web_yield_line` | Unión al alma por un solo lado: líneas de fluencia, 8 m_p[√(2h/(h − g)) + l/(2(h − g))]; con `web_backed` no se verifica | DG29 Ej. 5.5 (Tamboli, 2010) |
 | `bracing.angles_without_prying` | Unión al alma con ángulos en tracción: espesor de los ángulos sin contar con el efecto palanca, si la resistencia del alma es menor que 10 veces la fuerza | Manual Parte 9; DG29 Ej. 5.5 |
 
+### Arriostres: columna HSS (`connections/bracing/hss_corner.py`, `hss_wall.py`)
+
+Con `support="hss"` la columna es un tubo cuadrado o rectangular (`HSSShape`: `bf` es la cara que recibe el nudo y `d` la profundidad en el plano). La cartela va soldada a la cara o, con `GussetWeld(through=True)`, atraviesa el tubo y se suelda a las dos caras. La viga se une con una placa simple, en la cara o pasante (`single_plate.hss_*`). El método de la fuerza uniforme usa e_c = `d`/2. `column_axial` y `column_moment` son la compresión y el momento que comprimen la cara, para Q_f.
+
+| `id` | Verificación | Norma |
+|---|---|---|
+| `bracing.column_weld` | Filetes de la cara del frente. Con la cartela pasante llevan la mitad de H_c y todo V_c y M_c (criterio del programa) | §J2.4 |
+| `bracing.column_wall_shear` | Corte de la pared a los dos lados de la cartela con la fuerza pico por longitud | §J4.2 |
+| `bracing.column_wall_plastification` | Líneas de fluencia de la cara con H_c, φ = 1,00 (Ω = 1,50), y Q_f; el doble con la cartela pasante | DG24 Tabla 8-2, estados 7 y 10; §K1.3 |
+| `bracing.column_wall_plastification_ip`, `bracing.column_wall_face` | Líneas de fluencia con M_c, en una sola cara, e interacción lineal | DG24 Ec. 2-6 |
+| `bracing.column_wall_group` | Cartelas y placa de la viga que empujan o tiran a la vez: un solo mecanismo desde la primera hasta la última (criterio del programa) | DG24 Tabla 8-2 |
+| `bracing.column_web_shear` | Paredes laterales con V_col + máx H_c | §J10.6 con A_w de §G4 |
+| `bracing.column_flat_width` | t_p + 2w ≤ B − 3t | §B4.1b(d) |
+| `bracing.column_wall_slenderness`, `bracing.column_material` | B/t ≤ 40, F_y ≤ 52 ksi y F_y/F_u ≤ 0,8 (A500 Gr. C se acepta) | DG24 Tabla 8-2A |
+| `bracing.column_end_distance` | Con `column_end`: distancia al extremo de la columna ≥ B√(1 − β) | §K1, Ec. K1-7 |
+
+Los ángulos soldados al tubo no se ofrecen para la viga: no hay un procedimiento publicado para su fuerza axial, y este nudo siempre la produce. Tampoco los pórticos SCBF. OCBF sí.
+
 ### Arriostres: diseño sísmico (`connections/bracing/seismic.py`)
 
 Pórticos arriostrados concéntricos ordinarios (OCBF, AISC 341-22 §F1) y especiales (SCBF, §F2), con `SeismicFrame`. `capacity_forces` da las fuerzas del nudo y `check_seismic_bracing` lo verifica con ellas; `seismic_detailing` reúne los requisitos que no dependen de las cargas.

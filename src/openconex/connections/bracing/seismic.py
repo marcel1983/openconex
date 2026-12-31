@@ -351,7 +351,7 @@ def _web_plate_shear(joint: BeamColumnBrace, frame: SeismicFrame, V: float, meth
     vr = c.step("V_r", r"|V| + 2 M_{pr}/(\alpha_s L_{cf})",
                 abs(V) + 2 * mpr / frame.clear_length / alpha_s(method), Kind.FORCE, clause,
                 V=(V, Kind.FORCE), L_cf=(frame.clear_length, Kind.LENGTH))
-    mc = replace(bc, beam=joint.beam, column=joint.column, panel_zone=False)
+    mc = replace(bc, beam=joint.beam, column=joint.w_column, panel_zone=False)
     out = []
     for r in check_moment_connection(mc, vr, 0.0, method, combo):
         key = r.id.removeprefix("moment.")
@@ -360,6 +360,13 @@ def _web_plate_shear(joint: BeamColumnBrace, frame: SeismicFrame, V: float, meth
                 "clause": f"{clause}; {r.clause}", "steps": tuple(c.steps) + r.steps}),
                 "bracing.beam_column", f"seismic_{key}"))
     return out
+
+
+def _available(joint: BeamColumnBrace, frame: SeismicFrame) -> None:
+    one_kind_of_joint(*(side.brace for _, side in joint.sides()))
+    if joint.on_hss and frame.system is BracedFrame.SCBF:
+        raise ValueError("special frames (SCBF) are not available at an HSS column: the welded "
+                         "gusset and the single plate do not give the rotation of F2.6b")
 
 
 def replaced_checks(brace: Brace, system: BracedFrame, pre: str) -> set[str]:
@@ -379,7 +386,7 @@ def check_seismic_bracing(joint: BeamColumnBrace, frame: SeismicFrame, f: Bracin
                           post: bool = False) -> list[CheckResult]:
     """Checks of the joint in a capacity-design combination, with the forces of
     :func:`capacity_forces`. :func:`seismic_detailing` is apart."""
-    one_kind_of_joint(*(side.brace for _, side in joint.sides()))
+    _available(joint, frame)
     moment = isinstance(joint.beam_column, MomentConnection)
     scbf = frame.system is BracedFrame.SCBF
     out: list[CheckResult] = []
@@ -626,7 +633,7 @@ def _rotation_gap(joint: BeamColumnBrace) -> CheckResult:
 def seismic_detailing(joint: BeamColumnBrace, frame: SeismicFrame,
                       method: Method = Method.LRFD) -> list[CheckResult]:
     """Requirements of AISC 341-22 that do not depend on the loads."""
-    one_kind_of_joint(*(side.brace for _, side in joint.sides()))
+    _available(joint, frame)
     out: list[CheckResult] = []
     scbf = frame.system is BracedFrame.SCBF
     for role, side in joint.sides():
